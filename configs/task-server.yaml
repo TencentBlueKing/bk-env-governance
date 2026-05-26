@@ -1,0 +1,75 @@
+# Task Server Configuration
+
+service:
+  name: bk-env-governance.task
+  version: v1.0.0
+
+server:
+  grpc:
+    address: 0.0.0.0
+    port: 8081
+    client_dial_timeout: 5s
+    client_timeout: 30s
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+  http:
+    address: 0.0.0.0
+    port: 8080
+    metric_port: 8082
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+
+registry:
+  type: etcd
+  etcd:
+    endpoints:
+      - etcd:2379
+    dial_timeout: 5s
+    username: ""
+    password: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+
+# plugin_client: 可选。不配置时默认 mode=etcd。e2e 可配 mode: mock 避免依赖真实 plugin-server
+# plugin_client:
+#   mode: etcd    # etcd=通过注册中心发现；mock=内存 Mock，不发起 gRPC
+#   target: ""    # 空则用默认服务名
+#   timeout: 30s
+
+database:
+  driver: mysql
+  host: mysql
+  port: 3306
+  username: root
+  password: ""
+  database: bk_env_governance
+  charset: utf8mb4
+  max_idle_conns: 10
+  max_open_conns: 100
+  conn_max_lifetime: 1h
+
+log:
+  level: info
+  format: json
+  output: stdout
+  enable_caller: true
+  enable_stacktrace: false
+
+trace:
+  enabled: false
+  endpoint: ""
+  token: ""

@@ -1,0 +1,75 @@
+# Environment Server Configuration
+
+service:
+  name: bk-env-governance.environment
+  version: v1.0.0
+
+server:
+  grpc:
+    address: 0.0.0.0
+    port: 8081
+    client_dial_timeout: 5s
+    client_timeout: 30s
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+  http:
+    address: 0.0.0.0
+    port: 8080
+    metric_port: 8082
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+
+registry:
+  type: etcd
+  etcd:
+    endpoints:
+      - etcd:2379
+    dial_timeout: 5s
+    username: ""
+    password: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+
+database:
+  driver: mysql
+  host: mysql
+  port: 3306
+  username: root
+  password: ""
+  database: bk_env_governance
+  charset: utf8mb4
+  max_idle_conns: 10
+  max_open_conns: 100
+  conn_max_lifetime: 1h
+
+space_auth:
+  # 本地开发可通过 YAML 放通业务角色校验
+  bypass_business_role_check: false
+  # 全局管理员 user_id 白名单，不加入空间成员表但可访问全部空间资源
+  global_admin_user_ids: []
+
+log:
+  level: info
+  format: json
+  output: stdout
+  enable_caller: true
+  enable_stacktrace: false
+
+trace:
+  enabled: false
+  endpoint: ""
+  token: ""

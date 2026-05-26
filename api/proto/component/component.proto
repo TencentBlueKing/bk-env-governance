@@ -1,0 +1,813 @@
+syntax = "proto3";
+
+package component;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/component;component";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+import "google/api/annotations.proto";
+
+// ComponentService 组件服务
+service ComponentService {
+  // ==================== 组件模板管理 ====================
+
+  // 注册组件模板
+  rpc RegisterTemplate(RegisterTemplateRequest)
+      returns (RegisterTemplateResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/component-templates"
+      body: "*"
+    };
+  }
+
+  // 更新组件模板
+  rpc UpdateTemplate(UpdateTemplateRequest) returns (UpdateTemplateResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/component-templates/{templateId}"
+      body: "*"
+    };
+  }
+
+  // 获取模板详情
+  rpc GetTemplate(GetTemplateRequest) returns (GetTemplateResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/component-templates/{templateId}"
+    };
+  }
+
+  // 查询模板列表
+  rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/component-templates"
+    };
+  }
+
+  // 启用/禁用模板
+  rpc SetTemplateEnabled(SetTemplateEnabledRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/api/v1/component-templates/{templateId}/enabled"
+      body: "*"
+    };
+  }
+
+  // 发布/废弃模板
+  rpc SetTemplateStatus(SetTemplateStatusRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/api/v1/component-templates/{templateId}/status"
+      body: "*"
+    };
+  }
+
+  // 删除模板
+  rpc DeleteTemplate(DeleteTemplateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/component-templates/{templateId}"
+    };
+  }
+
+  // ==================== 组件实例管理 ====================
+
+  // 创建组件实例
+  rpc CreateInstance(CreateInstanceRequest) returns (CreateInstanceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/components"
+      body: "*"
+    };
+  }
+
+  // 更新组件实例
+  rpc UpdateInstance(UpdateInstanceRequest) returns (UpdateInstanceResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/components/{componentId}"
+      body: "*"
+    };
+  }
+
+  // 获取组件实例详情
+  rpc GetInstance(GetInstanceRequest) returns (GetInstanceResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/components/{componentId}"
+    };
+  }
+
+  // 查询组件实例列表
+  rpc ListInstances(ListInstancesRequest) returns (ListInstancesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/components"
+    };
+  }
+
+  // 删除组件实例
+  rpc DeleteInstance(DeleteInstanceRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/components/{componentId}"
+    };
+  }
+
+  // 导入外部组件
+  rpc ImportInstance(ImportInstanceRequest) returns (ImportInstanceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/components/import"
+      body: "*"
+    };
+  }
+
+  // ==================== 组件状态管理 ====================
+
+  // 同步组件状态
+  rpc SyncInstanceStatus(SyncInstanceStatusRequest)
+      returns (SyncInstanceStatusResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/{componentId}/sync-status"
+    };
+  }
+
+  // 触发健康检查
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/{componentId}/health-check"
+    };
+  }
+
+  // 批量健康检查
+  rpc BatchHealthCheck(BatchHealthCheckRequest)
+      returns (BatchHealthCheckResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/batch-health-check"
+      body: "*"
+    };
+  }
+
+  // ==================== 组件输出值管理 ====================
+
+  // 更新组件输出值
+  rpc UpdateOutputValues(UpdateOutputValuesRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/api/v1/components/{componentId}/output-values"
+      body: "*"
+    };
+  }
+
+  // 获取组件输出值
+  rpc GetOutputValues(GetOutputValuesRequest)
+      returns (GetOutputValuesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/components/{componentId}/output-values"
+    };
+  }
+
+  // ==================== 扩展操作 ====================
+
+  // 执行扩展操作
+  rpc ExecuteAction(ExecuteActionRequest) returns (ExecuteActionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/{componentId}/actions/{actionName}"
+      body: "*"
+    };
+  }
+
+  // 查询支持的扩展操作
+  rpc ListAvailableActions(ListAvailableActionsRequest)
+      returns (ListAvailableActionsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/components/{componentId}/actions"
+    };
+  }
+
+  // ==================== 共享组件管理 ====================
+
+  // 创建共享组件
+  rpc CreateSharedInstance(CreateSharedInstanceRequest)
+      returns (CreateSharedInstanceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/shared-components"
+      body: "*"
+    };
+  }
+
+  // 引用共享组件
+  rpc ReferenceSharedInstance(ReferenceSharedInstanceRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/shared-components/{componentId}/references"
+      body: "*"
+    };
+  }
+
+  // 取消引用共享组件
+  rpc UnreferenceSharedInstance(UnreferenceSharedInstanceRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete:
+          "/api/v1/shared-components/{componentId}/references/{environmentId}"
+    };
+  }
+
+  // 查询共享组件列表
+  rpc ListSharedInstances(ListSharedInstancesRequest)
+      returns (ListSharedInstancesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/shared-components"
+    };
+  }
+
+  // ==================== 派生实例管理 ====================
+
+  // 创建派生实例
+  rpc CreateDerivedInstance(CreateDerivedInstanceRequest)
+      returns (CreateDerivedInstanceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/environments/{environmentId}/components/derive"
+      body: "*"
+    };
+  }
+
+  // 更新派生配置
+  rpc UpdateDerivedConfig(UpdateDerivedConfigRequest)
+      returns (UpdateDerivedConfigResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/components/{componentId}/derivation-config"
+      body: "*"
+    };
+  }
+
+  // 删除派生实例
+  rpc DeleteDerivedInstance(DeleteDerivedInstanceRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/components/{componentId}/derived"
+    };
+  }
+
+  // 查询派生实例列表
+  rpc ListDerivedInstances(ListDerivedInstancesRequest)
+      returns (ListDerivedInstancesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/components/{sourceComponentId}/derived-instances"
+    };
+  }
+
+  // 查询可派生的共享组件
+  rpc ListDerivableComponents(ListDerivableComponentsRequest)
+      returns (ListDerivableComponentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/derivable-components"
+    };
+  }
+}
+
+// ==================== 数据结构定义 ====================
+
+// 组件模板
+message ComponentTemplate {
+  string id = 1;            // 模板ID
+  string templateId = 2;   // 模板业务ID
+  string spaceId = 3;      // 空间ID
+  string name = 4;          // 模板名称
+  string displayName = 5;  // 显示名称
+  string description = 6;   // 描述
+  string version = 7;       // 版本号
+  string category = 8;  // 分类：infrastructure/middleware/config/access/observability/application
+  string provider = 9;                        // 组件提供者（system/DBM/Tencent）
+  string componentType = 10;                 // 组件类型（如 mysql、redis）
+  string icon = 11;                           // 图标URL
+  google.protobuf.Struct inputSchema = 12;   // 输入Schema
+  google.protobuf.Struct outputSchema = 13;  // 输出Schema
+  LifecycleDefinition lifecycle = 14;         // 生命周期定义
+  string status = 15;                    // 状态：draft/published/deprecated
+  bool enabled = 16;                     // 是否启用
+  repeated string tags = 17;             // 标签列表
+  google.protobuf.Struct metadata = 18;  // 元数据
+  string createdBy = 23;                               // 创建者
+  google.protobuf.Timestamp createdAt = 24;           // 创建时间
+  google.protobuf.Timestamp updatedAt = 25;           // 更新时间
+  repeated string componentTypeDependencies = 26;    // 组件类型依赖约束
+  // 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+  map<string, InstanceTypeDefinition> instanceTypes = 28;
+}
+
+// 实例类型定义（新）
+message InstanceTypeDefinition {
+  string title = 1;
+  string description = 2;
+  InstanceLifecycle lifecycle = 3;
+}
+
+// 实例生命周期定义（新）
+message InstanceLifecycle {
+  ActionDefinitionV2 create = 1;
+  ActionDefinitionV2 update = 2;
+  ActionDefinitionV2 delete = 3;
+  ActionDefinitionV2 get = 4;
+  ActionDefinitionV2 healthCheck = 5;
+}
+
+// 操作定义V2（新，带 input/output schema）
+message ActionDefinitionV2 {
+  string action = 1;
+  string description = 2;
+  int32 timeoutSeconds = 3;
+  int32 retryCount = 4;
+  google.protobuf.Struct inputSchema = 5;
+  google.protobuf.Struct outputSchema = 6;
+}
+
+// 生命周期定义
+message LifecycleDefinition {
+  ActionDefinition create = 1;               // Create操作，创建新资源
+  ActionDefinition update = 2;               // Update操作
+  ActionDefinition delete = 3;               // Delete操作
+  ActionDefinition healthCheck = 4;         // HealthCheck操作
+  repeated CustomAction customActions = 5;  // 自定义扩展操作
+  ActionDefinition get = 6;                  // Get操作，获取实例状态以判断是否正常
+}
+
+// 操作定义
+message ActionDefinition {
+  string action = 1;                  // 操作名称
+  google.protobuf.Struct config = 2;  // 操作配置
+  int32 timeoutSeconds = 3;          // 超时时间（秒）
+  int32 retryCount = 4;              // 重试次数
+}
+
+// 自定义扩展操作
+message CustomAction {
+  string name = 1;                           // Action名称
+  string description = 2;                    // 描述
+  google.protobuf.Struct inputSchema = 3;   // 输入Schema
+  google.protobuf.Struct outputSchema = 4;  // 输出Schema
+  bool requiresApproval = 5;                // 是否需要审批
+  repeated string applicableStatus = 6;     // 适用的组件状态
+}
+
+// 组件实例
+message ComponentInstance {
+  string id = 1;                // 实例ID
+  string componentId = 2;      // 组件业务ID
+  string spaceId = 3;          // 空间ID
+  string environmentId = 4;    // 环境ID（空表示共享组件）
+  string componentRef = 5;     // 组件引用别名，用于环境内变量引用
+  string templateId = 6;       // 模板ID
+  string templateVersion = 7;  // 模板版本
+  string name = 8;              // 实例名称
+  string displayName = 9;      // 显示名称
+  string description = 10;      // 描述
+  string instanceType = 11;    // 实例类型：managed/imported/derived
+  string category = 12;         // 分类
+  string provider = 13;         // 组件提供者（system/DBM/Tencent）
+  string componentType = 14;   // 组件类型（如 mysql、redis）
+  google.protobuf.Struct inputConfig = 15;   // 输入配置
+  google.protobuf.Struct outputValues = 16;  // 输出值
+  string status = 17;           // 状态：creating/running/updating/stopped/failed/deleting/degraded
+  string healthStatus = 18;    // 健康状态：healthy/unhealthy/unknown
+  string healthMessage = 19;   // 健康消息
+  google.protobuf.Timestamp lastHealthCheckAt = 20;  // 上次健康检查时间
+  google.protobuf.Struct externalInfo = 21;            // 额外的资源信息
+  google.protobuf.Struct metadata = 22;                 // 元数据
+  repeated ComponentDependency dependencies = 23;       // 依赖列表
+  repeated string sharedRefs = 24;                     // 共享引用列表
+  // 派生实例专属字段
+  DerivationInfo derivation = 25;                       // 派生信息（instance_type=derived时有值）
+  repeated DerivedInstanceRef derivedInstances = 26;   // 从此组件派生的实例列表
+  string createdBy = 27;                               // 创建者
+  google.protobuf.Timestamp createdAt = 28;            // 创建时间
+  google.protobuf.Timestamp updatedAt = 29;            // 更新时间
+  
+  // 配置草稿相关字段
+  google.protobuf.Struct desiredConfig = 30;           // 期望配置（草稿）
+  bool hasPendingChanges = 31;                        // 是否有待部署变更
+  string pendingChangeType = 32;                      // 变更类型：config_update/add/remove
+  google.protobuf.Timestamp lastEditedAt = 33;        // 最后编辑时间
+  string lastEditedBy = 34;                           // 最后编辑人
+  string statusMessage = 35;                           // 状态描述（失败时记录错误原因，成功时清空）
+}
+
+// 派生信息
+message DerivationInfo {
+  string sourceComponentId = 1;                  // 源共享组件ID
+  google.protobuf.Struct config = 2;               // 派生配置（隔离参数）
+  google.protobuf.Timestamp derivedAt = 3;        // 派生时间
+}
+
+// 派生实例引用
+message DerivedInstanceRef {
+  string componentId = 1;                         // 派生实例组件ID
+  string environmentId = 2;                       // 派生实例所属环境
+  google.protobuf.Struct derivationConfig = 3;   // 派生配置
+  google.protobuf.Timestamp derivedAt = 4;        // 派生时间
+}
+
+// 组件依赖
+message ComponentDependency {
+  string componentId = 1;   // 依赖的组件ID
+  string componentRef = 2;  // 组件引用别名，用于变量表达式（如 mysql、redis）
+  bool isRequired = 3;      // 是否必需
+}
+
+// ==================== 模板管理请求/响应 ====================
+
+// 注册模板请求
+message RegisterTemplateRequest {
+  string spaceId = 1;                        // 空间ID（必填）
+  string name = 2;                            // 模板名称（必填）
+  string displayName = 3;                    // 显示名称（必填）
+  string description = 4;                     // 描述（可选）
+  string version = 5;                         // 版本号（必填）
+  string category = 6;                        // 分类（必填）
+  string provider = 7;                        // 组件提供者（必填，如 system/DBM/Tencent）
+  string componentType = 8;                  // 组件类型（必填，如 mysql、redis）
+  string icon = 9;                            // 图标URL（可选）
+  google.protobuf.Struct inputSchema = 10;   // 输入Schema（必填）
+  google.protobuf.Struct outputSchema = 11;  // 输出Schema（必填）
+  LifecycleDefinition lifecycle = 12;         // 生命周期定义（必填）
+  repeated string tags = 13;                  // 标签列表（可选）
+  google.protobuf.Struct metadata = 14;       // 元数据（可选）
+  repeated string componentTypeDependencies = 15;  // 组件类型依赖约束（可选）
+  // 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+  map<string, InstanceTypeDefinition> instanceTypes = 16;
+}
+
+// 注册模板响应
+message RegisterTemplateResponse {
+  ComponentTemplate template = 1;  // 注册的模板
+}
+
+// 更新模板请求
+message UpdateTemplateRequest {
+  string templateId = 1;                    // 模板ID（必填）
+  string displayName = 2;                   // 显示名称（可选）
+  string description = 3;                    // 描述（可选）
+  google.protobuf.Struct inputSchema = 4;   // 输入Schema（可选）
+  google.protobuf.Struct outputSchema = 5;  // 输出Schema（可选）
+  LifecycleDefinition lifecycle = 6;         // 生命周期定义（可选）
+  repeated string tags = 7;                  // 标签列表（可选）
+  google.protobuf.Struct metadata = 8;       // 元数据（可选）
+  // 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+  map<string, InstanceTypeDefinition> instanceTypes = 9;
+  string category = 10;                      // 分类（可选，如 infrastructure/middleware/application）
+}
+
+// 更新模板响应
+message UpdateTemplateResponse {
+  ComponentTemplate template = 1;  // 更新后的模板
+}
+
+// 获取模板请求
+message GetTemplateRequest {
+  string templateId = 1;  // 模板ID（必填）
+}
+
+// 获取模板响应
+message GetTemplateResponse {
+  ComponentTemplate template = 1;  // 模板信息
+}
+
+// 查询模板列表请求
+message ListTemplatesRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string category = 2;        // 分类过滤（可选）
+  string provider = 3;        // 组件提供者过滤（可选）
+  string componentType = 4;  // 组件类型过滤（可选）
+  string status = 5;          // 状态过滤（可选）
+  bool enabled = 6;           // 启用状态过滤（可选）
+  repeated string tags = 7;   // 标签过滤（可选）
+  string keyword = 8;   // 关键词搜索（可选，搜索name和description）
+  int32 page = 9;       // 页码（默认1）
+  int32 pageSize = 10;  // 每页数量（默认20）
+}
+
+// 查询模板列表响应
+message ListTemplatesResponse {
+  repeated ComponentTemplate templates = 1;  // 模板列表
+  int32 total = 2;                           // 总数
+  int32 page = 3;                            // 当前页码
+  int32 pageSize = 4;                       // 每页数量
+}
+
+// 设置模板启用状态请求
+message SetTemplateEnabledRequest {
+  string templateId = 1;  // 模板ID（必填）
+  bool enabled = 2;        // 是否启用（必填）
+}
+
+// 设置模板状态请求
+message SetTemplateStatusRequest {
+  string templateId = 1;  // 模板ID（必填）
+  string status = 2;       // 状态：draft/published/deprecated（必填）
+}
+
+// 删除模板请求
+message DeleteTemplateRequest {
+  string templateId = 1;  // 模板ID（必填）
+  bool force = 2;  // 是否强制删除（默认false，有实例时不允许删除）
+}
+
+// ==================== 实例管理请求/响应 ====================
+
+// 创建实例请求
+message CreateInstanceRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（可选，不填表示创建共享组件）
+  string templateId = 3;                         // 模板ID（必填）
+  string name = 4;                                // 实例名称（必填）
+  string componentRef = 5;                       // 组件引用别名（可选，用于环境内变量引用）
+  string displayName = 6;                        // 显示名称（可选）
+  string description = 7;                         // 描述（可选）
+  google.protobuf.Struct inputConfig = 8;        // 输入配置（必填）
+  repeated ComponentDependency dependencies = 9;  // 依赖列表（可选）
+}
+
+// 创建实例响应
+message CreateInstanceResponse {
+  ComponentInstance instance = 1;  // 创建的实例
+  string taskId = 2;              // 关联的任务ID
+}
+
+// 更新实例请求
+message UpdateInstanceRequest {
+  string componentId = 1;                        // 组件ID（必填）
+  string componentRef = 2;                       // 组件引用别名（可选，传入非空值则更新）
+  string displayName = 3;                        // 显示名称（可选）
+  string description = 4;                         // 描述（可选）
+  google.protobuf.Struct inputConfig = 5;        // 输入配置（可选）
+  repeated ComponentDependency dependencies = 6;  // 依赖列表（可选）
+  bool autoGenerateComponentRef = 7;           // 是否自动生成 ComponentRef（可选，true 时忽略 component_ref 字段）
+}
+
+// 更新实例响应
+message UpdateInstanceResponse {
+  ComponentInstance instance = 1;  // 更新后的实例
+  string taskId = 2;              // 关联的任务ID
+}
+
+// 获取实例请求
+message GetInstanceRequest {
+  string componentId = 1;  // 组件ID（必填）
+}
+
+// 获取实例响应
+message GetInstanceResponse {
+  ComponentInstance instance = 1;  // 实例信息
+}
+
+// 查询实例列表请求
+message ListInstancesRequest {
+  string spaceId = 1;         // 空间ID（必填）
+  string environmentId = 2;   // 环境ID（可选，不填表示查询所有）
+  string templateId = 3;      // 模板ID（可选）
+  string category = 4;         // 分类过滤（可选）
+  string componentType = 5;   // 组件类型过滤（可选）
+  string provider = 6;         // 组件提供者过滤（可选）
+  string status = 7;           // 状态过滤（可选）
+  string healthStatus = 8;    // 健康状态过滤（可选）
+  string instanceType = 9;    // 实例类型过滤（可选）
+  bool sharedOnly = 10;       // 仅查询共享组件（可选）
+  string keyword = 11;         // 关键词搜索（可选）
+  int32 page = 12;             // 页码（默认1）
+  int32 pageSize = 13;        // 每页数量（默认20）
+}
+
+// 查询实例列表响应
+message ListInstancesResponse {
+  repeated ComponentInstance instances = 1;  // 实例列表
+  int32 total = 2;                           // 总数
+  int32 page = 3;                            // 当前页码
+  int32 pageSize = 4;                       // 每页数量
+}
+
+// 删除实例请求
+message DeleteInstanceRequest {
+  string componentId = 1;  // 组件ID（必填）
+  bool force = 2;           // 是否强制删除（默认false）
+  bool skipCleanup = 3;    // 是否跳过清理动作（保留外部资源）
+}
+
+// 导入实例请求
+message ImportInstanceRequest {
+  string spaceId = 1;                            // 空间ID（必填）
+  string environmentId = 2;                      // 环境ID（可选）
+  string templateId = 3;                         // 模板ID（必填）
+  string name = 4;                                // 实例名称（必填）
+  string displayName = 5;                        // 显示名称（可选）
+  string description = 6;                         // 描述（可选）
+  google.protobuf.Struct externalInfo = 7;       // 额外的资源信息（必填）
+  google.protobuf.Struct inputConfig = 8;        // 输入配置（可选）
+}
+
+// 导入实例响应
+message ImportInstanceResponse {
+  ComponentInstance instance = 1;  // 导入的实例
+}
+
+// ==================== 状态管理请求/响应 ====================
+
+// 同步状态请求
+message SyncInstanceStatusRequest {
+  string componentId = 1;  // 组件ID（必填）
+}
+
+// 同步状态响应
+message SyncInstanceStatusResponse {
+  string status = 1;          // 同步后的状态
+  string healthStatus = 2;   // 健康状态
+  string healthMessage = 3;  // 健康消息
+  string statusMessage = 4;  // 状态描述（失败时记录错误原因）
+}
+
+// 健康检查请求
+message HealthCheckRequest {
+  string componentId = 1;  // 组件ID（必填）
+}
+
+// 健康检查响应
+message HealthCheckResponse {
+  string healthStatus = 1;                  // 健康状态
+  string healthMessage = 2;                 // 健康消息
+  google.protobuf.Timestamp checkedAt = 3;  // 检查时间
+}
+
+// 批量健康检查请求
+message BatchHealthCheckRequest {
+  repeated string componentIds = 1;  // 组件ID列表（必填）
+}
+
+// 批量健康检查响应
+message BatchHealthCheckResponse {
+  repeated HealthCheckResult results = 1;  // 检查结果列表
+}
+
+// 健康检查结果
+message HealthCheckResult {
+  string componentId = 1;                   // 组件ID
+  string healthStatus = 2;                  // 健康状态
+  string healthMessage = 3;                 // 健康消息
+  google.protobuf.Timestamp checkedAt = 4;  // 检查时间
+}
+
+// ==================== 输出值管理请求/响应 ====================
+
+// 更新输出值请求
+message UpdateOutputValuesRequest {
+  string componentId = 1;                   // 组件ID（必填）
+  google.protobuf.Struct outputValues = 2;  // 输出值（必填）
+}
+
+// 获取输出值请求
+message GetOutputValuesRequest {
+  string componentId = 1;  // 组件ID（必填）
+}
+
+// 获取输出值响应
+message GetOutputValuesResponse {
+  google.protobuf.Struct outputValues = 1;  // 输出值
+}
+
+// ==================== 扩展操作请求/响应 ====================
+
+// 执行扩展操作请求
+message ExecuteActionRequest {
+  string componentId = 1;                  // 组件ID（必填）
+  string actionName = 2;                   // Action名称（必填）
+  google.protobuf.Struct inputParams = 3;  // 输入参数（必填）
+}
+
+// 执行扩展操作响应
+message ExecuteActionResponse {
+  bool success = 1;                   // 是否成功
+  google.protobuf.Struct output = 2;  // 输出结果
+  string errorCode = 3;              // 错误码
+  string errorMessage = 4;           // 错误消息
+  string taskId = 5;                 // 关联的任务ID
+}
+
+// 查询可用操作请求
+message ListAvailableActionsRequest {
+  string componentId = 1;  // 组件ID（必填）
+}
+
+// 查询可用操作响应
+message ListAvailableActionsResponse {
+  repeated CustomAction actions = 1;  // 可用操作列表
+}
+
+// ==================== 共享组件管理请求/响应 ====================
+
+// 创建共享组件请求
+message CreateSharedInstanceRequest {
+  string spaceId = 1;                      // 空间ID（必填）
+  string templateId = 2;                   // 模板ID（必填）
+  string name = 3;                          // 实例名称（必填）
+  string displayName = 4;                  // 显示名称（可选）
+  string description = 5;                   // 描述（可选）
+  google.protobuf.Struct inputConfig = 6;  // 输入配置（必填）
+}
+
+// 创建共享组件响应
+message CreateSharedInstanceResponse {
+  ComponentInstance instance = 1;  // 创建的共享组件
+  string taskId = 2;              // 关联的任务ID
+}
+
+// 引用共享组件请求
+message ReferenceSharedInstanceRequest {
+  string componentId = 1;    // 共享组件ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// 取消引用共享组件请求
+message UnreferenceSharedInstanceRequest {
+  string componentId = 1;    // 共享组件ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// 查询共享组件列表请求
+message ListSharedInstancesRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string componentType = 2; // 组件类型过滤（可选）
+  string keyword = 3;        // 关键词搜索（可选）
+  int32 page = 4;            // 页码（默认1）
+  int32 pageSize = 5;       // 每页数量（默认20）
+}
+
+// 查询共享组件列表响应
+message ListSharedInstancesResponse {
+  repeated ComponentInstance instances = 1;  // 共享组件列表
+  int32 total = 2;                           // 总数
+  int32 page = 3;                            // 当前页码
+  int32 pageSize = 4;                       // 每页数量
+}
+
+// ==================== 派生实例管理请求/响应 ====================
+
+// 创建派生实例请求
+message CreateDerivedInstanceRequest {
+  string sourceComponentId = 1;                  // 源共享组件ID（必填）
+  string environmentId = 2;                       // 目标环境ID（必填）
+  string name = 3;                                 // 派生实例名称（必填）
+  string displayName = 4;                         // 显示名称（可选）
+  google.protobuf.Struct derivationConfig = 5;   // 派生配置/隔离参数（必填）
+}
+
+// 创建派生实例响应
+message CreateDerivedInstanceResponse {
+  ComponentInstance instance = 1;  // 创建的派生实例
+  string taskId = 2;              // 派生动作的任务ID
+}
+
+// 更新派生配置请求
+message UpdateDerivedConfigRequest {
+  string componentId = 1;                         // 派生实例组件ID（必填）
+  google.protobuf.Struct derivationConfig = 2;   // 新的派生配置（必填）
+}
+
+// 更新派生配置响应
+message UpdateDerivedConfigResponse {
+  ComponentInstance instance = 1;  // 更新后的派生实例
+  string taskId = 2;              // 更新任务ID
+}
+
+// 删除派生实例请求
+message DeleteDerivedInstanceRequest {
+  string componentId = 1;  // 派生实例组件ID（必填）
+  bool force = 2;           // 是否强制删除（忽略清理动作失败）
+  bool skipCleanup = 3;    // 是否跳过清理动作（保留隔离资源）
+}
+
+// 查询派生实例列表请求
+message ListDerivedInstancesRequest {
+  string sourceComponentId = 1;  // 源共享组件ID（必填）
+  string environmentId = 2;       // 环境ID过滤（可选）
+  string status = 3;               // 状态过滤（可选）
+  int32 page = 4;                  // 页码
+  int32 pageSize = 5;             // 每页数量
+}
+
+// 查询派生实例列表响应
+message ListDerivedInstancesResponse {
+  repeated ComponentInstance instances = 1;  // 派生实例列表
+  int32 total = 2;                           // 总数
+  int32 page = 3;                            // 当前页码
+  int32 pageSize = 4;                       // 每页数量
+}
+
+// 查询可派生的共享组件请求
+message ListDerivableComponentsRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string category = 2;       // 分类过滤（可选）
+  string componentType = 3; // 组件类型过滤（可选）
+  int32 page = 4;            // 页码
+  int32 pageSize = 5;       // 每页数量
+}
+
+// 查询可派生的共享组件响应
+message ListDerivableComponentsResponse {
+  repeated ComponentInstance instances = 1;  // 可派生的共享组件列表
+  int32 total = 2;                           // 总数
+  int32 page = 3;                            // 当前页码
+  int32 pageSize = 4;                       // 每页数量
+}

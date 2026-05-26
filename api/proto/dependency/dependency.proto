@@ -1,0 +1,515 @@
+syntax = "proto3";
+
+package dependency;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/dependency;dependency";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+import "google/api/annotations.proto";
+
+// DependencyService 依赖服务
+service DependencyService {
+  // ==================== DAG 构建与校验 ====================
+
+  // 构建依赖图
+  rpc BuildDependencyGraph(BuildDependencyGraphRequest)
+      returns (BuildDependencyGraphResponse) {
+    option (google.api.http) = {
+      post:
+          "/api/v1/spaces/{spaceId}/environments/{environmentId}/"
+          "dependency-graph"
+      body: "*"
+    };
+  }
+
+  // 校验依赖关系
+  rpc ValidateDependencies(ValidateDependenciesRequest)
+      returns (ValidateDependenciesResponse) {
+    option (google.api.http) = {
+      post:
+          "/api/v1/spaces/{spaceId}/environments/{environmentId}/"
+          "dependency-validation"
+      body: "*"
+    };
+  }
+
+  // 检测循环依赖
+  rpc DetectCyclicDependencies(DetectCyclicDependenciesRequest)
+      returns (DetectCyclicDependenciesResponse) {
+    option (google.api.http) = {
+      post:
+          "/api/v1/spaces/{spaceId}/environments/{environmentId}/"
+          "cycle-detection"
+      body: "*"
+    };
+  }
+
+  // ==================== 拓扑排序 ====================
+
+  // 获取拓扑排序
+  rpc GetTopologyOrder(GetTopologyOrderRequest)
+      returns (GetTopologyOrderResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/"
+           "topology-order"
+    };
+  }
+
+  // 获取逆向拓扑排序（用于删除）
+  rpc GetReverseTopologyOrder(GetReverseTopologyOrderRequest)
+      returns (GetReverseTopologyOrderResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/"
+           "reverse-topology-order"
+    };
+  }
+
+  // ==================== 依赖关系查询 ====================
+
+  // 获取组件依赖链（上游）
+  rpc GetUpstreamDependencies(GetUpstreamDependenciesRequest)
+      returns (GetUpstreamDependenciesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/components/{componentId}/upstream-dependencies"
+    };
+  }
+
+  // 获取组件被依赖链（下游）
+  rpc GetDownstreamDependents(GetDownstreamDependentsRequest)
+      returns (GetDownstreamDependentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/components/{componentId}/downstream-dependents"
+    };
+  }
+
+  // 获取依赖关系详情
+  rpc GetDependencyDetails(GetDependencyDetailsRequest)
+      returns (GetDependencyDetailsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/dependencies"
+    };
+  }
+
+  // ==================== 输出映射渲染 ====================
+
+  // 渲染组件输入配置
+  rpc RenderComponentConfig(RenderComponentConfigRequest)
+      returns (RenderComponentConfigResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/{componentId}/render-config"
+      body: "*"
+    };
+  }
+
+  // 批量渲染组件输入配置
+  rpc BatchRenderComponentConfigs(BatchRenderComponentConfigsRequest)
+      returns (BatchRenderComponentConfigsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/batch-render-config"
+      body: "*"
+    };
+  }
+
+  // 校验映射表达式
+  rpc ValidateMappingExpression(ValidateMappingExpressionRequest)
+      returns (ValidateMappingExpressionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/mapping-expression/validate"
+      body: "*"
+    };
+  }
+
+  // ==================== 依赖声明管理 ====================
+
+  // 添加依赖声明
+  rpc AddDependency(AddDependencyRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/components/{componentId}/dependencies"
+      body: "*"
+    };
+  }
+
+  // 移除依赖声明
+  rpc RemoveDependency(RemoveDependencyRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete:
+          "/api/v1/components/{componentId}/dependencies/"
+          "{dependencyComponentId}"
+    };
+  }
+
+  // 更新依赖映射
+  rpc UpdateDependencyMappings(UpdateDependencyMappingsRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/api/v1/components/{componentId}/dependencies/"
+           "{dependencyComponentId}/mappings"
+      body: "*"
+    };
+  }
+
+  // ==================== 依赖变更通知 ====================
+
+  // 通知上游输出变更
+  rpc NotifyOutputChange(NotifyOutputChangeRequest)
+      returns (NotifyOutputChangeResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/{componentId}/output-change-notification"
+      body: "*"
+    };
+  }
+
+  // 获取受影响的下游组件
+  rpc GetAffectedDownstreamComponents(GetAffectedDownstreamComponentsRequest)
+      returns (GetAffectedDownstreamComponentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/components/{componentId}/affected-downstream"
+    };
+  }
+
+  // ==================== 缓存管理 ====================
+
+  // 刷新依赖图缓存
+  rpc RefreshDependencyGraphCache(RefreshDependencyGraphCacheRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post:
+          "/api/v1/spaces/{spaceId}/environments/{environmentId}/"
+          "dependency-graph-cache/refresh"
+    };
+  }
+
+  // 清除依赖图缓存
+  rpc ClearDependencyGraphCache(ClearDependencyGraphCacheRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete:
+          "/api/v1/spaces/{spaceId}/environments/{environmentId}/"
+          "dependency-graph-cache"
+    };
+  }
+}
+
+// ==================== 数据结构定义 ====================
+
+// 依赖关系
+message Dependency {
+  string componentId = 1;                  // 依赖的组件ID
+  string componentRef = 2;                 // 组件引用名（用于渲染）
+  bool isRequired = 3;                     // 是否必需依赖
+  repeated DependencyMapping mappings = 4;  // 输出映射列表
+}
+
+// 依赖映射
+message DependencyMapping {
+  string targetField = 1;                  // 目标字段路径
+  string sourceExpression = 2;             // 源表达式
+  google.protobuf.Value defaultValue = 3;  // 默认值
+}
+
+// 依赖图节点
+message DependencyGraphNode {
+  string componentId = 1;           // 组件ID
+  string componentName = 2;         // 组件名称
+  string componentType = 3;         // 组件类型
+  string status = 4;                 // 组件状态
+  repeated string dependencies = 5;  // 依赖的组件ID列表
+  repeated string dependents = 6;    // 被依赖的组件ID列表
+  int32 depth = 7;                   // 在拓扑中的深度
+}
+
+// 依赖图边
+message DependencyGraphEdge {
+  string fromComponentId = 1;             // 源组件ID（被依赖方）
+  string toComponentId = 2;               // 目标组件ID（依赖方）
+  bool isRequired = 3;                     // 是否必需依赖
+  repeated DependencyMapping mappings = 4;  // 映射配置
+}
+
+// 依赖图
+message DependencyGraph {
+  string environmentId = 1;                 // 环境ID
+  repeated DependencyGraphNode nodes = 2;    // 节点列表
+  repeated DependencyGraphEdge edges = 3;    // 边列表
+  repeated string topologyOrder = 4;        // 拓扑排序结果
+  int32 maxDepth = 5;                       // 最大深度
+  google.protobuf.Timestamp updatedAt = 6;  // 更新时间
+}
+
+// 循环依赖
+message CyclicDependency {
+  repeated string cyclePath = 1;   // 循环路径（组件ID列表）
+  repeated string cycleNames = 2;  // 循环路径（组件名称列表）
+}
+
+// 校验错误
+message ValidationError {
+  string code = 1;                           // 错误码
+  string message = 2;                        // 错误消息
+  string componentId = 3;                   // 相关组件ID
+  CyclicDependency cyclicDependency = 4;    // 循环依赖信息（如有）
+  repeated string missingDependencies = 5;  // 缺失依赖列表
+}
+
+// 拓扑层级
+message TopologyLevel {
+  int32 level = 1;                    // 层级编号（从0开始）
+  repeated string componentIds = 2;  // 该层级的组件ID列表
+}
+
+// 依赖链节点
+message DependencyChainNode {
+  string componentId = 1;                  // 组件ID
+  string componentName = 2;                // 组件名称
+  string componentType = 3;                // 组件类型
+  string status = 4;                        // 组件状态
+  string healthStatus = 5;                 // 健康状态
+  int32 depth = 6;                          // 深度
+  bool isRequired = 7;                     // 是否必需依赖
+  repeated DependencyMapping mappings = 8;  // 映射配置
+}
+
+// 渲染警告
+message RenderWarning {
+  string field = 1;       // 字段路径
+  string expression = 2;  // 表达式
+  string message = 3;     // 警告消息
+}
+
+// 组件配置变更
+message ComponentConfigDiff {
+  string componentId = 1;              // 组件ID
+  string field = 2;                     // 字段路径
+  google.protobuf.Value oldValue = 3;  // 旧值
+  google.protobuf.Value newValue = 4;  // 新值
+}
+
+// 受影响组件
+message AffectedComponent {
+  string componentId = 1;              // 组件ID
+  string componentName = 2;            // 组件名称
+  repeated string affectedFields = 3;  // 受影响的字段列表
+  bool requiresUpdate = 4;             // 是否需要更新
+}
+
+// ==================== DAG 构建与校验请求/响应 ====================
+
+// 构建依赖图请求
+message BuildDependencyGraphRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+  bool forceRefresh = 3;     // 是否强制刷新缓存
+}
+
+// 构建依赖图响应
+message BuildDependencyGraphResponse {
+  DependencyGraph graph = 1;  // 依赖图
+  bool fromCache = 2;        // 是否来自缓存
+}
+
+// 校验依赖关系请求
+message ValidateDependenciesRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（可选，不填则校验空间级）
+  string componentId = 3;  // 组件ID（可选，不填则校验整个环境）
+  repeated Dependency newDependencies = 4;  // 新增依赖（用于预校验）
+}
+
+// 校验依赖关系响应
+message ValidateDependenciesResponse {
+  bool isValid = 1;                    // 是否有效
+  repeated ValidationError errors = 2;  // 错误列表
+  string validationId = 3;             // 校验记录ID
+}
+
+// 检测循环依赖请求
+message DetectCyclicDependenciesRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+  string sourceComponentId = 3;  // 源组件ID（可选，从该组件开始检测）
+  string targetComponentId = 4;  // 目标组件ID（可选，检测添加依赖后是否产生循环）
+}
+
+// 检测循环依赖响应
+message DetectCyclicDependenciesResponse {
+  bool hasCycle = 1;                    // 是否存在循环
+  repeated CyclicDependency cycles = 2;  // 循环列表
+}
+
+// ==================== 拓扑排序请求/响应 ====================
+
+// 获取拓扑排序请求
+message GetTopologyOrderRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+  repeated string componentIds = 3;  // 指定组件ID列表（可选，不填则返回全部）
+  bool includeDependencies = 4;  // 是否包含指定组件的依赖
+}
+
+// 获取拓扑排序响应
+message GetTopologyOrderResponse {
+  repeated string order = 1;          // 拓扑排序结果（组件ID列表）
+  repeated TopologyLevel levels = 2;  // 分层结果（可并行执行的层级）
+}
+
+// 获取逆向拓扑排序请求
+message GetReverseTopologyOrderRequest {
+  string spaceId = 1;                // 空间ID（必填）
+  string environmentId = 2;          // 环境ID（必填）
+  repeated string componentIds = 3;  // 指定组件ID列表（可选）
+  bool includeDependents = 4;  // 是否包含指定组件的被依赖组件
+}
+
+// 获取逆向拓扑排序响应
+message GetReverseTopologyOrderResponse {
+  repeated string order = 1;          // 逆向拓扑排序结果
+  repeated TopologyLevel levels = 2;  // 分层结果
+}
+
+// ==================== 依赖关系查询请求/响应 ====================
+
+// 获取上游依赖请求
+message GetUpstreamDependenciesRequest {
+  string componentId = 1;    // 组件ID（必填）
+  int32 maxDepth = 2;        // 最大深度（默认-1表示无限制）
+  bool includeOptional = 3;  // 是否包含可选依赖
+}
+
+// 获取上游依赖响应
+message GetUpstreamDependenciesResponse {
+  repeated DependencyChainNode chain = 1;  // 依赖链
+  int32 totalCount = 2;                   // 总依赖数量
+}
+
+// 获取下游被依赖请求
+message GetDownstreamDependentsRequest {
+  string componentId = 1;  // 组件ID（必填）
+  int32 maxDepth = 2;      // 最大深度（默认-1表示无限制）
+}
+
+// 获取下游被依赖响应
+message GetDownstreamDependentsResponse {
+  repeated DependencyChainNode chain = 1;  // 被依赖链
+  int32 totalCount = 2;                   // 总被依赖数量
+}
+
+// 获取依赖关系详情请求
+message GetDependencyDetailsRequest {
+  string fromComponentId = 1;  // 源组件ID（被依赖方）
+  string toComponentId = 2;    // 目标组件ID（依赖方）
+}
+
+// 获取依赖关系详情响应
+message GetDependencyDetailsResponse {
+  bool exists = 1;                             // 依赖关系是否存在
+  Dependency dependency = 2;                   // 依赖详情
+  google.protobuf.Struct sourceOutputs = 3;   // 源组件输出值
+  google.protobuf.Struct renderedValues = 4;  // 渲染后的值
+}
+
+// ==================== 输出映射渲染请求/响应 ====================
+
+// 渲染组件配置请求
+message RenderComponentConfigRequest {
+  string componentId = 1;                  // 组件ID（必填）
+  google.protobuf.Struct inputConfig = 2;  // 原始输入配置（必填）
+  bool skipValidation = 3;                 // 是否跳过校验
+}
+
+// 渲染组件配置响应
+message RenderComponentConfigResponse {
+  google.protobuf.Struct renderedConfig = 1;  // 渲染后的配置
+  repeated RenderWarning warnings = 2;         // 渲染警告列表
+  bool hasUnresolved = 3;                     // 是否有未解析的表达式
+  repeated string unresolvedExpressions = 4;  // 未解析的表达式列表
+}
+
+// 批量渲染组件配置请求
+message BatchRenderComponentConfigsRequest {
+  repeated RenderComponentConfigRequest requests = 1;  // 渲染请求列表
+}
+
+// 批量渲染组件配置响应
+message BatchRenderComponentConfigsResponse {
+  repeated RenderComponentConfigResponse responses = 1;  // 渲染响应列表
+}
+
+// 校验映射表达式请求
+message ValidateMappingExpressionRequest {
+  string expression = 1;  // 表达式（必填）
+  string sourceComponentId = 2;  // 源组件ID（可选，用于校验输出字段是否存在）
+}
+
+// 校验映射表达式响应
+message ValidateMappingExpressionResponse {
+  bool isValid = 1;                      // 是否有效
+  string errorMessage = 2;               // 错误消息
+  repeated string referencedFields = 3;  // 引用的字段列表
+}
+
+// ==================== 依赖声明管理请求/响应 ====================
+
+// 添加依赖请求
+message AddDependencyRequest {
+  string componentId = 1;    // 组件ID（必填）
+  Dependency dependency = 2;  // 依赖声明（必填）
+  bool skipValidation = 3;   // 是否跳过校验
+}
+
+// 移除依赖请求
+message RemoveDependencyRequest {
+  string componentId = 1;             // 组件ID（必填）
+  string dependencyComponentId = 2;  // 依赖的组件ID（必填）
+}
+
+// 更新依赖映射请求
+message UpdateDependencyMappingsRequest {
+  string componentId = 1;                  // 组件ID（必填）
+  string dependencyComponentId = 2;       // 依赖的组件ID（必填）
+  repeated DependencyMapping mappings = 3;  // 新映射配置（必填）
+}
+
+// ==================== 依赖变更通知请求/响应 ====================
+
+// 通知输出变更请求
+message NotifyOutputChangeRequest {
+  string componentId = 1;                // 组件ID（必填）
+  google.protobuf.Struct oldOutput = 2;  // 旧输出值
+  google.protobuf.Struct newOutput = 3;  // 新输出值
+  repeated string changedFields = 4;     // 变更的字段列表
+}
+
+// 通知输出变更响应
+message NotifyOutputChangeResponse {
+  int32 affectedCount = 1;                    // 受影响组件数量
+  repeated string affectedComponentIds = 2;  // 受影响组件ID列表
+  repeated ComponentConfigDiff diffs = 3;      // 配置变更Diff
+}
+
+// 获取受影响下游组件请求
+message GetAffectedDownstreamComponentsRequest {
+  string componentId = 1;                    // 组件ID（必填）
+  repeated string changedOutputFields = 2;  // 变更的输出字段列表（可选）
+}
+
+// 获取受影响下游组件响应
+message GetAffectedDownstreamComponentsResponse {
+  repeated AffectedComponent components = 1;  // 受影响组件列表
+}
+
+// ==================== 缓存管理请求 ====================
+
+// 刷新依赖图缓存请求
+message RefreshDependencyGraphCacheRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// 清除依赖图缓存请求
+message ClearDependencyGraphCacheRequest {
+  string spaceId = 1;        // 空间ID（可选，不填则清除所有）
+  string environmentId = 2;  // 环境ID（可选）
+}

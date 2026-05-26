@@ -1,0 +1,63 @@
+# Git
+.git
+.gitignore
+.dockerignore
+
+# IDE / AI tools
+.idea
+.vscode
+.cursor
+.agents
+.claude
+.codebuddy
+*.swp
+*.swo
+
+# Go source — UI 服务不需要
+cmd/
+internal/
+pkg/
+api/
+go.mod
+go.sum
+configs/
+
+# Tests
+tests/
+
+# Documentation
+docs/
+openspec/
+specs/
+**/*.md
+!README.md
+
+# Build artifacts
+build/
+coverage/
+*.out
+
+# Frontend build cache（源码需要，产物不需要）
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Deploy — 只保留 deploy/docker/ui/entrypoint.sh
+deploy/docker/audit-server/
+deploy/docker/environment-server/
+deploy/docker/gateway/
+deploy/docker/platform-plugin/
+deploy/docker/plugin-server/
+deploy/docker/task-server/
+deploy/docker/build-tools/
+deploy/docker/configs/
+deploy/k8s/
+deploy/helm/
+
+# Env files
+.env*
+
+# Misc
+.DS_Store
+*.log
+tmp/

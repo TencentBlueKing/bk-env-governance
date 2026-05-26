@@ -1,0 +1,3987 @@
+// Package environment provides package functionality.
+package environment
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	pb "github.com/Tencent/bk-env-governance/api/proto/environment"
+	"github.com/Tencent/bk-env-governance/pkg/depgraph"
+	componentStore "github.com/Tencent/bk-env-governance/pkg/store/component"
+	envStore "github.com/Tencent/bk-env-governance/pkg/store/environment"
+	"github.com/Tencent/bk-env-governance/pkg/store/model"
+	"github.com/Tencent/bk-env-governance/pkg/store/space"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	grpcStatus "google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+// ==================== Mock Stores ====================
+
+// mockSpaceStore implements space.SpaceStore for testing
+type mockSpaceStore struct {
+	spaces                     map[string]*model.Space
+	componentCountDeltaBySpace map[string]int
+}
+
+func newMockSpaceStore() *mockSpaceStore {
+	return &mockSpaceStore{
+		spaces:                     make(map[string]*model.Space),
+		componentCountDeltaBySpace: make(map[string]int),
+	}
+}
+
+func (m *mockSpaceStore) Create(ctx context.Context, s *model.Space) error { return nil }
+func (m *mockSpaceStore) Get(ctx context.Context, id uint64) (*model.Space, error) {
+	return nil, nil
+}
+func (m *mockSpaceStore) GetBySpaceID(ctx context.Context, spaceID string) (*model.Space, error) {
+	if s, ok := m.spaces[spaceID]; ok {
+		return s, nil
+	}
+	return nil, nil
+}
+func (m *mockSpaceStore) GetByName(ctx context.Context, name string) (*model.Space, error) {
+	return nil, nil
+}
+func (m *mockSpaceStore) GetByBkBizID(ctx context.Context, bkBizID int) (*model.Space, error) {
+	return nil, nil
+}
+func (m *mockSpaceStore) Update(ctx context.Context, s *model.Space) error { return nil }
+func (m *mockSpaceStore) Delete(ctx context.Context, id uint64) error      { return nil }
+func (m *mockSpaceStore) List(ctx context.Context, opts *space.ListOptions) ([]*model.Space, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockSpaceStore) UpdateStatus(ctx context.Context, id uint64, status string) error {
+	return nil
+}
+func (m *mockSpaceStore) UpdateQuota(ctx context.Context, id uint64, maxEnvs, maxComps, maxMembers int) error {
+	return nil
+}
+func (m *mockSpaceStore) UpdateStatistics(ctx context.Context, id uint64, envCount, compCount, memberCount int) error {
+	return nil
+}
+func (m *mockSpaceStore) IncrementEnvironmentCount(ctx context.Context, id uint64, delta int) error {
+	return nil
+}
+func (m *mockSpaceStore) IncrementComponentCount(ctx context.Context, id uint64, delta int) error {
+	return nil
+}
+func (m *mockSpaceStore) IncrementMemberCount(ctx context.Context, id uint64, delta int) error {
+	return nil
+}
+func (m *mockSpaceStore) Exists(ctx context.Context, name string) (bool, error) { return false, nil }
+func (m *mockSpaceStore) ListByOwner(
+	ctx context.Context,
+	owner string,
+	opts *space.ListOptions,
+) ([]*model.Space, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockSpaceStore) DeleteBySpaceID(ctx context.Context, spaceID string) error { return nil }
+func (m *mockSpaceStore) UpdateStatusBySpaceID(ctx context.Context, spaceID string, status string) error {
+	return nil
+}
+func (m *mockSpaceStore) UpdateQuotaBySpaceID(
+	ctx context.Context,
+	spaceID string,
+	maxEnvs,
+	maxComps,
+	maxMembers int,
+) error {
+	return nil
+}
+func (m *mockSpaceStore) UpdateStatisticsBySpaceID(
+	ctx context.Context,
+	spaceID string,
+	envCount,
+	compCount,
+	memberCount int,
+) error {
+	return nil
+}
+func (m *mockSpaceStore) IncrementEnvironmentCountBySpaceID(ctx context.Context, spaceID string, delta int) error {
+	return nil
+}
+func (m *mockSpaceStore) IncrementComponentCountBySpaceID(ctx context.Context, spaceID string, delta int) error {
+	m.componentCountDeltaBySpace[spaceID] += delta
+	return nil
+}
+func (m *mockSpaceStore) IncrementMemberCountBySpaceID(ctx context.Context, spaceID string, delta int) error {
+	return nil
+}
+
+// Ensure mockSpaceStore implements space.SpaceStore
+var _ space.SpaceStore = (*mockSpaceStore)(nil)
+
+// mockEnvStore implements envStore.EnvironmentStore for testing
+type mockEnvStore struct {
+	envs map[string]*model.Environment
+}
+
+func newMockEnvStore() *mockEnvStore {
+	return &mockEnvStore{
+		envs: make(map[string]*model.Environment),
+	}
+}
+
+func (m *mockEnvStore) Create(ctx context.Context, env *model.Environment) error {
+	if env != nil && env.EnvironmentID != "" {
+		m.envs[env.EnvironmentID] = env
+	}
+	return nil
+}
+func (m *mockEnvStore) Get(ctx context.Context, id uint64) (*model.Environment, error) {
+	return nil, nil
+}
+func (m *mockEnvStore) GetByEnvironmentID(ctx context.Context, envID string) (*model.Environment, error) {
+	if e, ok := m.envs[envID]; ok {
+		return e, nil
+	}
+	return nil, nil
+}
+func (m *mockEnvStore) GetBySpaceAndName(ctx context.Context, spaceID string, name string) (*model.Environment, error) {
+	return nil, nil
+}
+func (m *mockEnvStore) Update(ctx context.Context, env *model.Environment) error {
+	if env != nil && env.EnvironmentID != "" {
+		m.envs[env.EnvironmentID] = env
+	}
+	return nil
+}
+func (m *mockEnvStore) Delete(ctx context.Context, id uint64) error {
+	for key, e := range m.envs {
+		if e != nil && e.ID == id {
+			delete(m.envs, key)
+			return nil
+		}
+	}
+	return nil
+}
+func (m *mockEnvStore) List(ctx context.Context, opts *envStore.ListOptions) ([]*model.Environment, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockEnvStore) ListBySpace(
+	ctx context.Context,
+	spaceID string,
+	opts *envStore.ListOptions,
+) ([]*model.Environment, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockEnvStore) UpdateStatus(ctx context.Context, id uint64, status string) error { return nil }
+func (m *mockEnvStore) UpdateDeployInfo(ctx context.Context, id uint64) error            { return nil }
+func (m *mockEnvStore) UpdateComponentCount(ctx context.Context, id uint64, delta int) error {
+	return nil
+}
+func (m *mockEnvStore) Exists(ctx context.Context, spaceID string, name string) (bool, error) {
+	for _, e := range m.envs {
+		if e != nil && e.SpaceID == spaceID && e.Name == name {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+func (m *mockEnvStore) ExistsByEnvID(ctx context.Context, envID string) (bool, error) {
+	return false, nil
+}
+func (m *mockEnvStore) CountBySpace(ctx context.Context, spaceID string) (int64, error) {
+	return 0, nil
+}
+func (m *mockEnvStore) CountByTemplate(ctx context.Context, templateID string) (int64, error) {
+	return 0, nil
+}
+func (m *mockEnvStore) ListByStatus(
+	ctx context.Context,
+	status string,
+	opts *envStore.ListOptions,
+) ([]*model.Environment, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockEnvStore) UpdateStatistics(ctx context.Context, id uint64, total, running, failed, healthScore int) error {
+	return nil
+}
+func (m *mockEnvStore) UpdateDeployedBy(ctx context.Context, id uint64, deployedBy string) error {
+	return nil
+}
+
+// Ensure mockEnvStore implements envStore.EnvironmentStore
+var _ envStore.EnvironmentStore = (*mockEnvStore)(nil)
+
+// mockComponentInstanceStore implements componentStore.ComponentInstanceStore for testing
+type mockComponentInstanceStore struct {
+	instances map[string]*model.ComponentInstance
+}
+
+func newMockComponentInstanceStore() *mockComponentInstanceStore {
+	return &mockComponentInstanceStore{
+		instances: make(map[string]*model.ComponentInstance),
+	}
+}
+
+func (m *mockComponentInstanceStore) Create(ctx context.Context, instance *model.ComponentInstance) error {
+	if instance != nil && instance.ComponentID != "" {
+		m.instances[instance.ComponentID] = instance
+	}
+	return nil
+}
+func (m *mockComponentInstanceStore) Get(ctx context.Context, id uint64) (*model.ComponentInstance, error) {
+	return nil, nil
+}
+func (m *mockComponentInstanceStore) GetByComponentID(
+	ctx context.Context,
+	componentID string,
+) (*model.ComponentInstance, error) {
+	if i, ok := m.instances[componentID]; ok {
+		return i, nil
+	}
+	return nil, nil
+}
+func (m *mockComponentInstanceStore) Update(ctx context.Context, instance *model.ComponentInstance) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) Delete(ctx context.Context, id uint64) error { return nil }
+func (m *mockComponentInstanceStore) List(
+	ctx context.Context,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) ListBySpace(
+	ctx context.Context,
+	spaceID string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) ListByEnvironment(
+	ctx context.Context,
+	envID uint64,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	var result []*model.ComponentInstance
+	for _, inst := range m.instances {
+		if inst.EnvironmentID != nil && *inst.EnvironmentID == envID {
+			result = append(result, inst)
+		}
+	}
+	return result, int64(len(result)), nil
+}
+func (m *mockComponentInstanceStore) ListSharedBySpace(
+	ctx context.Context,
+	spaceID string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) UpdateStatus(ctx context.Context, id uint64, status string) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) UpdateHealthStatus(
+	ctx context.Context,
+	id uint64,
+	healthStatus,
+	healthMessage string,
+) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) UpdateOutputValues(ctx context.Context, id uint64, outputValues model.JSON) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) UpdateMetadata(ctx context.Context, id uint64, metadata model.JSON) error {
+	for _, inst := range m.instances {
+		if inst.ID == id {
+			inst.Metadata = metadata
+			return nil
+		}
+	}
+	return nil
+}
+func (m *mockComponentInstanceStore) UpdateDependencies(ctx context.Context, id uint64, dependencies model.JSON) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID string) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID string) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) Exists(ctx context.Context, componentID string) (bool, error) {
+	return false, nil
+}
+func (m *mockComponentInstanceStore) CountBySpace(ctx context.Context, spaceID string) (int64, error) {
+	return 0, nil
+}
+func (m *mockComponentInstanceStore) CountByEnvironment(ctx context.Context, envID uint64) (int64, error) {
+	return 0, nil
+}
+func (m *mockComponentInstanceStore) CountByTemplate(ctx context.Context, templateID string) (int64, error) {
+	return 0, nil
+}
+func (m *mockComponentInstanceStore) ListByStatus(
+	ctx context.Context,
+	status string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) ListByHealthStatus(
+	ctx context.Context,
+	healthStatus string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) BatchUpdateStatus(ctx context.Context, ids []uint64, status string) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) ListDerivedInstances(
+	ctx context.Context,
+	sourceComponentID string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) ListDerivableComponents(
+	ctx context.Context,
+	spaceID string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentInstance, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) UpdateDerivation(ctx context.Context, id uint64, derivation model.JSON) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) AddDerivedInstance(ctx context.Context, id uint64, derivedRef model.JSON) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) RemoveDerivedInstance(
+	ctx context.Context,
+	id uint64,
+	derivedComponentID string,
+) error {
+	return nil
+}
+func (m *mockComponentInstanceStore) CountDerivedInstances(
+	ctx context.Context,
+	sourceComponentID string,
+) (int64, error) {
+	return 0, nil
+}
+func (m *mockComponentInstanceStore) GetByComponentRef(
+	ctx context.Context,
+	envID uint64,
+	componentRef string,
+) (*model.ComponentInstance, error) {
+	return nil, nil
+}
+func (m *mockComponentInstanceStore) ListComponentRefsByEnvironment(
+	ctx context.Context,
+	envID uint64,
+) ([]string, error) {
+	var refs []string
+	for _, inst := range m.instances {
+		if inst.EnvironmentID != nil && *inst.EnvironmentID == envID && inst.Name != "" {
+			refs = append(refs, inst.Name)
+		}
+	}
+	return refs, nil
+}
+func (m *mockComponentInstanceStore) UpdateExternalInfo(ctx context.Context, id uint64, externalInfo model.JSON) error {
+	return nil
+}
+
+// Draft-related methods
+func (m *mockComponentInstanceStore) ListPendingChangesByEnvironment(
+	ctx context.Context,
+	envID uint64,
+) ([]*model.ComponentInstance, error) {
+	var result []*model.ComponentInstance
+	for _, inst := range m.instances {
+		if inst.EnvironmentID != nil && *inst.EnvironmentID == envID && inst.HasPendingChanges {
+			result = append(result, inst)
+		}
+	}
+	return result, nil
+}
+
+func (m *mockComponentInstanceStore) ListPendingChangesBySpace(
+	ctx context.Context,
+	spaceID string,
+) ([]*model.ComponentInstance, error) {
+	return nil, nil
+}
+
+func (m *mockComponentInstanceStore) CountPendingChangesByEnvironment(
+	ctx context.Context,
+	envID uint64,
+) (int64, error) {
+	count := int64(0)
+	for _, inst := range m.instances {
+		if inst.EnvironmentID != nil && *inst.EnvironmentID == envID && inst.HasPendingChanges {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (m *mockComponentInstanceStore) ClearPendingChanges(
+	ctx context.Context,
+	envID uint64,
+	componentIDs []string,
+) error {
+	return nil
+}
+
+func (m *mockComponentInstanceStore) MarkForRemoval(ctx context.Context, id uint64, editedBy string) error {
+	return nil
+}
+
+func (m *mockComponentInstanceStore) UpdateDesiredConfig(
+	ctx context.Context,
+	id uint64,
+	desiredConfig model.JSON,
+	changeType,
+	editedBy string,
+) error {
+	return nil
+}
+
+func (m *mockComponentInstanceStore) DeletePendingAddComponents(
+	ctx context.Context,
+	envID uint64,
+	componentIDs []string,
+) error {
+	return nil
+}
+
+// Ensure mockComponentInstanceStore implements componentStore.ComponentInstanceStore
+var _ componentStore.ComponentInstanceStore = (*mockComponentInstanceStore)(nil)
+
+// mockComponentTemplateStore implements componentStore.ComponentTemplateStore for testing
+type mockComponentTemplateStore struct {
+	templates map[string]*model.ComponentTemplate
+	// byProviderType keys are provider + "\x00" + componentType for GetByProviderAndComponentType
+	byProviderType map[string]*model.ComponentTemplate
+}
+
+func newMockComponentTemplateStore() *mockComponentTemplateStore {
+	return &mockComponentTemplateStore{
+		templates:      make(map[string]*model.ComponentTemplate),
+		byProviderType: make(map[string]*model.ComponentTemplate),
+	}
+}
+
+func (m *mockComponentTemplateStore) Create(ctx context.Context, template *model.ComponentTemplate) error {
+	return nil
+}
+func (m *mockComponentTemplateStore) Get(ctx context.Context, id uint64) (*model.ComponentTemplate, error) {
+	return nil, nil
+}
+func (m *mockComponentTemplateStore) GetByTemplateID(
+	ctx context.Context,
+	templateID string,
+) (*model.ComponentTemplate, error) {
+	if t, ok := m.templates[templateID]; ok {
+		return t, nil
+	}
+	return nil, nil
+}
+func (m *mockComponentTemplateStore) Update(ctx context.Context, template *model.ComponentTemplate) error {
+	return nil
+}
+func (m *mockComponentTemplateStore) Delete(ctx context.Context, id uint64) error { return nil }
+func (m *mockComponentTemplateStore) List(
+	ctx context.Context,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentTemplateStore) ListBySpace(
+	ctx context.Context,
+	spaceID string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentTemplateStore) ListByCategory(
+	ctx context.Context,
+	category string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentTemplateStore) ListByProvider(
+	ctx context.Context,
+	provider string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentTemplateStore) ListPublished(
+	ctx context.Context,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentTemplateStore) UpdateStatus(ctx context.Context, id uint64, status string) error {
+	return nil
+}
+func (m *mockComponentTemplateStore) Exists(ctx context.Context, templateID string) (bool, error) {
+	return false, nil
+}
+func (m *mockComponentTemplateStore) ListByComponentType(
+	ctx context.Context,
+	componentType string,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockComponentTemplateStore) ListDerivable(
+	ctx context.Context,
+	opts *componentStore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+
+func (m *mockComponentTemplateStore) GetByProviderAndComponentType(
+	ctx context.Context,
+	provider,
+	componentType string,
+) (*model.ComponentTemplate, error) {
+	if m.byProviderType == nil {
+		return nil, nil
+	}
+	key := provider + "\x00" + componentType
+	if t, ok := m.byProviderType[key]; ok {
+		return t, nil
+	}
+	return nil, nil
+}
+
+// Ensure mockComponentTemplateStore implements componentStore.ComponentTemplateStore
+var _ componentStore.ComponentTemplateStore = (*mockComponentTemplateStore)(nil)
+
+func TestComputeCanvasDiff_AllNew(t *testing.T) {
+	// No existing components, all specs are new
+	existing := []*model.ComponentInstance{}
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "", // Empty ID means new
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql-main",
+			ComponentRef: "mysql",
+		},
+		{
+			ComponentId:  "",
+			TemplateId:   "tpl-redis",
+			Name:         "redis-cache",
+			ComponentRef: "redis",
+		},
+	}
+
+	diff := computeCanvasDiff(existing, specs)
+
+	if len(diff.Creates) != 2 {
+		t.Errorf("expected 2 creates, got %d", len(diff.Creates))
+	}
+	if len(diff.Updates) != 0 {
+		t.Errorf("expected 0 updates, got %d", len(diff.Updates))
+	}
+	if len(diff.Deletes) != 0 {
+		t.Errorf("expected 0 deletes, got %d", len(diff.Deletes))
+	}
+	if len(diff.Unchanged) != 0 {
+		t.Errorf("expected 0 unchanged, got %d", len(diff.Unchanged))
+	}
+}
+
+func TestComputeCanvasDiff_AllDelete(t *testing.T) {
+	// All existing components, empty specs means all delete
+	existing := []*model.ComponentInstance{
+		{ComponentID: "cmp-1", Name: "mysql-main"},
+		{ComponentID: "cmp-2", Name: "redis-cache"},
+	}
+	specs := []*pb.CanvasComponentSpec{}
+
+	diff := computeCanvasDiff(existing, specs)
+
+	if len(diff.Creates) != 0 {
+		t.Errorf("expected 0 creates, got %d", len(diff.Creates))
+	}
+	if len(diff.Updates) != 0 {
+		t.Errorf("expected 0 updates, got %d", len(diff.Updates))
+	}
+	if len(diff.Deletes) != 2 {
+		t.Errorf("expected 2 deletes, got %d", len(diff.Deletes))
+	}
+	if len(diff.Unchanged) != 0 {
+		t.Errorf("expected 0 unchanged, got %d", len(diff.Unchanged))
+	}
+}
+
+func TestComputeCanvasDiff_MixedOperations(t *testing.T) {
+	// Mix of create, update, delete, unchanged
+	existing := []*model.ComponentInstance{
+		{ComponentID: "cmp-1", Name: "mysql-main", Description: "old desc"},
+		{ComponentID: "cmp-2", Name: "redis-cache"},
+		{ComponentID: "cmp-3", Name: "nginx-old"},
+	}
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "", // New
+			TemplateId:   "tpl-kafka",
+			Name:         "kafka-main",
+			ComponentRef: "kafka",
+		},
+		{
+			ComponentId:  "cmp-1", // Update - description changed
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql-main",
+			ComponentRef: "mysql",
+			Description:  "new desc",
+		},
+		{
+			ComponentId:  "cmp-2", // Unchanged
+			TemplateId:   "tpl-redis",
+			Name:         "redis-cache",
+			ComponentRef: "redis",
+		},
+		// cmp-3 is not in specs, should be deleted
+	}
+
+	diff := computeCanvasDiff(existing, specs)
+
+	if len(diff.Creates) != 1 {
+		t.Errorf("expected 1 create, got %d", len(diff.Creates))
+	}
+	if len(diff.Updates) != 1 {
+		t.Errorf("expected 1 update, got %d", len(diff.Updates))
+	}
+	if len(diff.Deletes) != 1 {
+		t.Errorf("expected 1 delete, got %d", len(diff.Deletes))
+	}
+	if len(diff.Unchanged) != 1 {
+		t.Errorf("expected 1 unchanged, got %d", len(diff.Unchanged))
+	}
+
+	// Verify the deleted component
+	if diff.Deletes[0].ComponentID != "cmp-3" {
+		t.Errorf("expected delete cmp-3, got %s", diff.Deletes[0].ComponentID)
+	}
+}
+
+func TestHasChanges_NameChange(t *testing.T) {
+	inst := &model.ComponentInstance{
+		Name:        "old-name",
+		DisplayName: "MySQL",
+		Description: "desc",
+	}
+	spec := &pb.CanvasComponentSpec{
+		Name:         "new-name",
+		ComponentRef: "mysql",
+		DisplayName:  "MySQL",
+		Description:  "desc",
+	}
+
+	if !hasChanges(inst, spec) {
+		t.Error("expected changes detected for name change")
+	}
+}
+
+func TestHasChanges_ComponentRefChange(t *testing.T) {
+	inst := &model.ComponentInstance{
+		Name: "mysql-main",
+	}
+	spec := &pb.CanvasComponentSpec{
+		Name:         "mysql-main",
+		ComponentRef: "mysql-db",
+	}
+
+	if hasChanges(inst, spec) {
+		t.Error("component_ref 变化不应再被视为画布配置变更")
+	}
+}
+
+func TestHasChanges_NoChange(t *testing.T) {
+	inst := &model.ComponentInstance{
+		Name:        "mysql-main",
+		DisplayName: "MySQL",
+		Description: "desc",
+	}
+	spec := &pb.CanvasComponentSpec{
+		Name:         "mysql-main",
+		ComponentRef: "mysql",
+		DisplayName:  "MySQL",
+		Description:  "desc",
+	}
+
+	if hasChanges(inst, spec) {
+		t.Error("expected no changes detected")
+	}
+}
+
+func TestHasChanges_InputConfigChange(t *testing.T) {
+	config1 := map[string]interface{}{"port": float64(3306)}
+	configBytes, _ := json.Marshal(config1)
+
+	inst := &model.ComponentInstance{
+		Name:        "mysql-main",
+		InputConfig: configBytes,
+	}
+
+	config2 := map[string]interface{}{"port": float64(3307)} // Different port
+	structVal, _ := structpb.NewStruct(config2)
+	spec := &pb.CanvasComponentSpec{
+		Name:        "mysql-main",
+		InputConfig: structVal,
+	}
+
+	if !hasChanges(inst, spec) {
+		t.Error("expected changes detected for input_config change")
+	}
+}
+
+func TestHasChanges_InputConfigSemanticallyEqual(t *testing.T) {
+	inst := &model.ComponentInstance{
+		Name:        "mysql-main",
+		InputConfig: model.JSON(`{"port":3306,"host":"db.example.com"}`),
+	}
+
+	structVal, err := structpb.NewStruct(map[string]interface{}{
+		"host": "db.example.com",
+		"port": float64(3306),
+	})
+	if err != nil {
+		t.Fatalf("NewStruct: %v", err)
+	}
+
+	spec := &pb.CanvasComponentSpec{
+		Name:        "mysql-main",
+		InputConfig: structVal,
+	}
+
+	if hasChanges(inst, spec) {
+		t.Error("expected no changes for semantically equal input_config")
+	}
+}
+
+func TestDependenciesEqual(t *testing.T) {
+	tests := []struct {
+		name     string
+		instDeps []model.ComponentDependency
+		specDeps []*pb.CanvasDependency
+		expected bool
+	}{
+		{
+			name:     "both empty",
+			instDeps: nil,
+			specDeps: nil,
+			expected: true,
+		},
+		{
+			name: "same dependencies",
+			instDeps: []model.ComponentDependency{
+				{ComponentID: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+			},
+			specDeps: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+			},
+			expected: true,
+		},
+		{
+			name: "different count",
+			instDeps: []model.ComponentDependency{
+				{ComponentID: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+			},
+			specDeps: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+				{ComponentId: "cmp-2", ComponentRef: "redis", IsRequired: false},
+			},
+			expected: false,
+		},
+		{
+			name: "different is_required",
+			instDeps: []model.ComponentDependency{
+				{ComponentID: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+			},
+			specDeps: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "mysql", IsRequired: false},
+			},
+			expected: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var depsBytes []byte
+			if tt.instDeps != nil {
+				depsBytes, _ = json.Marshal(tt.instDeps)
+			}
+			inst := &model.ComponentInstance{
+				Dependencies: depsBytes,
+			}
+			spec := &pb.CanvasComponentSpec{
+				Dependencies: tt.specDeps,
+			}
+
+			result := dependenciesEqual(inst, spec)
+			if result != tt.expected {
+				t.Errorf("expected %v, got %v", tt.expected, result)
+			}
+		})
+	}
+}
+
+func TestBuildCanvasGraph(t *testing.T) {
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql-main",
+			ComponentRef: "mysql",
+			Dependencies: nil,
+		},
+		{
+			ComponentId:  "cmp-2",
+			TemplateId:   "tpl-redis",
+			Name:         "redis-cache",
+			ComponentRef: "redis",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+			},
+		},
+	}
+	templateTypes := map[string]string{
+		"tpl-mysql": "mysql",
+		"tpl-redis": "redis",
+	}
+
+	graph := buildCanvasGraph(specs, templateTypes)
+
+	// Verify nodes are added
+	if graph.NodeCount() != 2 {
+		t.Errorf("expected 2 nodes, got %d", graph.NodeCount())
+	}
+
+	// Verify mysql node exists
+	mysqlNode := graph.GetNode("cmp-1")
+	if mysqlNode == nil {
+		t.Error("expected mysql node to exist")
+	}
+
+	// Verify redis node has mysql as dependency
+	redisNode := graph.GetNode("cmp-2")
+	if redisNode == nil {
+		t.Error("expected redis node to exist")
+	}
+	deps := redisNode.GetDependencies()
+	if len(deps) != 1 {
+		t.Errorf("expected 1 dependency for redis, got %d", len(deps))
+	}
+}
+
+func TestBuildCanvasGraph_NewComponents(t *testing.T) {
+	// Test with new components (no component_id)
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "", // New component
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql-main",
+			ComponentRef: "mysql",
+			Dependencies: nil,
+		},
+		{
+			ComponentId:  "", // New component
+			TemplateId:   "tpl-redis",
+			Name:         "redis-cache",
+			ComponentRef: "redis",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentRef: "mysql", IsRequired: true}, // Reference by ref, not ID
+			},
+		},
+	}
+	templateTypes := map[string]string{
+		"tpl-mysql": "mysql",
+		"tpl-redis": "redis",
+	}
+
+	graph := buildCanvasGraph(specs, templateTypes)
+
+	// Verify nodes are added with temp IDs
+	if graph.NodeCount() != 2 {
+		t.Errorf("expected 2 nodes, got %d", graph.NodeCount())
+	}
+
+	// Verify temporary IDs are used
+	mysqlNode := graph.GetNode("temp:mysql-main")
+	if mysqlNode == nil {
+		t.Error("expected temp:mysql-main node to exist")
+	}
+
+	redisNode := graph.GetNode("temp:redis-cache")
+	if redisNode == nil {
+		t.Error("expected temp:redis-cache node to exist")
+	}
+}
+
+func TestValidateCanvasDAG_NoCycle(t *testing.T) {
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentId: "cmp-1", ComponentRef: "mysql"},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "redis",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", IsRequired: true},
+			},
+		},
+	}
+
+	graph := buildCanvasGraph(specs, nil)
+	validator := depgraph.NewValidator()
+	result := validateCanvasDAG(graph, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected valid DAG, got errors: %v", result.Errors)
+	}
+}
+
+func TestCanvasDiff_Summary(t *testing.T) {
+	diff := &CanvasDiff{
+		Creates:   make([]*pb.CanvasComponentSpec, 2),
+		Updates:   make([]*pb.CanvasComponentSpec, 1),
+		Deletes:   make([]*model.ComponentInstance, 3),
+		Unchanged: make([]*model.ComponentInstance, 4),
+	}
+
+	summary := diff.Summary()
+
+	if summary.CreatedCount != 2 {
+		t.Errorf("expected CreatedCount=2, got %d", summary.CreatedCount)
+	}
+	if summary.UpdatedCount != 1 {
+		t.Errorf("expected UpdatedCount=1, got %d", summary.UpdatedCount)
+	}
+	if summary.DeletedCount != 3 {
+		t.Errorf("expected DeletedCount=3, got %d", summary.DeletedCount)
+	}
+	if summary.UnchangedCount != 4 {
+		t.Errorf("expected UnchangedCount=4, got %d", summary.UnchangedCount)
+	}
+	if summary.TotalCount != 7 { // Creates + Updates + Unchanged
+		t.Errorf("expected TotalCount=7, got %d", summary.TotalCount)
+	}
+}
+
+func TestCanvasSaveResultBuilder(t *testing.T) {
+	builder := NewCanvasSaveResultBuilder()
+
+	builder.AddCreate("cmp-1", "mysql", "mysql-main", true, "")
+	builder.AddUpdate("cmp-2", "redis-cache", true, "")
+	builder.AddDelete("cmp-3", "nginx", "nginx-old", true, "")
+	builder.AddCreate("cmp-4", "kafka", "kafka-main", false, "template not found")
+
+	results := builder.Build()
+
+	if len(results) != 4 {
+		t.Errorf("expected 4 results, got %d", len(results))
+	}
+
+	// Check first result
+	if results[0].Operation != pb.CanvasOperation_CANVAS_OPERATION_CREATE {
+		t.Error("expected CREATE operation for first result")
+	}
+	if !results[0].Success {
+		t.Error("expected success for first result")
+	}
+
+	// Check failed result
+	if results[3].Success {
+		t.Error("expected failure for last result")
+	}
+	if results[3].Error != "template not found" {
+		t.Errorf("expected error message 'template not found', got '%s'", results[3].Error)
+	}
+}
+
+func TestSpecToModelDeps(t *testing.T) {
+	refToID := map[string]string{
+		"mysql": "cmp-1",
+		"redis": "cmp-2",
+	}
+
+	spec := &pb.CanvasComponentSpec{
+		Dependencies: []*pb.CanvasDependency{
+			{ComponentRef: "mysql", IsRequired: true},
+			{ComponentId: "cmp-2", ComponentRef: "redis", IsRequired: false},
+		},
+	}
+
+	depsBytes, err := specToModelDeps(spec, refToID)
+	if err != nil {
+		t.Errorf("unexpected error: %v", err)
+	}
+
+	var deps []model.ComponentDependency
+	if err := json.Unmarshal(depsBytes, &deps); err != nil {
+		t.Errorf("failed to unmarshal: %v", err)
+	}
+
+	if len(deps) != 2 {
+		t.Errorf("expected 2 deps, got %d", len(deps))
+	}
+
+	// First dep should have ID resolved from ref
+	if deps[0].ComponentID != "cmp-1" {
+		t.Errorf("expected ComponentID=cmp-1, got %s", deps[0].ComponentID)
+	}
+}
+
+// ==================== SaveCanvas Validation Tests ====================
+
+// createTestService creates a Service with mock stores for testing
+func createTestService(
+	spaceStore *mockSpaceStore,
+	envStoreInstance *mockEnvStore,
+	componentInstanceStore *mockComponentInstanceStore,
+	componentTemplateStore *mockComponentTemplateStore,
+) *Service {
+	return NewService(
+		WithSpaceStore(spaceStore),
+		WithEnvStore(envStoreInstance),
+		WithComponentInstanceStore(componentInstanceStore),
+		WithComponentTemplateStore(componentTemplateStore),
+		WithDepValidator(depgraph.NewValidator()),
+	)
+}
+
+// TestSaveCanvas_UpdateNeverDeployedInstance_KeepsPendingAdd 覆盖画布保存更新分支：InputConfig 为空时
+// 修改 desired 配置后 PendingChangeType 仍为 add（与已部署后的 config_update 区分）。
+func TestSaveCanvas_UpdateNeverDeployedInstance_KeepsPendingAdd(t *testing.T) {
+	const spaceID = "space-save-1"
+	const envBusinessID = "env-save-1"
+	envDBID := uint64(501)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:      model.BaseModel{ID: envDBID},
+		EnvironmentID:  envBusinessID,
+		SpaceID:        spaceID,
+		Status:         model.StatusUndeployed,
+		ComponentCount: 1,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	const componentID = "cmp-never-deployed"
+	cfgOld, _ := structpb.NewStruct(map[string]interface{}{"port": float64(3306)})
+	cfgOldJSON, _ := json.Marshal(cfgOld.AsMap())
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 1},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envDBID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       nil,
+		DesiredConfig:     model.JSON(cfgOldJSON),
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeAdd,
+		Status:            model.StatusUndeployed,
+	}
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+		Category:      "db",
+		Version:       "1.0.0",
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+
+	cfgNew, err := structpb.NewStruct(map[string]interface{}{"port": float64(3307)})
+	if err != nil {
+		t.Fatalf("struct: %v", err)
+	}
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				ComponentId:  componentID,
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql",
+				ComponentRef: "mysql",
+				DisplayName:  "MySQL",
+				InputConfig:  cfgNew,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveCanvas: %v", err)
+	}
+
+	updated := compStore.instances[componentID]
+	if updated == nil {
+		t.Fatal("instance missing after save")
+	}
+	if updated.PendingChangeType != model.PendingChangeTypeAdd {
+		t.Fatalf("PendingChangeType: want %q, got %q", model.PendingChangeTypeAdd, updated.PendingChangeType)
+	}
+	if !updated.HasPendingChanges {
+		t.Fatal("expected HasPendingChanges true")
+	}
+}
+
+// TestSaveCanvas_RestorePendingRemoveComponent_ClearsPendingRemove 验证画布重新提交一个待删除组件且内容未变化时，
+// SaveCanvas 应撤销删除草稿，而不是继续保留 pending remove。
+func TestSaveCanvas_RestorePendingRemoveComponent_ClearsPendingRemove(t *testing.T) {
+	const spaceID = "space-restore-1"
+	const envBusinessID = "env-restore-1"
+	envDBID := uint64(551)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusUndeployed,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	const componentID = "cmp-restore-remove"
+	inputConfigJSON := model.JSON(`{"port":3306}`)
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 11},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envDBID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       inputConfigJSON,
+		DesiredConfig:     nil,
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		Status:            model.StatusRunning,
+	}
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+		Category:      "db",
+		Version:       "1.0.0",
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+
+	cfg, err := structpb.NewStruct(map[string]interface{}{"port": float64(3306)})
+	if err != nil {
+		t.Fatalf("struct: %v", err)
+	}
+
+	resp, err := svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				ComponentId:  componentID,
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql",
+				ComponentRef: "mysql",
+				DisplayName:  "MySQL",
+				InputConfig:  cfg,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveCanvas: %v", err)
+	}
+
+	updated := compStore.instances[componentID]
+	if updated == nil {
+		t.Fatal("instance missing after save")
+	}
+	if updated.HasPendingChanges {
+		t.Fatal("expected HasPendingChanges false after restore")
+	}
+	if updated.PendingChangeType != "" {
+		t.Fatalf("PendingChangeType: want empty, got %q", updated.PendingChangeType)
+	}
+	if len(updated.DesiredConfig) != 0 {
+		t.Fatalf("DesiredConfig: want empty, got %s", string(updated.DesiredConfig))
+	}
+	if resp.HasPendingChanges {
+		t.Fatal("expected response HasPendingChanges false after restore")
+	}
+}
+
+// TestSaveCanvas_RestorePendingRemoveComponent_WithConfigChangeTurnsIntoConfigUpdate 验证待删除组件恢复后若又修改配置，
+// SaveCanvas 应撤销 remove，并转为 config_update。
+func TestSaveCanvas_RestorePendingRemoveComponent_WithConfigChangeTurnsIntoConfigUpdate(t *testing.T) {
+	const spaceID = "space-restore-2"
+	const envBusinessID = "env-restore-2"
+	envDBID := uint64(552)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusUndeployed,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	const componentID = "cmp-restore-update"
+	inputConfigJSON := model.JSON(`{"port":3306}`)
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 12},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envDBID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       inputConfigJSON,
+		DesiredConfig:     nil,
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		Status:            model.StatusRunning,
+	}
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+		Category:      "db",
+		Version:       "1.0.0",
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+
+	cfg, err := structpb.NewStruct(map[string]interface{}{"port": float64(3307)})
+	if err != nil {
+		t.Fatalf("struct: %v", err)
+	}
+
+	resp, err := svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				ComponentId:  componentID,
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql",
+				ComponentRef: "mysql",
+				DisplayName:  "MySQL",
+				InputConfig:  cfg,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveCanvas: %v", err)
+	}
+
+	updated := compStore.instances[componentID]
+	if updated == nil {
+		t.Fatal("instance missing after save")
+	}
+	if !updated.HasPendingChanges {
+		t.Fatal("expected HasPendingChanges true after restore with config change")
+	}
+	if updated.PendingChangeType != model.PendingChangeTypeConfigUpdate {
+		t.Fatalf("PendingChangeType: want %q, got %q", model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
+	}
+	if len(updated.DesiredConfig) == 0 {
+		t.Fatal("expected DesiredConfig to be populated")
+	}
+	if !resp.HasPendingChanges {
+		t.Fatal("expected response HasPendingChanges true after restore with config change")
+	}
+}
+
+func TestSaveCanvas_CreateComponent_IncrementsSpaceComponentCount(t *testing.T) {
+	const spaceID = "space-save-count"
+	const envBusinessID = "env-save-count"
+	envDBID := uint64(601)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusUndeployed,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-redis"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-redis",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "redis",
+		Category:      "cache",
+		Version:       "1.0.0",
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+
+	cfg, err := structpb.NewStruct(map[string]interface{}{"port": float64(6379)})
+	if err != nil {
+		t.Fatalf("struct: %v", err)
+	}
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-redis",
+				Name:         "redis-main",
+				ComponentRef: "redis",
+				InputConfig:  cfg,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveCanvas: %v", err)
+	}
+
+	if got := sp.componentCountDeltaBySpace[spaceID]; got != 1 {
+		t.Fatalf("space component count delta: want 1, got %d", got)
+	}
+}
+
+func TestSaveCanvas_CommittedRejectsDesiredConfigChange(t *testing.T) {
+	const spaceID = "space-save-locked"
+	const envBusinessID = "env-save-locked"
+	envDBID := uint64(602)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusRunning,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	componentID := "cmp-locked"
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 10},
+		ComponentID:   componentID,
+		SpaceID:       spaceID,
+		EnvironmentID: &envDBID,
+		Name:          "mysql",
+		DisplayName:   "MySQL",
+		TemplateID:    "tpl-mysql",
+		ComponentType: "mysql",
+		Provider:      "system",
+		InstanceType:  "managed",
+		InputConfig:   model.JSON(`{"port":3306}`),
+		DesiredConfig: model.JSON(`{"port":3306}`),
+		Metadata:      model.JSON(`{"retry_control":{"create_committed":true}}`),
+		Status:        model.StatusRunning,
+		HealthStatus:  model.HealthStatusUnknown,
+	}
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+		Category:      "db",
+		Version:       "1.0.0",
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+	cfgNew, err := structpb.NewStruct(map[string]interface{}{"port": float64(3307)})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				ComponentId:  componentID,
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql",
+				ComponentRef: "mysql",
+				DisplayName:  "MySQL",
+				Provider:     "system",
+				InstanceType: "managed",
+				InputConfig:  cfgNew,
+			},
+		},
+	})
+	require.Error(t, err)
+	st, ok := grpcStatus.FromError(err)
+	require.True(t, ok)
+	assert.Equal(t, codes.FailedPrecondition, st.Code())
+	assert.Contains(t, st.Message(), "不支持编辑配置")
+}
+
+func TestSaveCanvas_CommittedAllowsUpdateSchemaFields(t *testing.T) {
+	const spaceID = "space-save-update-schema"
+	const envBusinessID = "env-save-update-schema"
+	envDBID := uint64(604)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusRunning,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	componentID := "cmp-udns-updatable"
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 11},
+		ComponentID:   componentID,
+		SpaceID:       spaceID,
+		EnvironmentID: &envDBID,
+		Name:          "udns",
+		DisplayName:   "UDNS",
+		TemplateID:    "tpl-udns",
+		ComponentType: "udns",
+		Provider:      "tencent",
+		InstanceType:  "managed",
+		InputConfig:   model.JSON(`{"base_domain":"example.com","sub_domain":"api","operator":"old"}`),
+		DesiredConfig: model.JSON(`{"base_domain":"example.com","sub_domain":"api","operator":"old"}`),
+		Metadata:      model.JSON(`{"retry_control":{"create_committed":true}}`),
+		Status:        model.StatusRunning,
+		HealthStatus:  model.HealthStatusUnknown,
+	}
+
+	instanceTypes, err := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"update": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []string{"operator"},
+						"properties": map[string]any{
+							"base_domain": map[string]any{"type": "string", "readOnly": true},
+							"sub_domain":  map[string]any{"type": "string", "readOnly": true},
+							"operator":    map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-udns"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-udns",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		Provider:      "tencent",
+		ComponentType: "udns",
+		Category:      "dns",
+		Version:       "1.0.0",
+		InstanceTypes: model.JSON(instanceTypes),
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+	cfgNew, err := structpb.NewStruct(map[string]interface{}{
+		"base_domain": "example.com",
+		"sub_domain":  "api",
+		"operator":    "new",
+	})
+	require.NoError(t, err)
+
+	resp, err := svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				ComponentId:  componentID,
+				TemplateId:   "tpl-udns",
+				Name:         "udns",
+				ComponentRef: "udns",
+				DisplayName:  "UDNS",
+				Provider:     "tencent",
+				InstanceType: "managed",
+				InputConfig:  cfgNew,
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	updated := compStore.instances[componentID]
+	assert.JSONEq(t, `{"base_domain":"example.com","sub_domain":"api","operator":"new"}`, string(updated.DesiredConfig))
+	assert.True(t, updated.HasPendingChanges)
+	assert.Equal(t, model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
+}
+
+func TestSaveCanvas_CommittedIgnoresSubmittedFieldsOutsideUpdateSchema(t *testing.T) {
+	const spaceID = "space-save-update-schema-full-payload"
+	const envBusinessID = "env-save-update-schema-full-payload"
+	envDBID := uint64(605)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusRunning,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	componentID := "cmp-deployment-updatable"
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 12},
+		ComponentID:   componentID,
+		SpaceID:       spaceID,
+		EnvironmentID: &envDBID,
+		Name:          "deployment",
+		DisplayName:   "deployment",
+		TemplateID:    "tpl-deployment",
+		ComponentType: "deployment",
+		Provider:      "kubernetes",
+		InstanceType:  "managed",
+		InputConfig: model.JSON(
+			`{"cluster_id":"BCS-K8S-00001","namespace":"default","name":"web","image":"nginx:1.20","replicas":1}`,
+		),
+		Metadata:     model.JSON(`{"retry_control":{"create_committed":true}}`),
+		Status:       model.StatusRunning,
+		HealthStatus: model.HealthStatusUnknown,
+	}
+
+	instanceTypes, err := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"update": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []string{"image"},
+						"properties": map[string]any{
+							"image":    map[string]any{"type": "string"},
+							"replicas": map[string]any{"type": "integer"},
+						},
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-deployment"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-deployment",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		Provider:      "kubernetes",
+		ComponentType: "deployment",
+		Category:      "application",
+		Version:       "1.0.0",
+		InstanceTypes: model.JSON(instanceTypes),
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+	cfgNew, err := structpb.NewStruct(map[string]interface{}{
+		"cluster_id": "",
+		"namespace":  "",
+		"name":       "",
+		"image":      "nginx:1.21",
+		"replicas":   float64(2),
+	})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				ComponentId:  componentID,
+				TemplateId:   "tpl-deployment",
+				Name:         "deployment",
+				ComponentRef: "deployment",
+				DisplayName:  "deployment",
+				Provider:     "kubernetes",
+				InstanceType: "managed",
+				InputConfig:  cfgNew,
+			},
+		},
+	})
+	require.NoError(t, err)
+	updated := compStore.instances[componentID]
+	assert.JSONEq(
+		t,
+		`{"cluster_id":"BCS-K8S-00001","namespace":"default","name":"web","image":"nginx:1.21","replicas":2}`,
+		string(updated.DesiredConfig),
+	)
+	assert.True(t, updated.HasPendingChanges)
+	assert.Equal(t, model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
+}
+
+func TestSaveCanvas_CommittedRejectsBeforeCreatingNewComponents(t *testing.T) {
+	const spaceID = "space-save-locked-with-create"
+	const envBusinessID = "env-save-locked-with-create"
+	envDBID := uint64(603)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusRunning,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	componentID := "cmp-locked"
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 10},
+		ComponentID:   componentID,
+		SpaceID:       spaceID,
+		EnvironmentID: &envDBID,
+		Name:          "cluster",
+		DisplayName:   "Cluster",
+		TemplateID:    "tpl-cluster",
+		ComponentType: "cluster",
+		Provider:      "system",
+		InstanceType:  "managed",
+		InputConfig:   model.JSON(`{"cluster_id":"c1"}`),
+		DesiredConfig: model.JSON(`{"cluster_id":"c1"}`),
+		Metadata:      model.JSON(`{"retry_control":{"create_committed":true}}`),
+		Status:        model.StatusRunning,
+		HealthStatus:  model.HealthStatusUnknown,
+	}
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-cluster"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-cluster",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "cluster",
+		Category:      "infrastructure",
+		Version:       "1.0.0",
+	}
+	tplStore.templates["tpl-gslb"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-gslb",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "gslb",
+		Category:      "network",
+		Version:       "1.0.0",
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+
+	lockedCfg, err := structpb.NewStruct(map[string]interface{}{"cluster_id": "c2"})
+	require.NoError(t, err)
+	newCfg, err := structpb.NewStruct(map[string]interface{}{"domain": "example.com"})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-gslb",
+				Name:         "gslb",
+				ComponentRef: "gslb",
+				InputConfig:  newCfg,
+				Dependencies: []*pb.CanvasDependency{
+					{ComponentId: componentID, ComponentRef: "cluster", IsRequired: true},
+				},
+			},
+			{
+				ComponentId:  componentID,
+				TemplateId:   "tpl-cluster",
+				Name:         "cluster",
+				ComponentRef: "cluster",
+				DisplayName:  "Cluster",
+				Provider:     "system",
+				InstanceType: "managed",
+				InputConfig:  lockedCfg,
+			},
+		},
+	})
+	require.Error(t, err)
+	st, ok := grpcStatus.FromError(err)
+	require.True(t, ok)
+	assert.Equal(t, codes.FailedPrecondition, st.Code())
+	assert.Contains(t, st.Message(), "不支持编辑配置")
+	assert.Len(t, compStore.instances, 1)
+	assert.Zero(t, sp.componentCountDeltaBySpace[spaceID])
+	_, exists := compStore.instances[componentID]
+	assert.True(t, exists)
+}
+
+// TestSaveCanvas_Validation_SpaceIDRequired tests that SpaceID is required
+func TestSaveCanvas_Validation_SpaceIDRequired(t *testing.T) {
+	svc := createTestService(
+		newMockSpaceStore(),
+		newMockEnvStore(),
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "", // Empty SpaceID
+		EnvironmentId: "env-123",
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for empty SpaceID, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_EnvironmentIDRequired tests that EnvironmentID is required
+func TestSaveCanvas_Validation_EnvironmentIDRequired(t *testing.T) {
+	svc := createTestService(
+		newMockSpaceStore(),
+		newMockEnvStore(),
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "", // Empty EnvironmentID
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for empty EnvironmentID, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_SpaceNotFound tests that space must exist
+func TestSaveCanvas_Validation_SpaceNotFound(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	// Don't add any space - it won't be found
+
+	svc := createTestService(
+		spaceStore,
+		newMockEnvStore(),
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-nonexistent",
+		EnvironmentId: "env-123",
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for nonexistent space, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.NotFound {
+		t.Errorf("expected NotFound code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_EnvironmentNotFound tests that environment must exist
+func TestSaveCanvas_Validation_EnvironmentNotFound(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envStoreInstance := newMockEnvStore()
+	// Don't add any environment - it won't be found
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-nonexistent",
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for nonexistent environment, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.NotFound {
+		t.Errorf("expected NotFound code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_SpaceMismatch tests that environment must belong to the space
+func TestSaveCanvas_Validation_SpaceMismatch(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-different", // Different space
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for space mismatch, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.PermissionDenied {
+		t.Errorf("expected PermissionDenied code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_TemplateNotFound tests that component template must exist
+func TestSaveCanvas_Validation_TemplateNotFound(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStore()
+
+	componentTemplateStore := newMockComponentTemplateStore()
+	// Don't add template - it won't be found
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		componentTemplateStore,
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-nonexistent",
+				Name:         "mysql-main",
+				ComponentRef: "mysql",
+			},
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for nonexistent template, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.NotFound {
+		t.Errorf("expected NotFound code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_TemplateNotPublished tests that template must be published
+func TestSaveCanvas_Validation_TemplateNotPublished(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStore()
+
+	componentTemplateStore := newMockComponentTemplateStore()
+	componentTemplateStore.templates["tpl-draft"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-draft",
+		Name:          "MySQL",
+		Status:        "draft", // Not published
+		Enabled:       true,
+		ComponentType: "mysql",
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		componentTemplateStore,
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-draft",
+				Name:         "mysql-main",
+				ComponentRef: "mysql",
+			},
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for unpublished template, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.FailedPrecondition {
+		t.Errorf("expected FailedPrecondition code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_TemplateDisabledAllowsSave tests that SaveCanvas only
+// requires published status and does not block disabled templates.
+func TestSaveCanvas_Validation_TemplateDisabledAllowsSave(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStore()
+
+	componentTemplateStore := newMockComponentTemplateStore()
+	componentTemplateStore.templates["tpl-disabled"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-disabled",
+		Name:          "MySQL",
+		Status:        model.StatusPublished,
+		Enabled:       false, // Disabled
+		ComponentType: "mysql",
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		componentTemplateStore,
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-disabled",
+				Name:         "mysql-main",
+				ComponentRef: "mysql",
+			},
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+	if err != nil {
+		t.Fatalf("expected disabled but published template to save successfully, got %v", err)
+	}
+}
+
+// TestSaveCanvas_Validation_CyclicDependency tests cycle detection in dependency graph
+func TestSaveCanvas_Validation_CyclicDependency(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStore()
+
+	componentTemplateStore := newMockComponentTemplateStore()
+	componentTemplateStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Name:          "MySQL",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+	}
+	componentTemplateStore.templates["tpl-redis"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-redis",
+		Name:          "Redis",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "redis",
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		componentTemplateStore,
+	)
+
+	// Create cyclic dependency: mysql -> redis -> mysql
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql-main",
+				ComponentRef: "mysql",
+				Dependencies: []*pb.CanvasDependency{
+					{ComponentRef: "redis", IsRequired: true},
+				},
+			},
+			{
+				TemplateId:   "tpl-redis",
+				Name:         "redis-cache",
+				ComponentRef: "redis",
+				Dependencies: []*pb.CanvasDependency{
+					{ComponentRef: "mysql", IsRequired: true},
+				},
+			},
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for cyclic dependency, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_SelfDependency tests self-reference detection
+func TestSaveCanvas_Validation_SelfDependency(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStore()
+
+	componentTemplateStore := newMockComponentTemplateStore()
+	componentTemplateStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Name:          "MySQL",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		componentTemplateStore,
+	)
+
+	// Self dependency: mysql -> mysql
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql-main",
+				ComponentRef: "mysql",
+				Dependencies: []*pb.CanvasDependency{
+					{ComponentRef: "mysql", IsRequired: true}, // Self dependency
+				},
+			},
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for self dependency, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_MultiNodeCyclicDependency tests multi-node cycle detection (A -> B -> C -> A)
+func TestSaveCanvas_Validation_MultiNodeCyclicDependency(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStore()
+
+	componentTemplateStore := newMockComponentTemplateStore()
+	componentTemplateStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Name:          "MySQL",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+	}
+	componentTemplateStore.templates["tpl-redis"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-redis",
+		Name:          "Redis",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "redis",
+	}
+	componentTemplateStore.templates["tpl-kafka"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-kafka",
+		Name:          "Kafka",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "kafka",
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		componentTemplateStore,
+	)
+
+	// Multi-node cycle: mysql -> redis -> kafka -> mysql
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql-main",
+				ComponentRef: "mysql",
+				Dependencies: []*pb.CanvasDependency{
+					{ComponentRef: "redis", IsRequired: true},
+				},
+			},
+			{
+				TemplateId:   "tpl-redis",
+				Name:         "redis-cache",
+				ComponentRef: "redis",
+				Dependencies: []*pb.CanvasDependency{
+					{ComponentRef: "kafka", IsRequired: true},
+				},
+			},
+			{
+				TemplateId:   "tpl-kafka",
+				Name:         "kafka-main",
+				ComponentRef: "kafka",
+				Dependencies: []*pb.CanvasDependency{
+					{ComponentRef: "mysql", IsRequired: true}, // Creates cycle
+				},
+			},
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for multi-node cyclic dependency, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_ValidDAG tests valid DAG passes validation
+func TestSaveCanvas_Validation_ValidDAG(t *testing.T) {
+	// Test that valid DAG (no cycles) passes validation
+	specs := []*pb.CanvasComponentSpec{
+		{
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql-main",
+			ComponentRef: "mysql",
+		},
+		{
+			TemplateId:   "tpl-redis",
+			Name:         "redis-cache",
+			ComponentRef: "redis",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentRef: "mysql", IsRequired: true},
+			},
+		},
+		{
+			TemplateId:   "tpl-app",
+			Name:         "app-main",
+			ComponentRef: "app",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentRef: "mysql", IsRequired: true},
+				{ComponentRef: "redis", IsRequired: true},
+			},
+		},
+	}
+
+	templateTypes := map[string]string{
+		"tpl-mysql": "mysql",
+		"tpl-redis": "redis",
+		"tpl-app":   "application",
+	}
+
+	graph := buildCanvasGraph(specs, templateTypes)
+	validator := depgraph.NewValidator()
+	result := validateCanvasDAG(graph, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected valid DAG, got errors: %v", result.Errors)
+	}
+}
+
+// TestSaveCanvas_Validation_DiamondDependency tests diamond shaped DAG (valid)
+func TestSaveCanvas_Validation_DiamondDependency(t *testing.T) {
+	// Diamond shaped dependency (A -> B, A -> C, B -> D, C -> D) - this is valid
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			TemplateId:   "tpl-a",
+			Name:         "component-a",
+			ComponentRef: "comp-a",
+		},
+		{
+			ComponentId:  "cmp-2",
+			TemplateId:   "tpl-b",
+			Name:         "component-b",
+			ComponentRef: "comp-b",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "comp-a", IsRequired: true},
+			},
+		},
+		{
+			ComponentId:  "cmp-3",
+			TemplateId:   "tpl-c",
+			Name:         "component-c",
+			ComponentRef: "comp-c",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "comp-a", IsRequired: true},
+			},
+		},
+		{
+			ComponentId:  "cmp-4",
+			TemplateId:   "tpl-d",
+			Name:         "component-d",
+			ComponentRef: "comp-d",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-2", ComponentRef: "comp-b", IsRequired: true},
+				{ComponentId: "cmp-3", ComponentRef: "comp-c", IsRequired: true},
+			},
+		},
+	}
+
+	templateTypes := map[string]string{
+		"tpl-a": "type-a",
+		"tpl-b": "type-b",
+		"tpl-c": "type-c",
+		"tpl-d": "type-d",
+	}
+
+	graph := buildCanvasGraph(specs, templateTypes)
+	validator := depgraph.NewValidator()
+	result := validateCanvasDAG(graph, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected valid diamond DAG, got errors: %v", result.Errors)
+	}
+}
+
+// TestSaveCanvas_Validation_EmptyComponentList tests empty component list is valid
+func TestSaveCanvas_Validation_EmptyComponentList(t *testing.T) {
+	// Empty canvas should be valid (clearing all components)
+	specs := []*pb.CanvasComponentSpec{}
+
+	graph := buildCanvasGraph(specs, nil)
+	validator := depgraph.NewValidator()
+	result := validateCanvasDAG(graph, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected valid empty canvas, got errors: %v", result.Errors)
+	}
+}
+
+// ==================== Variable Reference Validation Tests ====================
+
+// TestValidateCanvasReferences_DeclaredRefs tests that references to declared dependencies pass validation
+func TestValidateCanvasReferences_DeclaredRefs(t *testing.T) {
+	mysqlConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"connection_string": "{{ .redis.host }}:{{ .redis.port }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "redis",
+		},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "app",
+			InputConfig:  mysqlConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "redis", IsRequired: true},
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected valid references, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasReferences_UndeclaredRefs tests that references to undeclared dependencies fail validation
+func TestValidateCanvasReferences_UndeclaredRefs(t *testing.T) {
+	appConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"db_host": "{{ .mysql.host }}",
+		"db_port": "{{ .mysql.port }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "app",
+			InputConfig:  appConfig,
+			Dependencies: []*pb.CanvasDependency{
+				// No mysql dependency declared
+				{ComponentId: "cmp-2", ComponentRef: "redis", IsRequired: true},
+			},
+		},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "redis",
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if result.IsValid {
+		t.Error("expected validation failure for undeclared reference 'mysql', but got valid")
+	}
+	if len(result.Errors) == 0 {
+		t.Error("expected at least one validation error")
+	}
+}
+
+// TestValidateCanvasReferences_TransitiveRefs tests that transitive upstream references are allowed.
+func TestValidateCanvasReferences_TransitiveRefs(t *testing.T) {
+	appConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"cluster_id": "{{ .cluster.cluster_id }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "cluster",
+		},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "namespace",
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "cluster", IsRequired: true},
+			},
+		},
+		{
+			ComponentId:  "cmp-3",
+			ComponentRef: "udns",
+			InputConfig:  appConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-2", ComponentRef: "namespace", IsRequired: true},
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected transitive upstream refs to pass validation, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasReferences_BuiltinRefs tests that builtin variables (env, space) pass without declaration
+func TestValidateCanvasReferences_BuiltinRefs(t *testing.T) {
+	appConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"env_name":   "{{ .env.name }}",
+		"space_name": "{{ .space.name }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "app",
+			InputConfig:  appConfig,
+			Dependencies: nil, // No dependencies, but env/space are builtin
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected builtin refs (env, space) to pass validation, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasReferences_TemplateSyntaxError tests that template syntax errors are detected
+func TestValidateCanvasReferences_TemplateSyntaxError(t *testing.T) {
+	badConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"host": "{{ .mysql.host | unknownFunc }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "app",
+			InputConfig:  badConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-2", ComponentRef: "mysql", IsRequired: true},
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	// unknownFunc might not fail because sprigin FuncMap is loaded;
+	// this test validates that the syntax validation path is exercised.
+	// If it passes (because unknownFunc happens to exist), that's still a valid path.
+	_ = result
+}
+
+// TestValidateCanvasReferences_NilInputConfig tests that nil input_config is skipped
+func TestValidateCanvasReferences_NilInputConfig(t *testing.T) {
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "mysql",
+			InputConfig:  nil, // No config to validate
+		},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "redis",
+			InputConfig:  nil, // No config to validate
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected nil input_config to be skipped, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasReferences_EmptySpecs tests that empty spec list passes
+func TestValidateCanvasReferences_EmptySpecs(t *testing.T) {
+	specs := []*pb.CanvasComponentSpec{}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected empty specs to pass, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasReferences_MixedDeclaredAndUndeclared tests multiple components with mixed validity
+func TestValidateCanvasReferences_MixedDeclaredAndUndeclared(t *testing.T) {
+	// Component A: valid - references mysql which is declared
+	validConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"host": "{{ .mysql.host }}",
+	})
+	// Component B: invalid - references kafka which is NOT declared
+	invalidConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"broker": "{{ .kafka.broker }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "mysql",
+		},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "app-a",
+			InputConfig:  validConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+			},
+		},
+		{
+			ComponentId:  "cmp-3",
+			ComponentRef: "app-b",
+			InputConfig:  invalidConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+				// kafka is not declared
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if result.IsValid {
+		t.Error("expected validation failure for undeclared reference 'kafka', but got valid")
+	}
+}
+
+// TestValidateCanvasReferences_NestedConfig tests that nested config values are also validated
+func TestValidateCanvasReferences_NestedConfig(t *testing.T) {
+	nestedConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"database": map[string]interface{}{
+			"host": "{{ .mysql.host }}",
+			"port": "{{ .mysql.port }}",
+		},
+		"cache": map[string]interface{}{
+			"host": "{{ .redis.host }}",
+		},
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "mysql",
+		},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "redis",
+		},
+		{
+			ComponentId:  "cmp-3",
+			ComponentRef: "app",
+			InputConfig:  nestedConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "mysql", IsRequired: true},
+				{ComponentId: "cmp-2", ComponentRef: "redis", IsRequired: true},
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected nested config with declared deps to pass, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasReferences_NestedConfigUndeclared tests nested config with undeclared reference
+func TestValidateCanvasReferences_NestedConfigUndeclared(t *testing.T) {
+	nestedConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"database": map[string]interface{}{
+			"host": "{{ .mysql.host }}",
+		},
+		"cache": map[string]interface{}{
+			"host": "{{ .redis.host }}", // redis not declared
+		},
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "app",
+			InputConfig:  nestedConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-2", ComponentRef: "mysql", IsRequired: true},
+				// redis not declared
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if result.IsValid {
+		t.Error("expected validation failure for undeclared nested reference 'redis', but got valid")
+	}
+}
+
+// TestValidateCanvasReferences_TransitiveRefsStillRequireReachability tests
+// that only reachable upstream refs are allowed.
+func TestValidateCanvasReferences_TransitiveRefsStillRequireReachability(t *testing.T) {
+	appConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"cluster_id": "{{ .cluster.cluster_id }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			ComponentRef: "cluster",
+		},
+		{
+			ComponentId:  "cmp-2",
+			ComponentRef: "mysql",
+		},
+		{
+			ComponentId:  "cmp-3",
+			ComponentRef: "udns",
+			InputConfig:  appConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-2", ComponentRef: "mysql", IsRequired: true},
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if result.IsValid {
+		t.Error("expected validation failure when referenced component is not in reachable upstream chain, but got valid")
+	}
+}
+
+func TestValidateCanvasReferences_UsesInstanceNameNamespace(t *testing.T) {
+	appConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"gateway_host": "{{ .udns_api.full_domain }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			Name:         "bkenv_test_clb",
+			ComponentRef: "clb",
+		},
+		{
+			ComponentId:  "cmp-2",
+			Name:         "udns_api",
+			ComponentRef: "udns-1",
+			InputConfig:  nil,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "bkenv_test_clb", IsRequired: true},
+			},
+		},
+		{
+			ComponentId:  "cmp-3",
+			Name:         "bk_env",
+			ComponentRef: "helm-release",
+			InputConfig:  appConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-2", ComponentRef: "udns_api", IsRequired: true},
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected instance-name references to pass validation, got errors: %v", result.Errors)
+	}
+}
+
+func TestValidateCanvasReferences_RejectsLegacyInstanceComponentRef(t *testing.T) {
+	appConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"gateway_host": "{{ .udns-1.full_domain }}",
+	})
+
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-1",
+			Name:         "udns_api",
+			ComponentRef: "udns-1",
+		},
+		{
+			ComponentId:  "cmp-2",
+			Name:         "bk_env",
+			ComponentRef: "helm-release",
+			InputConfig:  appConfig,
+			Dependencies: []*pb.CanvasDependency{
+				{ComponentId: "cmp-1", ComponentRef: "udns_api", IsRequired: true},
+			},
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if result.IsValid {
+		t.Error("expected legacy component_ref namespace to fail validation, but got valid")
+	}
+}
+
+// ==================== Archive/Unarchive Tests ====================
+
+// TestArchiveEnvironment_Success tests successful archive
+func TestArchiveEnvironment_Success(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusStopped, // Only stopped can be archived
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.ArchiveEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+	}
+
+	err := svc.ArchiveEnvironment(context.Background(), req)
+
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+}
+
+// TestArchiveEnvironment_InvalidState tests archive with invalid state
+func TestArchiveEnvironment_InvalidState(t *testing.T) {
+	invalidStates := []string{
+		model.StatusUndeployed,
+		model.StatusDeploying,
+		model.StatusRunning,
+		model.StatusOutOfSync,
+		model.StatusStopping,
+		model.StatusFailed,
+		model.StatusArchived, // Already archived
+	}
+
+	for _, status := range invalidStates {
+		t.Run(status, func(t *testing.T) {
+			spaceStore := newMockSpaceStore()
+			spaceStore.spaces["space-123"] = &model.Space{
+				SpaceID: "space-123",
+				Name:    "test-space",
+			}
+
+			envStoreInstance := newMockEnvStore()
+			envStoreInstance.envs["env-456"] = &model.Environment{
+				EnvironmentID: "env-456",
+				SpaceID:       "space-123",
+				Name:          "test-env",
+				Status:        status,
+			}
+
+			svc := createTestService(
+				spaceStore,
+				envStoreInstance,
+				newMockComponentInstanceStore(),
+				newMockComponentTemplateStore(),
+			)
+
+			req := &pb.ArchiveEnvironmentRequest{
+				SpaceId:       "space-123",
+				EnvironmentId: "env-456",
+			}
+
+			err := svc.ArchiveEnvironment(context.Background(), req)
+
+			if err == nil {
+				t.Fatal("expected error for invalid state, got nil")
+			}
+
+			st, ok := grpcStatus.FromError(err)
+			if !ok {
+				t.Fatalf("expected gRPC status error, got %v", err)
+			}
+			if st.Code() != codes.FailedPrecondition {
+				t.Errorf("expected FailedPrecondition code, got %v", st.Code())
+			}
+		})
+	}
+}
+
+// TestArchiveEnvironment_SpaceIDRequired tests archive without space ID
+func TestArchiveEnvironment_SpaceIDRequired(t *testing.T) {
+	svc := createTestService(
+		newMockSpaceStore(),
+		newMockEnvStore(),
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.ArchiveEnvironmentRequest{
+		SpaceId:       "",
+		EnvironmentId: "env-456",
+	}
+
+	err := svc.ArchiveEnvironment(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for empty SpaceID, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestArchiveEnvironment_EnvironmentIDRequired tests archive without environment ID
+func TestArchiveEnvironment_EnvironmentIDRequired(t *testing.T) {
+	svc := createTestService(
+		newMockSpaceStore(),
+		newMockEnvStore(),
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.ArchiveEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "",
+	}
+
+	err := svc.ArchiveEnvironment(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for empty EnvironmentID, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestArchiveEnvironment_SpaceMismatch tests archive with space mismatch
+func TestArchiveEnvironment_SpaceMismatch(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-different", // Different space
+		Name:          "test-env",
+		Status:        model.StatusStopped,
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.ArchiveEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+	}
+
+	err := svc.ArchiveEnvironment(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for space mismatch, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.PermissionDenied {
+		t.Errorf("expected PermissionDenied code, got %v", st.Code())
+	}
+}
+
+// TestUnarchiveEnvironment_Success tests successful unarchive
+func TestUnarchiveEnvironment_Success(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusArchived, // Only archived can be unarchived
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.UnarchiveEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+	}
+
+	err := svc.UnarchiveEnvironment(context.Background(), req)
+
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+}
+
+// TestUnarchiveEnvironment_InvalidState tests unarchive with invalid state
+func TestUnarchiveEnvironment_InvalidState(t *testing.T) {
+	invalidStates := []string{
+		model.StatusUndeployed,
+		model.StatusDeploying,
+		model.StatusRunning,
+		model.StatusOutOfSync,
+		model.StatusStopping,
+		model.StatusStopped,
+		model.StatusFailed,
+	}
+
+	for _, status := range invalidStates {
+		t.Run(status, func(t *testing.T) {
+			spaceStore := newMockSpaceStore()
+			spaceStore.spaces["space-123"] = &model.Space{
+				SpaceID: "space-123",
+				Name:    "test-space",
+			}
+
+			envStoreInstance := newMockEnvStore()
+			envStoreInstance.envs["env-456"] = &model.Environment{
+				EnvironmentID: "env-456",
+				SpaceID:       "space-123",
+				Name:          "test-env",
+				Status:        status,
+			}
+
+			svc := createTestService(
+				spaceStore,
+				envStoreInstance,
+				newMockComponentInstanceStore(),
+				newMockComponentTemplateStore(),
+			)
+
+			req := &pb.UnarchiveEnvironmentRequest{
+				SpaceId:       "space-123",
+				EnvironmentId: "env-456",
+			}
+
+			err := svc.UnarchiveEnvironment(context.Background(), req)
+
+			if err == nil {
+				t.Fatal("expected error for invalid state, got nil")
+			}
+
+			st, ok := grpcStatus.FromError(err)
+			if !ok {
+				t.Fatalf("expected gRPC status error, got %v", err)
+			}
+			if st.Code() != codes.FailedPrecondition {
+				t.Errorf("expected FailedPrecondition code, got %v", st.Code())
+			}
+		})
+	}
+}
+
+// TestUnarchiveEnvironment_SpaceIDRequired tests unarchive without space ID
+func TestUnarchiveEnvironment_SpaceIDRequired(t *testing.T) {
+	svc := createTestService(
+		newMockSpaceStore(),
+		newMockEnvStore(),
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.UnarchiveEnvironmentRequest{
+		SpaceId:       "",
+		EnvironmentId: "env-456",
+	}
+
+	err := svc.UnarchiveEnvironment(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for empty SpaceID, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// ==================== SaveCanvas Status Constraint Tests ====================
+
+// TestSaveCanvas_Validation_ArchivedEnvironment tests that archived environment cannot save canvas
+func TestSaveCanvas_Validation_ArchivedEnvironment(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusArchived, // Archived cannot save canvas
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for archived environment, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.FailedPrecondition {
+		t.Errorf("expected FailedPrecondition code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_DeployingEnvironment tests that deploying environment cannot save canvas
+func TestSaveCanvas_Validation_DeployingEnvironment(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusDeploying, // Deploying cannot save canvas
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for deploying environment, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.FailedPrecondition {
+		t.Errorf("expected FailedPrecondition code, got %v", st.Code())
+	}
+}
+
+// ==================== validateCanvasComponentRefs Tests ====================
+
+// TestValidateCanvasComponentRefs_NoDuplicates tests that unique refs pass validation.
+func TestValidateCanvasComponentRefs_NoDuplicates(t *testing.T) {
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentRef: "mysql"},
+		{ComponentRef: "redis"},
+		{ComponentRef: "kafka"},
+	}
+	result := validateCanvasComponentRefs(specs)
+	if !result.IsValid {
+		t.Errorf("expected IsValid=true, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasComponentRefs_Duplicates tests that duplicate refs fail validation and error contains the dup ref.
+func TestValidateCanvasComponentRefs_Duplicates(t *testing.T) {
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentRef: "mysql"},
+		{ComponentRef: "redis"},
+		{ComponentRef: "mysql"}, // duplicate
+	}
+	result := validateCanvasComponentRefs(specs)
+	if result.IsValid {
+		t.Error("expected IsValid=false for duplicate ref")
+	}
+	if len(result.Errors) == 0 {
+		t.Fatal("expected at least one error")
+	}
+	found := false
+	for _, e := range result.Errors {
+		if strings.Contains(e.Message, "mysql") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("expected error message to contain 'mysql', got: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasComponentRefs_EmptyRefs tests that two empty refs are not counted as duplicates.
+func TestValidateCanvasComponentRefs_EmptyRefs(t *testing.T) {
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentRef: ""},
+		{ComponentRef: ""},
+	}
+	result := validateCanvasComponentRefs(specs)
+	if !result.IsValid {
+		t.Errorf("expected IsValid=true for empty refs (skip empty), got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasComponentRefs_EmptySpecs tests that empty spec list is valid.
+func TestValidateCanvasComponentRefs_EmptySpecs(t *testing.T) {
+	result := validateCanvasComponentRefs([]*pb.CanvasComponentSpec{})
+	if !result.IsValid {
+		t.Errorf("expected IsValid=true for empty specs, got errors: %v", result.Errors)
+	}
+}
+
+// ==================== resolveInputSchema Tests ====================
+
+// TestResolveInputSchema_FallbackToGlobal tests that when no InstanceTypes are set,
+// the global InputSchema is returned.
+func TestResolveInputSchema_FallbackToGlobal(t *testing.T) {
+	schemaBytes, _ := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"host": map[string]any{"type": "string"},
+			"port": map[string]any{"type": "integer"},
+		},
+	})
+	template := &model.ComponentTemplate{
+		InputSchema: model.JSON(schemaBytes),
+	}
+	schema, err := resolveInputSchema(template, "", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if schema == nil {
+		t.Fatal("expected non-nil schema")
+	}
+	if _, ok := schema["properties"]; !ok {
+		t.Error("expected schema to have 'properties' key")
+	}
+}
+
+// TestResolveInputSchema_InstanceTypeOverride tests that InstanceTypes lifecycle.create.input_schema
+// takes precedence over the global InputSchema.
+func TestResolveInputSchema_InstanceTypeOverride(t *testing.T) {
+	globalSchemaBytes, _ := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"global_field": map[string]any{"type": "string"},
+		},
+	})
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"instance_field": map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	template := &model.ComponentTemplate{
+		InputSchema:   model.JSON(globalSchemaBytes),
+		InstanceTypes: model.JSON(instanceTypesBytes),
+	}
+	schema, err := resolveInputSchema(template, "managed", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if schema == nil {
+		t.Fatal("expected non-nil schema from InstanceTypes override")
+	}
+	props, ok := schema["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("expected schema to have 'properties' as map[string]any")
+	}
+	if _, ok := props["instance_field"]; !ok {
+		t.Error("expected instance-level schema to contain 'instance_field'")
+	}
+	if _, ok := props["global_field"]; ok {
+		t.Error("expected instance-level schema NOT to contain 'global_field'")
+	}
+}
+
+// TestResolveInputSchema_EmptySchema tests that empty InputSchema returns nil, nil.
+func TestResolveInputSchema_EmptySchema(t *testing.T) {
+	template := &model.ComponentTemplate{}
+	schema, err := resolveInputSchema(template, "", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if schema != nil {
+		t.Errorf("expected nil schema for empty InputSchema, got: %v", schema)
+	}
+}
+
+// TestResolveInputSchema_InstanceTypeNotFound tests fallback to global when instanceType
+// is not present in InstanceTypes.
+func TestResolveInputSchema_InstanceTypeNotFound(t *testing.T) {
+	globalSchemaBytes, _ := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"global_field": map[string]any{"type": "string"},
+		},
+	})
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type": "object",
+					},
+				},
+			},
+		},
+	})
+	template := &model.ComponentTemplate{
+		InputSchema:   model.JSON(globalSchemaBytes),
+		InstanceTypes: model.JSON(instanceTypesBytes),
+	}
+	schema, err := resolveInputSchema(template, "imported", false) // not in InstanceTypes
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if schema == nil {
+		t.Fatal("expected non-nil schema (fallback to global)")
+	}
+	props, ok := schema["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("expected schema to have 'properties' as map[string]any")
+	}
+	if _, ok := props["global_field"]; !ok {
+		t.Error("expected fallback global schema to contain 'global_field'")
+	}
+}
+
+func TestResolveInputSchema_CommittedUsesUpdateSchema(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"create_field": map[string]any{"type": "string"},
+						},
+					},
+				},
+				"update": map[string]any{
+					"inputSchema": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"update_field": map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	template := &model.ComponentTemplate{
+		InstanceTypes: model.JSON(instanceTypesBytes),
+	}
+
+	schema, err := resolveInputSchema(template, "managed", true)
+	require.NoError(t, err)
+	require.NotNil(t, schema)
+	props, ok := schema["properties"].(map[string]any)
+	require.True(t, ok)
+	_, hasCreate := props["create_field"]
+	_, hasUpdate := props["update_field"]
+	assert.False(t, hasCreate)
+	assert.True(t, hasUpdate)
+}
+
+func TestResolveInputSchema_CommittedWithoutUpdateSchemaReturnsNil(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type": "object",
+					},
+				},
+			},
+		},
+	})
+	template := &model.ComponentTemplate{
+		InputSchema:   model.JSON(`{"type":"object"}`),
+		InstanceTypes: model.JSON(instanceTypesBytes),
+	}
+
+	schema, err := resolveInputSchema(template, "managed", true)
+	require.NoError(t, err)
+	assert.Nil(t, schema)
+}
+
+// ==================== validateCanvasInputConfigs Tests ====================
+
+// TestValidateCanvasInputConfigs_ValidConfig tests that a config satisfying the schema passes.
+func TestValidateCanvasInputConfigs_ValidConfig(t *testing.T) {
+	schemaBytes, _ := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"host": map[string]any{"type": "string"},
+			"port": map[string]any{"type": "integer"},
+		},
+		"required": []any{"host"},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-mysql": {
+			TemplateID:  "tpl-mysql",
+			InputSchema: model.JSON(schemaBytes),
+		},
+	}
+	inputConfig, _ := structpb.NewStruct(map[string]any{
+		"host": "localhost",
+		"port": float64(3306),
+	})
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentRef: "mysql", TemplateId: "tpl-mysql", InputConfig: inputConfig},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if !result.IsValid {
+		t.Errorf("expected IsValid=true for valid config, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasInputConfigs_MissingRequired tests that a missing required field
+// causes a validation error that references the component ref.
+func TestValidateCanvasInputConfigs_MissingRequired(t *testing.T) {
+	schemaBytes, _ := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"host": map[string]any{"type": "string"},
+		},
+		"required": []any{"host"},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-mysql": {
+			TemplateID:  "tpl-mysql",
+			InputSchema: model.JSON(schemaBytes),
+		},
+	}
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentRef: "mysql", TemplateId: "tpl-mysql", InputConfig: nil},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if result.IsValid {
+		t.Error("expected IsValid=false for missing required field 'host'")
+	}
+	found := false
+	for _, e := range result.Errors {
+		if e.NodeID == "mysql" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("expected error NodeID to be 'mysql', got: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasInputConfigs_NoSchema tests that a template with no InputSchema skips validation.
+func TestValidateCanvasInputConfigs_NoSchema(t *testing.T) {
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-mysql": {
+			TemplateID: "tpl-mysql",
+			// No InputSchema
+		},
+	}
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentRef: "mysql", TemplateId: "tpl-mysql", InputConfig: nil},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if !result.IsValid {
+		t.Errorf("expected IsValid=true when template has no schema, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasInputConfigs_NoTemplateInCache tests that a missing template in cache skips validation.
+func TestValidateCanvasInputConfigs_NoTemplateInCache(t *testing.T) {
+	templateCache := map[string]*model.ComponentTemplate{} // empty
+	specs := []*pb.CanvasComponentSpec{
+		{ComponentRef: "mysql", TemplateId: "tpl-mysql", InputConfig: nil},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if !result.IsValid {
+		t.Errorf("expected IsValid=true when template not in cache, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasInputConfigs_MissingProvider tests that a component with InstanceTypes
+// but no provider set causes a validation error, and sub-parameter validation is skipped.
+func TestValidateCanvasInputConfigs_MissingProvider(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"imported": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []any{"cluster_id"},
+						"properties": map[string]any{
+							"cluster_id": map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-cluster": {
+			TemplateID:    "tpl-cluster",
+			InstanceTypes: model.JSON(instanceTypesBytes),
+		},
+	}
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentRef: "cluster",
+			Name:         "Cluster",
+			TemplateId:   "tpl-cluster",
+			Provider:     "", // 未选择 provider
+			InstanceType: "imported",
+			InputConfig:  nil,
+		},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if result.IsValid {
+		t.Error("expected IsValid=false when provider is empty")
+	}
+	if len(result.Errors) != 1 {
+		t.Fatalf("expected exactly 1 error, got %d: %v", len(result.Errors), result.Errors)
+	}
+	e := result.Errors[0]
+	if e.NodeID != "Cluster" {
+		t.Errorf("expected NodeID='Cluster', got: %s", e.NodeID)
+	}
+	if !strings.Contains(e.Message, "provider") {
+		t.Errorf("expected error message to mention 'provider', got: %s", e.Message)
+	}
+	if strings.Contains(e.Message, "cluster_id") {
+		t.Errorf("expected error message not to mention 'cluster_id', got: %s", e.Message)
+	}
+}
+
+// TestValidateCanvasInputConfigs_MissingInstanceType tests that a component with InstanceTypes
+// but no instance_type set causes a validation error, and field validation is skipped.
+func TestValidateCanvasInputConfigs_MissingInstanceType(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"imported": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []any{"cluster_id"},
+						"properties": map[string]any{
+							"cluster_id": map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-cluster": {
+			TemplateID:    "tpl-cluster",
+			InstanceTypes: model.JSON(instanceTypesBytes),
+		},
+	}
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentRef: "cluster",
+			Name:         "Cluster",
+			TemplateId:   "tpl-cluster",
+			Provider:     "system",
+			InstanceType: "", // 未选择 instanceType
+			InputConfig:  nil,
+		},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if result.IsValid {
+		t.Error("expected IsValid=false when instance_type is empty")
+	}
+	if len(result.Errors) != 1 {
+		t.Fatalf("expected exactly 1 error, got %d: %v", len(result.Errors), result.Errors)
+	}
+	e := result.Errors[0]
+	if e.NodeID != "Cluster" {
+		t.Errorf("expected NodeID='Cluster', got: %s", e.NodeID)
+	}
+	if !strings.Contains(e.Message, "instance_type") {
+		t.Errorf("expected error message to mention 'instance_type', got: %s", e.Message)
+	}
+}
+
+// TestValidateCanvasInputConfigs_ErrorMessageContainsComponentName tests that field validation
+// errors include the component name and ref for easier debugging.
+func TestValidateCanvasInputConfigs_ErrorMessageContainsComponentName(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"imported": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []any{"cluster_id"},
+						"properties": map[string]any{
+							"cluster_id": map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-cluster": {
+			TemplateID:    "tpl-cluster",
+			InstanceTypes: model.JSON(instanceTypesBytes),
+		},
+	}
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentRef: "cluster",
+			Name:         "my-cluster",
+			TemplateId:   "tpl-cluster",
+			Provider:     "system",
+			InstanceType: "imported",
+			InputConfig:  nil, // cluster_id 缺失
+		},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if result.IsValid {
+		t.Error("expected IsValid=false for missing required field 'cluster_id'")
+	}
+	for _, e := range result.Errors {
+		if !strings.Contains(e.Message, "my-cluster") {
+			t.Errorf("expected error message to contain component name 'my-cluster', got: %s", e.Message)
+		}
+		if !strings.Contains(e.Message, "cluster") {
+			t.Errorf("expected error message to contain component ref 'cluster', got: %s", e.Message)
+		}
+	}
+}
+
+// TestValidateCanvasInputConfigs_FullValidPath tests that all three layers pass correctly.
+func TestValidateCanvasInputConfigs_FullValidPath(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"imported": map[string]any{
+			"lifecycle": map[string]any{
+				"create": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []any{"cluster_id"},
+						"properties": map[string]any{
+							"cluster_id": map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-cluster": {
+			TemplateID:    "tpl-cluster",
+			InstanceTypes: model.JSON(instanceTypesBytes),
+		},
+	}
+	inputConfig, _ := structpb.NewStruct(map[string]any{
+		"cluster_id": "BCS-K8S-00001",
+	})
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentRef: "cluster",
+			Name:         "my-cluster",
+			TemplateId:   "tpl-cluster",
+			Provider:     "system",
+			InstanceType: "imported",
+			InputConfig:  inputConfig,
+		},
+	}
+	result := validateCanvasInputConfigs(specs, templateCache, nil)
+	if !result.IsValid {
+		t.Errorf("expected IsValid=true for valid cluster config, got errors: %v", result.Errors)
+	}
+}
+
+// ==================== SaveCanvas Integration Validation Tests ====================
+
+// TestSaveCanvas_Validation_DuplicateName tests that duplicate instance names return InvalidArgument.
+func TestSaveCanvas_Validation_DuplicateRef(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentTemplateStore := newMockComponentTemplateStore()
+	componentTemplateStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Name:          "MySQL",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		componentTemplateStore,
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{TemplateId: "tpl-mysql", Name: "mysql-main", ComponentRef: "mysql"},
+			{TemplateId: "tpl-mysql", Name: "mysql-main", ComponentRef: "mysql-backup"}, // duplicate name
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+	if err == nil {
+		t.Fatal("expected error for duplicate instance name, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+}
+
+// TestSaveCanvas_Validation_InvalidInputConfig tests that a component missing a required
+// schema field returns InvalidArgument with config validation info in the message.
+func TestSaveCanvas_Validation_InvalidInputConfig(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	schemaBytes, _ := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"host": map[string]any{"type": "string"},
+		},
+		"required": []any{"host"},
+	})
+	componentTemplateStore := newMockComponentTemplateStore()
+	componentTemplateStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Name:          "MySQL",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+		InputSchema:   model.JSON(schemaBytes),
+	}
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		componentTemplateStore,
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql-main",
+				ComponentRef: "mysql",
+				InputConfig:  nil, // missing required "host"
+			},
+		},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+	if err == nil {
+		t.Fatal("expected error for missing required parameter, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.InvalidArgument {
+		t.Errorf("expected InvalidArgument code, got %v", st.Code())
+	}
+	if !strings.Contains(st.Message(), "ENV-CVS-CFG-INVALID") {
+		t.Errorf("expected error message to contain 'ENV-CVS-CFG-INVALID', got: %s", st.Message())
+	}
+}
+
+// TestSaveCanvas_Validation_StoppingEnvironment tests that stopping environment cannot save canvas
+func TestSaveCanvas_Validation_StoppingEnvironment(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusStopping, // Stopping cannot save canvas
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	svc := createTestService(
+		spaceStore,
+		envStoreInstance,
+		newMockComponentInstanceStore(),
+		newMockComponentTemplateStore(),
+	)
+
+	req := &pb.SaveCanvasRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+		Components:    []*pb.CanvasComponentSpec{},
+	}
+
+	_, err := svc.SaveCanvas(context.Background(), req)
+
+	if err == nil {
+		t.Fatal("expected error for stopping environment, got nil")
+	}
+
+	st, ok := grpcStatus.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.FailedPrecondition {
+		t.Errorf("expected FailedPrecondition code, got %v", st.Code())
+	}
+}

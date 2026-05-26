@@ -1,0 +1,67 @@
+{
+  "name": "bk-env-governance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.23.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs --fix",
+    "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs",
+    "biome:format": "biome format --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "pnpm exec bddgen && pnpm exec playwright test",
+    "e2e:ui": "pnpm exec bddgen && pnpm exec playwright test --ui",
+    "e2e:headed": "pnpm exec bddgen && pnpm exec playwright test --headed",
+    "build:proto-gen": "cd ../tools/proto-gen && npm install --prefer-offline --silent && npx tsc",
+    "gen:api": "pnpm run build:proto-gen && node ../tools/proto-gen/dist/cli.js generate -i ../api/proto -o ./src/api",
+    "gen:api:watch": "pnpm run build:proto-gen && node ../tools/proto-gen/dist/cli.js generate -i ../api/proto -o ./src/api --watch"
+  },
+  "dependencies": {
+    "@antv/layout": "^1.2.14-beta.8",
+    "@antv/x6": "^3.1.6",
+    "@antv/x6-vue-shape": "^3.0.2",
+    "@blueking/bk-user-selector": "0.1.5",
+    "@blueking/bkui-form": "1.0.3",
+    "@blueking/tdesign-ui": "0.0.4-beta.3",
+    "@vueuse/core": "^14.2.1",
+    "ajv": "^8.18.0",
+    "axios": "^1.15.1",
+    "bkui-vue": "^2.0.2-beta.112",
+    "dayjs": "^1.11.20",
+    "lucide-vue-next": "^0.469.0",
+    "tippy.js": "^6.3.7",
+    "vue": "^3.4.0",
+    "vue-i18n": "^11.3.0",
+    "vue-router": "^4.3.0"
+  },
+  "devDependencies": {
+    "@blueking/bkui-lint": "0.1.10",
+    "@playwright/test": "^1.58.2",
+    "@vitejs/plugin-vue": "^5.0.0",
+    "@vue/test-utils": "^2.4.6",
+    "jsdom": "^27.4.0",
+    "less": "^4.6.4",
+    "playwright-bdd": "^8.4.2",
+    "unocss": "^66.6.7",
+    "vite": "^5.4.0",
+    "vitest": "3.2.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "lodash": "4.18.1",
+      "lodash.sortby": "npm:lodash@4.18.1"
+    },
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "@parcel/watcher",
+      "vue-demi"
+    ],
+    "patchedDependencies": {
+      "@cucumber/query@13.6.0": "patches/@cucumber__query@13.6.0.patch"
+    }
+  }
+}

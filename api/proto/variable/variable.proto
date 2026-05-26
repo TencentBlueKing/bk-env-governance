@@ -1,0 +1,523 @@
+syntax = "proto3";
+
+package variable;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/variable;variable";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/api/annotations.proto";
+
+// VariableService 变量服务
+service VariableService {
+  // ==================== 变量管理 ====================
+
+  // 创建变量
+  rpc CreateVariable(CreateVariableRequest) returns (CreateVariableResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables"
+      body: "*"
+    };
+  }
+
+  // 获取变量
+  rpc GetVariable(GetVariableRequest) returns (GetVariableResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/variables/{variableId}"
+    };
+  }
+
+  // 更新变量
+  rpc UpdateVariable(UpdateVariableRequest) returns (UpdateVariableResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/variables/{variableId}"
+      body: "*"
+    };
+  }
+
+  // 删除变量
+  rpc DeleteVariable(DeleteVariableRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/variables/{variableId}"
+    };
+  }
+
+  // 查询变量列表
+  rpc ListVariables(ListVariablesRequest) returns (ListVariablesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/variables"
+    };
+  }
+
+  // 批量创建变量
+  rpc BatchCreateVariables(BatchCreateVariablesRequest)
+      returns (BatchCreateVariablesResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/batch"
+      body: "*"
+    };
+  }
+
+  // 批量更新变量
+  rpc BatchUpdateVariables(BatchUpdateVariablesRequest)
+      returns (BatchUpdateVariablesResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/variables/batch"
+      body: "*"
+    };
+  }
+
+  // 批量删除变量
+  rpc BatchDeleteVariables(BatchDeleteVariablesRequest)
+      returns (BatchDeleteVariablesResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/variables/batch"
+      body: "*"
+    };
+  }
+
+  // ==================== 变量解析渲染 ====================
+
+  // 解析变量（获取继承合并后的变量集）
+  rpc ResolveVariables(ResolveVariablesRequest)
+      returns (ResolveVariablesResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/resolve"
+      body: "*"
+    };
+  }
+
+  // 渲染模板
+  rpc RenderTemplate(RenderTemplateRequest) returns (RenderTemplateResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/render"
+      body: "*"
+    };
+  }
+
+  // 校验变量值
+  rpc ValidateVariable(ValidateVariableRequest)
+      returns (ValidateVariableResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/validate"
+      body: "*"
+    };
+  }
+
+  // ==================== 导入导出 ====================
+
+  // 导出变量
+  rpc ExportVariables(ExportVariablesRequest)
+      returns (ExportVariablesResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/export"
+      body: "*"
+    };
+  }
+
+  // 导入变量
+  rpc ImportVariables(ImportVariablesRequest)
+      returns (ImportVariablesResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/import"
+      body: "*"
+    };
+  }
+
+  // ==================== 版本历史 ====================
+
+  // 获取变量历史
+  rpc GetVariableHistory(GetVariableHistoryRequest)
+      returns (GetVariableHistoryResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/variables/{variableId}/history"
+    };
+  }
+
+  // 回滚变量
+  rpc RollbackVariable(RollbackVariableRequest)
+      returns (RollbackVariableResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/{variableId}/rollback"
+      body: "*"
+    };
+  }
+
+  // ==================== 敏感变量操作 ====================
+
+  // 获取解密后的敏感变量值（需要特殊权限）
+  rpc GetSecretValue(GetSecretValueRequest) returns (GetSecretValueResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/variables/{variableId}/secret"
+      body: "*"
+    };
+  }
+
+  // 轮转加密密钥
+  rpc RotateEncryptionKey(RotateEncryptionKeyRequest)
+      returns (RotateEncryptionKeyResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/encryption-keys/rotate"
+      body: "*"
+    };
+  }
+}
+
+// ==================== 数据结构定义 ====================
+
+// 变量信息
+message Variable {
+  string id = 1;              // 变量ID
+  string spaceId = 2;        // 空间ID
+  string scope = 3;           // 作用域：space/environment/component
+  string scopeId = 4;        // 作用域资源ID
+  string key = 5;             // 变量键名
+  string value = 6;           // 变量值（敏感类型为掩码）
+  string type = 7;            // 变量类型：plain/secret/file/json/reference
+  string description = 8;     // 描述
+  bool isEncrypted = 9;      // 是否加密
+  string defaultValue = 10;  // 默认值
+  VariableValidation validation = 11;         // 校验规则
+  map<string, string> labels = 12;            // 标签
+  int32 version = 13;                         // 版本号
+  string createdBy = 14;                     // 创建者
+  string updatedBy = 15;                     // 更新者
+  google.protobuf.Timestamp createdAt = 16;  // 创建时间
+  google.protobuf.Timestamp updatedAt = 17;  // 更新时间
+}
+
+// 变量校验规则
+message VariableValidation {
+  bool required = 1;                // 是否必填
+  string pattern = 2;               // 正则模式
+  int32 minLength = 3;             // 最小长度
+  int32 maxLength = 4;             // 最大长度
+  repeated string enumValues = 5;  // 枚举值
+}
+
+// 解析后的变量（含来源信息）
+message ResolvedVariable {
+  string key = 1;              // 变量键名
+  string value = 2;            // 变量值
+  string type = 3;             // 变量类型
+  string sourceScope = 4;     // 来源作用域
+  string sourceScopeId = 5;  // 来源作用域资源ID
+  bool isOverridden = 6;      // 是否被覆盖
+  bool isEncrypted = 7;       // 是否加密
+}
+
+// 变量历史记录
+message VariableHistoryRecord {
+  string id = 1;           // 记录ID
+  string variableId = 2;  // 变量ID
+  int32 version = 3;       // 版本号
+  string key = 4;          // 键名
+  string value = 5;        // 值（敏感类型为掩码）
+  string type = 6;         // 类型
+  string changeType = 7;  // 变更类型：create/update/delete
+  string changedBy = 8;   // 变更者
+  google.protobuf.Timestamp changedAt = 9;  // 变更时间
+  string changeReason = 10;                 // 变更原因
+}
+
+// ==================== 变量管理请求/响应 ====================
+
+// 创建变量请求
+message CreateVariableRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string scope = 2;          // 作用域（必填）
+  string scopeId = 3;       // 作用域资源ID（环境/组件级必填）
+  string key = 4;            // 变量键名（必填）
+  string value = 5;          // 变量值（必填）
+  string type = 6;           // 变量类型（必填）
+  string description = 7;    // 描述（可选）
+  string defaultValue = 8;  // 默认值（可选）
+  VariableValidation validation = 9;  // 校验规则（可选）
+  map<string, string> labels = 10;    // 标签（可选）
+}
+
+// 创建变量响应
+message CreateVariableResponse {
+  Variable variable = 1;  // 创建的变量信息
+}
+
+// 获取变量请求
+message GetVariableRequest {
+  string spaceId = 1;     // 空间ID
+  string variableId = 2;  // 变量ID（方式一）
+  string scope = 3;        // 作用域（方式二，与key组合使用）
+  string scopeId = 4;     // 作用域资源ID
+  string key = 5;          // 变量键名
+}
+
+// 获取变量响应
+message GetVariableResponse {
+  Variable variable = 1;  // 变量信息
+}
+
+// 更新变量请求
+message UpdateVariableRequest {
+  string spaceId = 1;                // 空间ID（必填）
+  string variableId = 2;             // 变量ID（必填）
+  string value = 3;                   // 新变量值（可选）
+  string description = 4;             // 新描述（可选）
+  string defaultValue = 5;           // 新默认值（可选）
+  VariableValidation validation = 6;  // 新校验规则（可选）
+  map<string, string> labels = 7;     // 新标签（可选）
+  string changeReason = 8;           // 变更原因（可选）
+}
+
+// 更新变量响应
+message UpdateVariableResponse {
+  Variable variable = 1;  // 更新后的变量信息
+}
+
+// 删除变量请求
+message DeleteVariableRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string variableId = 2;    // 变量ID（必填）
+  string changeReason = 3;  // 删除原因（可选）
+}
+
+// 查询变量列表请求
+message ListVariablesRequest {
+  string spaceId = 1;             // 空间ID（必填）
+  string scope = 2;                // 作用域过滤（可选）
+  string scopeId = 3;             // 作用域资源ID过滤（可选）
+  string type = 4;                 // 类型过滤（可选）
+  string keyword = 5;              // 关键字搜索（键名/描述）
+  map<string, string> labels = 6;  // 标签过滤（可选）
+  int32 page = 7;                  // 页码
+  int32 pageSize = 8;             // 每页数量
+  string sortBy = 9;              // 排序字段
+  string sortOrder = 10;          // 排序方向
+}
+
+// 查询变量列表响应
+message ListVariablesResponse {
+  repeated Variable variables = 1;  // 变量列表
+  int32 total = 2;                  // 总数
+  int32 page = 3;                   // 当前页码
+  int32 pageSize = 4;              // 每页数量
+}
+
+// 批量创建变量请求
+message BatchCreateVariablesRequest {
+  string spaceId = 1;                        // 空间ID（必填）
+  string scope = 2;                           // 作用域（必填）
+  string scopeId = 3;                        // 作用域资源ID（可选）
+  repeated CreateVariableItem variables = 4;  // 变量列表
+}
+
+// 创建变量项
+message CreateVariableItem {
+  string key = 1;          // 变量键名
+  string value = 2;        // 变量值
+  string type = 3;         // 变量类型
+  string description = 4;  // 描述
+}
+
+// 批量创建变量响应
+message BatchCreateVariablesResponse {
+  int32 successCount = 1;                   // 成功数量
+  int32 failedCount = 2;                    // 失败数量
+  repeated BatchVariableResult results = 3;  // 详细结果
+}
+
+// 批量变量操作结果
+message BatchVariableResult {
+  string key = 1;            // 变量键名
+  bool success = 2;          // 是否成功
+  string errorCode = 3;     // 错误码
+  string errorMessage = 4;  // 错误信息
+  Variable variable = 5;     // 变量信息（成功时）
+}
+
+// 批量更新变量请求
+message BatchUpdateVariablesRequest {
+  string spaceId = 1;                        // 空间ID（必填）
+  repeated UpdateVariableItem variables = 2;  // 变量更新列表
+  string changeReason = 3;                   // 变更原因
+}
+
+// 更新变量项
+message UpdateVariableItem {
+  string variableId = 1;  // 变量ID
+  string value = 2;        // 新值
+}
+
+// 批量更新变量响应
+message BatchUpdateVariablesResponse {
+  int32 successCount = 1;                   // 成功数量
+  int32 failedCount = 2;                    // 失败数量
+  repeated BatchVariableResult results = 3;  // 详细结果
+}
+
+// 批量删除变量请求
+message BatchDeleteVariablesRequest {
+  string spaceId = 1;               // 空间ID（必填）
+  repeated string variableIds = 2;  // 变量ID列表
+  string changeReason = 3;          // 删除原因
+}
+
+// 批量删除变量响应
+message BatchDeleteVariablesResponse {
+  int32 successCount = 1;                 // 成功数量
+  int32 failedCount = 2;                  // 失败数量
+  repeated BatchDeleteResult results = 3;  // 详细结果
+}
+
+// 批量删除结果
+message BatchDeleteResult {
+  string variableId = 1;    // 变量ID
+  bool success = 2;          // 是否成功
+  string errorCode = 3;     // 错误码
+  string errorMessage = 4;  // 错误信息
+}
+
+// ==================== 变量解析渲染请求/响应 ====================
+
+// 解析变量请求
+message ResolveVariablesRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（可选）
+  string componentId = 3;    // 组件实例ID（可选）
+  repeated string keys = 4;  // 指定变量键名（可选，空则获取全部）
+  bool includeSecrets = 5;  // 是否包含解密的敏感变量
+}
+
+// 解析变量响应
+message ResolveVariablesResponse {
+  repeated ResolvedVariable variables = 1;  // 解析后的变量列表
+}
+
+// 渲染模板请求
+message RenderTemplateRequest {
+  string spaceId = 1;                 // 空间ID（必填）
+  string environmentId = 2;           // 环境ID（可选）
+  string componentId = 3;             // 组件实例ID（可选）
+  string template = 4;                 // 模板内容（必填）
+  map<string, string> extraVars = 5;  // 额外变量（可选）
+}
+
+// 渲染模板响应
+message RenderTemplateResponse {
+  string rendered = 1;               // 渲染结果
+  repeated string missingVars = 2;  // 缺失的变量
+  repeated string usedVars = 3;     // 使用的变量
+}
+
+// 校验变量值请求
+message ValidateVariableRequest {
+  string spaceId = 1;                // 空间ID（必填）
+  string variableId = 2;             // 变量ID（方式一）
+  VariableValidation validation = 3;  // 校验规则（方式二）
+  string value = 4;                   // 待校验的值
+}
+
+// 校验变量值响应
+message ValidateVariableResponse {
+  bool valid = 1;              // 是否有效
+  repeated string errors = 2;  // 错误列表
+}
+
+// ==================== 导入导出请求/响应 ====================
+
+// 导出变量请求
+message ExportVariablesRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string scope = 2;          // 作用域过滤（可选）
+  string scopeId = 3;       // 作用域资源ID过滤（可选）
+  string format = 4;         // 导出格式：json/yaml/env
+  bool includeSecrets = 5;  // 是否包含敏感变量（脱敏）
+}
+
+// 导出变量响应
+message ExportVariablesResponse {
+  string content = 1;        // 导出内容
+  string format = 2;         // 格式
+  int32 variableCount = 3;  // 变量数量
+}
+
+// 导入变量请求
+message ImportVariablesRequest {
+  string spaceId = 1;           // 空间ID（必填）
+  string scope = 2;              // 作用域（必填）
+  string scopeId = 3;           // 作用域资源ID（可选）
+  string content = 4;            // 导入内容（必填）
+  string format = 5;             // 导入格式：json/yaml/env
+  string conflictStrategy = 6;  // 冲突策略：skip/overwrite/error
+}
+
+// 导入变量响应
+message ImportVariablesResponse {
+  int32 createdCount = 1;                    // 新建数量
+  int32 updatedCount = 2;                    // 更新数量
+  int32 skippedCount = 3;                    // 跳过数量
+  int32 failedCount = 4;                     // 失败数量
+  repeated ImportVariableResult results = 5;  // 详细结果
+}
+
+// 导入变量结果
+message ImportVariableResult {
+  string key = 1;            // 变量键名
+  string action = 2;         // 操作：created/updated/skipped/failed
+  string errorMessage = 3;  // 错误信息（失败时）
+}
+
+// ==================== 版本历史请求/响应 ====================
+
+// 获取变量历史请求
+message GetVariableHistoryRequest {
+  string spaceId = 1;     // 空间ID（必填）
+  string variableId = 2;  // 变量ID（必填）
+  int32 page = 3;          // 页码
+  int32 pageSize = 4;     // 每页数量
+}
+
+// 获取变量历史响应
+message GetVariableHistoryResponse {
+  repeated VariableHistoryRecord records = 1;  // 历史记录列表
+  int32 total = 2;                             // 总数
+  int32 page = 3;                              // 当前页码
+  int32 pageSize = 4;                         // 每页数量
+}
+
+// 回滚变量请求
+message RollbackVariableRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string variableId = 2;    // 变量ID（必填）
+  int32 targetVersion = 3;  // 目标版本号（必填）
+  string changeReason = 4;  // 回滚原因（可选）
+}
+
+// 回滚变量响应
+message RollbackVariableResponse {
+  Variable variable = 1;  // 回滚后的变量信息
+}
+
+// ==================== 敏感变量操作请求/响应 ====================
+
+// 获取解密值请求
+message GetSecretValueRequest {
+  string spaceId = 1;     // 空间ID（必填）
+  string variableId = 2;  // 变量ID（必填）
+  string purpose = 3;      // 用途说明（必填，用于审计）
+}
+
+// 获取解密值响应
+message GetSecretValueResponse {
+  string value = 1;  // 解密后的值
+}
+
+// 轮转加密密钥请求
+message RotateEncryptionKeyRequest {
+  string spaceId = 1;    // 空间ID（必填）
+  string newKeyId = 2;  // 新密钥ID（可选，不指定则自动生成）
+}
+
+// 轮转加密密钥响应
+message RotateEncryptionKeyResponse {
+  string newKeyId = 1;    // 新密钥ID
+  int32 rotatedCount = 2;  // 轮转的变量数量
+}

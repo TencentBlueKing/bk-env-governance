@@ -1,0 +1,271 @@
+openapi: 3.0.3
+info:
+  title: bk-env-governance Space MCP Gateway API
+  version: 1.0.0
+  description: 空间模块的网关资源定义，面向 MCP 工具映射。
+tags:
+  - name: space
+    description: 空间查询工具
+paths:
+  /api/v1/spaces:
+    get:
+      operationId: space_search
+      description: 查询空间列表，支持关键字、负责人、状态和业务 ID 等过滤条件。
+      tags:
+        - space
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 状态过滤，例如 active 或 disabled。
+          example: active
+        - name: owner
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 负责人过滤。
+          example: admin
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 名称或描述关键字。
+          example: 测试空间
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: 页码，从 1 开始。
+          example: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+          description: 每页数量。
+          example: 20
+        - name: sort_by
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [created_at, updated_at, name]
+          description: 排序字段。
+          example: updated_at
+        - name: sort_order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+          description: 排序方向。
+          example: desc
+        - name: bk_biz_id
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: CMDB 业务 ID 过滤。
+          example: 2001
+      responses:
+        '200':
+          description: 成功返回空间列表。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSpacesResponseEnvelope'
+              example:
+                code: 0
+                message: OK
+                data:
+                  spaces:
+                    - id: "1"
+                      space_id: "space-123"
+                      name: "demo-space"
+                      display_name: "演示空间"
+                      description: "用于联调"
+                      status: "active"
+                      owner: "admin"
+                      labels:
+                        team: "platform"
+                      bk_biz_id: 2001
+                  total: 1
+                  page: 1
+                  page_size: 20
+      x-bk-apigateway-resource:
+        isPublic: false
+        allowApplyPermission: false
+        matchSubpath: false
+        enableWebsocket: false
+        backend:
+          name: default
+          method: get
+          path: /api/v1/spaces
+          matchSubpath: false
+          timeout: 0
+        pluginConfigs: []
+        authConfig:
+          userVerifiedRequired: true
+          appVerifiedRequired: true
+          resourcePermissionRequired: true
+        descriptionEn: Search spaces
+  /api/v1/spaces/{space_id}:
+    get:
+      operationId: space_get
+      description: 获取单个空间详情。
+      tags:
+        - space
+      parameters:
+        - name: space_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 空间业务 ID。
+          example: space-123
+      responses:
+        '200':
+          description: 成功返回空间详情。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetSpaceResponseEnvelope'
+              example:
+                code: 0
+                message: OK
+                data:
+                  space:
+                    id: "1"
+                    space_id: "space-123"
+                    name: "demo-space"
+                    display_name: "演示空间"
+                    description: "用于联调"
+                    status: "active"
+                    owner: "admin"
+                    statistics:
+                      environment_count: 3
+                      component_count: 12
+                      member_count: 5
+                    labels:
+                      team: "platform"
+                    bk_biz_id: 2001
+      x-bk-apigateway-resource:
+        isPublic: false
+        allowApplyPermission: false
+        matchSubpath: false
+        enableWebsocket: false
+        backend:
+          name: default
+          method: get
+          path: /api/v1/spaces/{space_id}
+          matchSubpath: false
+          timeout: 0
+        pluginConfigs: []
+        authConfig:
+          userVerifiedRequired: true
+          appVerifiedRequired: true
+          resourcePermissionRequired: true
+        descriptionEn: Get space detail
+components:
+  schemas:
+    ApiResponseBase:
+      type: object
+      properties:
+        code:
+          type: integer
+          description: 返回码，0 表示成功。
+          example: 0
+        message:
+          type: string
+          description: 返回消息。
+          example: OK
+    SpaceQuota:
+      type: object
+      properties:
+        max_environments:
+          type: integer
+        max_components:
+          type: integer
+        max_members:
+          type: integer
+    SpaceStatistics:
+      type: object
+      properties:
+        environment_count:
+          type: integer
+        component_count:
+          type: integer
+        member_count:
+          type: integer
+    Space:
+      type: object
+      properties:
+        id:
+          type: string
+        space_id:
+          type: string
+        name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+        owner:
+          type: string
+        quota:
+          $ref: '#/components/schemas/SpaceQuota'
+        statistics:
+          $ref: '#/components/schemas/SpaceStatistics'
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        created_by:
+          type: string
+        updated_by:
+          type: string
+        bk_biz_id:
+          type: integer
+    ListSpacesData:
+      type: object
+      properties:
+        spaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/Space'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+    ListSpacesResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ListSpacesData'
+    GetSpaceData:
+      type: object
+      properties:
+        space:
+          $ref: '#/components/schemas/Space'
+    GetSpaceResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/GetSpaceData'

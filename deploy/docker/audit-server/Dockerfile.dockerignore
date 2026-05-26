@@ -1,0 +1,51 @@
+# Git
+.git
+.gitignore
+.dockerignore
+
+# IDE / AI tools
+.idea
+.vscode
+.cursor
+.agents
+.claude
+.codebuddy
+*.swp
+*.swo
+
+# Frontend — Go 服务不需要
+frontend/
+
+# Tests — 构建时不需要
+tests/
+**/*_test.go
+
+# Documentation
+docs/
+openspec/
+specs/
+**/*.md
+!README.md
+
+# Deploy configs — 运行时以 volume 挂载，构建时不需要
+deploy/
+
+# Build artifacts
+build/
+dist/
+coverage/
+*.out
+
+# Node.js
+node_modules/
+
+# Local configs
+configs/*.local.yaml
+
+# Env files
+.env*
+
+# Misc
+.DS_Store
+*.log
+tmp/

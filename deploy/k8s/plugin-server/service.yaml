@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: plugin-server
+  namespace: bk-env-governance
+  labels:
+    app.kubernetes.io/name: plugin-server
+    app.kubernetes.io/part-of: bk-env-governance
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8004
+      targetPort: 8004
+      protocol: TCP
+      name: http
+    - port: 9004
+      targetPort: 9004
+      protocol: TCP
+      name: grpc
+    - port: 8104
+      targetPort: 8104
+      protocol: TCP
+      name: metrics
+  selector:
+    app.kubernetes.io/name: plugin-server

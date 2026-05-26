@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bk-env-governance
+  labels:
+    app.kubernetes.io/name: bk-env-governance
+    app.kubernetes.io/part-of: bk-env-governance

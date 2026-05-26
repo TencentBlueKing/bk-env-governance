@@ -1,0 +1,19 @@
+{
+  "extends": ["@blueking/bkui-lint/bk-biome.json"],
+  "root": true,
+  "files": {
+    "ignore": ["src/api/**"]
+  },
+  "overrides": [
+    {
+      "includes": ["tests/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
+    }
+  ]
+}

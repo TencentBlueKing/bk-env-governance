@@ -1,0 +1,1032 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: DependencyService API
+    description: DependencyService 依赖服务
+    version: 0.0.1
+paths:
+    /api/v1/components/batch-render-config:
+        post:
+            tags:
+                - DependencyService
+            description: 批量渲染组件输入配置
+            operationId: DependencyService_BatchRenderComponentConfigs
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchRenderComponentConfigsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchRenderComponentConfigsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/affected-downstream:
+        get:
+            tags:
+                - DependencyService
+            description: 获取受影响的下游组件
+            operationId: DependencyService_GetAffectedDownstreamComponents
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: changedOutputFields
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetAffectedDownstreamComponentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/dependencies:
+        post:
+            tags:
+                - DependencyService
+            description: 添加依赖声明
+            operationId: DependencyService_AddDependency
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AddDependencyRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/dependencies/{dependencyComponentId}:
+        delete:
+            tags:
+                - DependencyService
+            description: 移除依赖声明
+            operationId: DependencyService_RemoveDependency
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: dependencyComponentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/dependencies/{dependencyComponentId}/mappings:
+        put:
+            tags:
+                - DependencyService
+            description: 更新依赖映射
+            operationId: DependencyService_UpdateDependencyMappings
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: dependencyComponentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateDependencyMappingsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/downstream-dependents:
+        get:
+            tags:
+                - DependencyService
+            description: 获取组件被依赖链（下游）
+            operationId: DependencyService_GetDownstreamDependents
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: maxDepth
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetDownstreamDependentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/output-change-notification:
+        post:
+            tags:
+                - DependencyService
+            description: 通知上游输出变更
+            operationId: DependencyService_NotifyOutputChange
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NotifyOutputChangeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NotifyOutputChangeResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/render-config:
+        post:
+            tags:
+                - DependencyService
+            description: 渲染组件输入配置
+            operationId: DependencyService_RenderComponentConfig
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RenderComponentConfigRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RenderComponentConfigResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/upstream-dependencies:
+        get:
+            tags:
+                - DependencyService
+            description: 获取组件依赖链（上游）
+            operationId: DependencyService_GetUpstreamDependencies
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: maxDepth
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: includeOptional
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetUpstreamDependenciesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/dependencies:
+        get:
+            tags:
+                - DependencyService
+            description: 获取依赖关系详情
+            operationId: DependencyService_GetDependencyDetails
+            parameters:
+                - name: fromComponentId
+                  in: query
+                  schema:
+                    type: string
+                - name: toComponentId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetDependencyDetailsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/mapping-expression/validate:
+        post:
+            tags:
+                - DependencyService
+            description: 校验映射表达式
+            operationId: DependencyService_ValidateMappingExpression
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ValidateMappingExpressionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ValidateMappingExpressionResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/cycle-detection:
+        post:
+            tags:
+                - DependencyService
+            description: 检测循环依赖
+            operationId: DependencyService_DetectCyclicDependencies
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DetectCyclicDependenciesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DetectCyclicDependenciesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-graph:
+        post:
+            tags:
+                - DependencyService
+            description: 构建依赖图
+            operationId: DependencyService_BuildDependencyGraph
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BuildDependencyGraphRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BuildDependencyGraphResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-graph-cache:
+        delete:
+            tags:
+                - DependencyService
+            description: 清除依赖图缓存
+            operationId: DependencyService_ClearDependencyGraphCache
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-graph-cache/refresh:
+        post:
+            tags:
+                - DependencyService
+            description: 刷新依赖图缓存
+            operationId: DependencyService_RefreshDependencyGraphCache
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-validation:
+        post:
+            tags:
+                - DependencyService
+            description: 校验依赖关系
+            operationId: DependencyService_ValidateDependencies
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ValidateDependenciesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ValidateDependenciesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/reverse-topology-order:
+        get:
+            tags:
+                - DependencyService
+            description: 获取逆向拓扑排序（用于删除）
+            operationId: DependencyService_GetReverseTopologyOrder
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: includeDependents
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetReverseTopologyOrderResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/topology-order:
+        get:
+            tags:
+                - DependencyService
+            description: 获取拓扑排序
+            operationId: DependencyService_GetTopologyOrder
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: includeDependencies
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetTopologyOrderResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        AddDependencyRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                dependency:
+                    $ref: '#/components/schemas/Dependency'
+                skipValidation:
+                    type: boolean
+            description: 添加依赖请求
+        AffectedComponent:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentName:
+                    type: string
+                affectedFields:
+                    type: array
+                    items:
+                        type: string
+                requiresUpdate:
+                    type: boolean
+            description: 受影响组件
+        BatchRenderComponentConfigsRequest:
+            type: object
+            properties:
+                requests:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RenderComponentConfigRequest'
+            description: 批量渲染组件配置请求
+        BatchRenderComponentConfigsResponse:
+            type: object
+            properties:
+                responses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RenderComponentConfigResponse'
+            description: 批量渲染组件配置响应
+        BuildDependencyGraphRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                forceRefresh:
+                    type: boolean
+            description: 构建依赖图请求
+        BuildDependencyGraphResponse:
+            type: object
+            properties:
+                graph:
+                    $ref: '#/components/schemas/DependencyGraph'
+                fromCache:
+                    type: boolean
+            description: 构建依赖图响应
+        ComponentConfigDiff:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                field:
+                    type: string
+                oldValue:
+                    $ref: '#/components/schemas/GoogleProtobufValue'
+                newValue:
+                    $ref: '#/components/schemas/GoogleProtobufValue'
+            description: 组件配置变更
+        CyclicDependency:
+            type: object
+            properties:
+                cyclePath:
+                    type: array
+                    items:
+                        type: string
+                cycleNames:
+                    type: array
+                    items:
+                        type: string
+            description: 循环依赖
+        Dependency:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentRef:
+                    type: string
+                isRequired:
+                    type: boolean
+                mappings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyMapping'
+            description: 依赖关系
+        DependencyChainNode:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentName:
+                    type: string
+                componentType:
+                    type: string
+                status:
+                    type: string
+                healthStatus:
+                    type: string
+                depth:
+                    type: integer
+                    format: int32
+                isRequired:
+                    type: boolean
+                mappings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyMapping'
+            description: 依赖链节点
+        DependencyGraph:
+            type: object
+            properties:
+                environmentId:
+                    type: string
+                nodes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyGraphNode'
+                edges:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyGraphEdge'
+                topologyOrder:
+                    type: array
+                    items:
+                        type: string
+                maxDepth:
+                    type: integer
+                    format: int32
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: 依赖图
+        DependencyGraphEdge:
+            type: object
+            properties:
+                fromComponentId:
+                    type: string
+                toComponentId:
+                    type: string
+                isRequired:
+                    type: boolean
+                mappings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyMapping'
+            description: 依赖图边
+        DependencyGraphNode:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentName:
+                    type: string
+                componentType:
+                    type: string
+                status:
+                    type: string
+                dependencies:
+                    type: array
+                    items:
+                        type: string
+                dependents:
+                    type: array
+                    items:
+                        type: string
+                depth:
+                    type: integer
+                    format: int32
+            description: 依赖图节点
+        DependencyMapping:
+            type: object
+            properties:
+                targetField:
+                    type: string
+                sourceExpression:
+                    type: string
+                defaultValue:
+                    $ref: '#/components/schemas/GoogleProtobufValue'
+            description: 依赖映射
+        DetectCyclicDependenciesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                sourceComponentId:
+                    type: string
+                targetComponentId:
+                    type: string
+            description: 检测循环依赖请求
+        DetectCyclicDependenciesResponse:
+            type: object
+            properties:
+                hasCycle:
+                    type: boolean
+                cycles:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CyclicDependency'
+            description: 检测循环依赖响应
+        GetAffectedDownstreamComponentsResponse:
+            type: object
+            properties:
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AffectedComponent'
+            description: 获取受影响下游组件响应
+        GetDependencyDetailsResponse:
+            type: object
+            properties:
+                exists:
+                    type: boolean
+                dependency:
+                    $ref: '#/components/schemas/Dependency'
+                sourceOutputs:
+                    type: object
+                renderedValues:
+                    type: object
+            description: 获取依赖关系详情响应
+        GetDownstreamDependentsResponse:
+            type: object
+            properties:
+                chain:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyChainNode'
+                totalCount:
+                    type: integer
+                    format: int32
+            description: 获取下游被依赖响应
+        GetReverseTopologyOrderResponse:
+            type: object
+            properties:
+                order:
+                    type: array
+                    items:
+                        type: string
+                levels:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TopologyLevel'
+            description: 获取逆向拓扑排序响应
+        GetTopologyOrderResponse:
+            type: object
+            properties:
+                order:
+                    type: array
+                    items:
+                        type: string
+                levels:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TopologyLevel'
+            description: 获取拓扑排序响应
+        GetUpstreamDependenciesResponse:
+            type: object
+            properties:
+                chain:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyChainNode'
+                totalCount:
+                    type: integer
+                    format: int32
+            description: 获取上游依赖响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        GoogleProtobufValue:
+            description: Represents a dynamically typed value which can be either null, a number, a string, a boolean, a recursive struct value, or a list of values.
+        NotifyOutputChangeRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                oldOutput:
+                    type: object
+                newOutput:
+                    type: object
+                changedFields:
+                    type: array
+                    items:
+                        type: string
+            description: 通知输出变更请求
+        NotifyOutputChangeResponse:
+            type: object
+            properties:
+                affectedCount:
+                    type: integer
+                    format: int32
+                affectedComponentIds:
+                    type: array
+                    items:
+                        type: string
+                diffs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentConfigDiff'
+            description: 通知输出变更响应
+        RenderComponentConfigRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                inputConfig:
+                    type: object
+                skipValidation:
+                    type: boolean
+            description: 渲染组件配置请求
+        RenderComponentConfigResponse:
+            type: object
+            properties:
+                renderedConfig:
+                    type: object
+                warnings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RenderWarning'
+                hasUnresolved:
+                    type: boolean
+                unresolvedExpressions:
+                    type: array
+                    items:
+                        type: string
+            description: 渲染组件配置响应
+        RenderWarning:
+            type: object
+            properties:
+                field:
+                    type: string
+                expression:
+                    type: string
+                message:
+                    type: string
+            description: 渲染警告
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        TopologyLevel:
+            type: object
+            properties:
+                level:
+                    type: integer
+                    format: int32
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+            description: 拓扑层级
+        UpdateDependencyMappingsRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                dependencyComponentId:
+                    type: string
+                mappings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DependencyMapping'
+            description: 更新依赖映射请求
+        ValidateDependenciesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                componentId:
+                    type: string
+                newDependencies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Dependency'
+            description: 校验依赖关系请求
+        ValidateDependenciesResponse:
+            type: object
+            properties:
+                isValid:
+                    type: boolean
+                errors:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ValidationError'
+                validationId:
+                    type: string
+            description: 校验依赖关系响应
+        ValidateMappingExpressionRequest:
+            type: object
+            properties:
+                expression:
+                    type: string
+                sourceComponentId:
+                    type: string
+            description: 校验映射表达式请求
+        ValidateMappingExpressionResponse:
+            type: object
+            properties:
+                isValid:
+                    type: boolean
+                errorMessage:
+                    type: string
+                referencedFields:
+                    type: array
+                    items:
+                        type: string
+            description: 校验映射表达式响应
+        ValidationError:
+            type: object
+            properties:
+                code:
+                    type: string
+                message:
+                    type: string
+                componentId:
+                    type: string
+                cyclicDependency:
+                    $ref: '#/components/schemas/CyclicDependency'
+                missingDependencies:
+                    type: array
+                    items:
+                        type: string
+            description: 校验错误
+tags:
+    - name: DependencyService

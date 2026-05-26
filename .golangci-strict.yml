@@ -1,0 +1,28 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - lll
+    - revive
+  settings:
+    lll:
+      line-length: 120
+      tab-width: 1
+    revive:
+      enable-all-rules: false
+      rules:
+        - name: blank-imports
+        - name: exported
+        - name: package-comments
+  exclusions:
+    generated: lax
+    rules:
+      - linters:
+          - revive
+        path: _test\.go$
+      - linters:
+          - revive
+        text: "stutters; consider calling"
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

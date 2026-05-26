@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: task-server
+  namespace: bk-env-governance
+  labels:
+    app.kubernetes.io/name: task-server
+    app.kubernetes.io/part-of: bk-env-governance
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8002
+      targetPort: 8002
+      protocol: TCP
+      name: http
+    - port: 9002
+      targetPort: 9002
+      protocol: TCP
+      name: grpc
+    - port: 8102
+      targetPort: 8102
+      protocol: TCP
+      name: metrics
+  selector:
+    app.kubernetes.io/name: task-server

@@ -1,0 +1,515 @@
+openapi: 3.0.3
+info:
+  title: bk-env-governance Component MCP Gateway API
+  version: 1.0.0
+  description: 组件模块的网关资源定义，覆盖组件模板查询和环境组件状态查询。
+tags:
+  - name: component
+    description: 组件相关 MCP 工具
+paths:
+  /api/v1/spaces/{space_id}/component-templates:
+    get:
+      operationId: component_template_search
+      description: 查询指定空间下可用的组件模板列表。
+      tags:
+        - component
+      parameters:
+        - name: space_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 空间业务 ID。
+          example: space-123
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 模板分类过滤。
+          example: middleware
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 组件提供者过滤。
+          example: system
+        - name: component_type
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 组件类型过滤。
+          example: redis
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 状态过滤。
+          example: published
+        - name: enabled
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: 启用状态过滤。
+          example: true
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 关键词搜索。
+          example: redis
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: 页码。
+          example: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+          description: 每页数量。
+          example: 20
+      responses:
+        '200':
+          description: 成功返回模板列表。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTemplatesResponseEnvelope'
+      x-bk-apigateway-resource:
+        isPublic: false
+        allowApplyPermission: false
+        matchSubpath: false
+        enableWebsocket: false
+        backend:
+          name: default
+          method: get
+          path: /api/v1/spaces/{space_id}/component-templates
+          matchSubpath: false
+          timeout: 0
+        pluginConfigs: []
+        authConfig:
+          userVerifiedRequired: true
+          appVerifiedRequired: true
+          resourcePermissionRequired: true
+        descriptionEn: Search component templates
+  /api/v1/component-templates/{template_id}:
+    get:
+      operationId: component_template_get
+      description: 获取单个组件模板详情，包括 schema、依赖约束和实例类型定义。
+      tags:
+        - component
+      parameters:
+        - name: template_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 模板业务 ID。
+          example: tmpl-redis-001
+      responses:
+        '200':
+          description: 成功返回模板详情。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetTemplateResponseEnvelope'
+      x-bk-apigateway-resource:
+        isPublic: false
+        allowApplyPermission: false
+        matchSubpath: false
+        enableWebsocket: false
+        backend:
+          name: default
+          method: get
+          path: /api/v1/component-templates/{template_id}
+          matchSubpath: false
+          timeout: 0
+        pluginConfigs: []
+        authConfig:
+          userVerifiedRequired: true
+          appVerifiedRequired: true
+          resourcePermissionRequired: true
+        descriptionEn: Get component template detail
+  /api/v1/spaces/{space_id}/environments/{environment_id}/components:
+    get:
+      operationId: env_component_search
+      description: 查询指定环境下的组件实例列表，可用于获取组件当前状态和健康状态。
+      tags:
+        - component
+      parameters:
+        - name: space_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 空间业务 ID。
+          example: space-123
+        - name: environment_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 环境业务 ID。
+          example: env-123
+        - name: template_id
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 组件模板 ID 过滤。
+          example: tmpl-redis-001
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 组件分类过滤。
+          example: middleware
+        - name: component_type
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 组件类型过滤。
+          example: redis
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 组件提供者过滤。
+          example: system
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 组件状态过滤。
+          example: running
+        - name: health_status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 健康状态过滤。
+          example: healthy
+        - name: instance_type
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 实例类型过滤。
+          example: managed
+        - name: shared_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: 是否仅返回共享组件。
+          example: false
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 关键词搜索。
+          example: redis
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: 页码。
+          example: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+          description: 每页数量。
+          example: 20
+      responses:
+        '200':
+          description: 成功返回环境中的组件实例列表。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListInstancesResponseEnvelope'
+      x-bk-apigateway-resource:
+        isPublic: false
+        allowApplyPermission: false
+        matchSubpath: false
+        enableWebsocket: false
+        backend:
+          name: default
+          method: get
+          path: /api/v1/spaces/{space_id}/environments/{environment_id}/components
+          matchSubpath: false
+          timeout: 0
+        pluginConfigs: []
+        authConfig:
+          userVerifiedRequired: true
+          appVerifiedRequired: true
+          resourcePermissionRequired: true
+        descriptionEn: Search environment components
+components:
+  schemas:
+    ApiResponseBase:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: OK
+    StructObject:
+      type: object
+      additionalProperties: true
+    ActionDefinition:
+      type: object
+      properties:
+        action:
+          type: string
+        description:
+          type: string
+        timeout_seconds:
+          type: integer
+        retry_count:
+          type: integer
+        input_schema:
+          $ref: '#/components/schemas/StructObject'
+        output_schema:
+          $ref: '#/components/schemas/StructObject'
+    InstanceLifecycle:
+      type: object
+      properties:
+        create:
+          $ref: '#/components/schemas/ActionDefinition'
+        update:
+          $ref: '#/components/schemas/ActionDefinition'
+        delete:
+          $ref: '#/components/schemas/ActionDefinition'
+        get:
+          $ref: '#/components/schemas/ActionDefinition'
+        health_check:
+          $ref: '#/components/schemas/ActionDefinition'
+    InstanceTypeDefinition:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        lifecycle:
+          $ref: '#/components/schemas/InstanceLifecycle'
+    LifecycleDefinition:
+      type: object
+      properties:
+        create:
+          $ref: '#/components/schemas/ActionDefinition'
+        update:
+          $ref: '#/components/schemas/ActionDefinition'
+        delete:
+          $ref: '#/components/schemas/ActionDefinition'
+        health_check:
+          $ref: '#/components/schemas/ActionDefinition'
+        get:
+          $ref: '#/components/schemas/ActionDefinition'
+    ComponentDependency:
+      type: object
+      properties:
+        component_id:
+          type: string
+        component_ref:
+          type: string
+        is_required:
+          type: boolean
+    DerivationInfo:
+      type: object
+      properties:
+        source_component_id:
+          type: string
+        config:
+          $ref: '#/components/schemas/StructObject'
+        derived_at:
+          type: string
+          format: date-time
+    ComponentInstance:
+      type: object
+      properties:
+        id:
+          type: string
+        component_id:
+          type: string
+        space_id:
+          type: string
+        environment_id:
+          type: string
+        component_ref:
+          type: string
+        template_id:
+          type: string
+        template_version:
+          type: string
+        name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        instance_type:
+          type: string
+        category:
+          type: string
+        provider:
+          type: string
+        component_type:
+          type: string
+        input_config:
+          $ref: '#/components/schemas/StructObject'
+        output_values:
+          $ref: '#/components/schemas/StructObject'
+        status:
+          type: string
+        health_status:
+          type: string
+        health_message:
+          type: string
+        last_health_check_at:
+          type: string
+          format: date-time
+        external_info:
+          $ref: '#/components/schemas/StructObject'
+        metadata:
+          $ref: '#/components/schemas/StructObject'
+        dependencies:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentDependency'
+        shared_refs:
+          type: array
+          items:
+            type: string
+        derivation:
+          $ref: '#/components/schemas/DerivationInfo'
+    ComponentTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+        template_id:
+          type: string
+        space_id:
+          type: string
+        name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        version:
+          type: string
+        category:
+          type: string
+        provider:
+          type: string
+        component_type:
+          type: string
+        icon:
+          type: string
+        input_schema:
+          $ref: '#/components/schemas/StructObject'
+        output_schema:
+          $ref: '#/components/schemas/StructObject'
+        lifecycle:
+          $ref: '#/components/schemas/LifecycleDefinition'
+        status:
+          type: string
+        enabled:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        metadata:
+          $ref: '#/components/schemas/StructObject'
+        component_type_dependencies:
+          type: array
+          items:
+            type: string
+        instance_types:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/InstanceTypeDefinition'
+        created_by:
+          type: string
+    ListTemplatesData:
+      type: object
+      properties:
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentTemplate'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+    ListInstancesData:
+      type: object
+      properties:
+        instances:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentInstance'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+    ListInstancesResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ListInstancesData'
+    ListTemplatesResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ListTemplatesData'
+    GetTemplateData:
+      type: object
+      properties:
+        template:
+          $ref: '#/components/schemas/ComponentTemplate'
+    GetTemplateResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/GetTemplateData'

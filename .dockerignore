@@ -1,0 +1,54 @@
+# Git
+.git
+.gitignore
+.dockerignore
+Dockerfile*
+
+# IDE / AI tools
+.idea
+.vscode
+.cursor
+.agents
+.claude
+.codebuddy
+*.swp
+*.swo
+
+# Build artifacts
+build/
+!build/docker/
+
+# Frontend/node artifacts（frontend/ 本身由 ui 服务使用，不在此排除）
+node_modules/
+dist/
+coverage/
+frontend/.vite/
+frontend/node_modules/
+frontend/dist/
+
+# Documentation
+docs/
+openspec/
+specs/
+**/*.md
+!README.md
+
+# Test files
+**/*_test.go
+tests/
+coverage.out
+
+# Local configs
+configs/*.local.yaml
+
+# Helm / k8s manifests — 运行时不需要
+deploy/k8s/
+deploy/helm/
+
+# Env files
+.env*
+
+# Misc
+.DS_Store
+*.log
+tmp/

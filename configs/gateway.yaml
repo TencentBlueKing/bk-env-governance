@@ -1,0 +1,94 @@
+# Gateway Configuration
+
+service:
+  name: bk-env-governance.gateway
+  version: v1.0.0
+
+server:
+  grpc:
+    address: 0.0.0.0
+    port: 8081
+    client_dial_timeout: 5s
+    client_timeout: 30s
+  http:
+    address: 0.0.0.0
+    port: 8080
+    metric_port: 8082
+
+registry:
+  type: etcd
+  etcd:
+    endpoints:
+      - etcd:2379
+    dial_timeout: 5s
+
+service_names:
+  environment: bk-env-governance.environment
+  task: bk-env-governance.task
+  audit: bk-env-governance.audit
+  plugin: bk-env-governance.plugin
+
+log:
+  level: info
+  format: json
+  output: stdout
+  enable_caller: true
+  enable_stacktrace: false
+
+trace:
+  enabled: false
+
+cors:
+  enabled: true
+  allowed_origins:
+    - "127.0.0.1:8080"
+  allowed_methods:
+    - GET
+    - POST
+    - PUT
+    - PATCH
+    - DELETE
+    - OPTIONS
+  allowed_headers:
+    - Origin
+    - Content-Type
+    - Accept
+    - Authorization
+    - X-Bkapi-Jwt
+    - X-User-Id
+    - X-Requested-With
+    - X-Request-Id
+  allow_credentials: false
+  max_age: 86400
+
+login:
+  enabled: false
+  host: "https://login.example.com"
+  inner_host: "https://bk-user.example.com"
+  user_info_path: "/user/is_login/"
+  app_code: "${BK_APP_CODE}"
+  app_secret: "${BK_APP_SECRET}"
+  public_paths:
+    - "/health"
+    - "/api/v1/auth/loginUrl"
+    - "/api/v1/auth/logout"
+    - "/api/v1/auth/token/refresh"
+
+jwt:
+  enabled: true
+  secret_key: "${JWT_SECRET_KEY}"
+  issuer: "bk-env-governance"
+  access_expiry: 2h
+  refresh_expiry: 168h
+
+# 蓝鲸网关 JWT 认证（X-Bkapi-JWT）
+# 将网关控制台"API 公钥"页面的 RSA 公钥 PEM 粘贴到 public_key_pem。
+# 与平台 Bearer JWT 互斥（Bearer 成功时此分支不执行）。
+apigw_jwt:
+  enabled: false
+  # public_key_pem: |
+  #   -----BEGIN PUBLIC KEY-----
+  #   MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...（从网关控制台复制）
+  #   -----END PUBLIC KEY-----
+  issuer: "APIGW"
+  # user_id_from_apigw: username  # 或 bk_username；需与成员表主键口径一致

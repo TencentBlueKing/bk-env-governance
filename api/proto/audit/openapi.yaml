@@ -1,0 +1,1151 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: AuditService API
+    description: |-
+        AuditService 审计服务
+         提供审计日志写入与查询、资源历史、导出与统计，以及告警规则与告警生命周期管理。
+    version: 0.0.1
+paths:
+    /api/v1/audit/alert-rules:
+        get:
+            tags:
+                - AuditService
+            description: 分页查询告警规则列表
+            operationId: AuditService_ListAlertRules
+            parameters:
+                - name: spaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: priority
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListAlertRulesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - AuditService
+            description: 创建告警规则
+            operationId: AuditService_CreateAlertRule
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateAlertRuleRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateAlertRuleResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/alert-rules/{ruleId}:
+        get:
+            tags:
+                - AuditService
+            description: 根据规则ID查询单条告警规则
+            operationId: AuditService_GetAlertRule
+            parameters:
+                - name: ruleId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetAlertRuleResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - AuditService
+            description: 更新告警规则
+            operationId: AuditService_UpdateAlertRule
+            parameters:
+                - name: ruleId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateAlertRuleRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateAlertRuleResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - AuditService
+            description: 删除告警规则
+            operationId: AuditService_DeleteAlertRule
+            parameters:
+                - name: ruleId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/alert-rules/{ruleId}/disable:
+        post:
+            tags:
+                - AuditService
+            description: 禁用告警规则
+            operationId: AuditService_DisableAlertRule
+            parameters:
+                - name: ruleId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DisableAlertRuleResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/alert-rules/{ruleId}/enable:
+        post:
+            tags:
+                - AuditService
+            description: 启用告警规则
+            operationId: AuditService_EnableAlertRule
+            parameters:
+                - name: ruleId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EnableAlertRuleResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/alerts:
+        get:
+            tags:
+                - AuditService
+            description: 分页查询告警实例列表
+            operationId: AuditService_ListAlerts
+            parameters:
+                - name: spaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: ruleId
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: priority
+                  in: query
+                  schema:
+                    type: string
+                - name: startTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: endTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListAlertsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/alerts/{alertId}:
+        get:
+            tags:
+                - AuditService
+            description: 根据告警ID查询告警详情（含关联触发日志等）
+            operationId: AuditService_GetAlert
+            parameters:
+                - name: alertId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetAlertResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/alerts/{alertId}/acknowledge:
+        post:
+            tags:
+                - AuditService
+            description: 确认告警（知会，表示已看到）
+            operationId: AuditService_AcknowledgeAlert
+            parameters:
+                - name: alertId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AcknowledgeAlertResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/alerts/{alertId}/resolve:
+        post:
+            tags:
+                - AuditService
+            description: 解决告警（可附带处理说明）
+            operationId: AuditService_ResolveAlert
+            parameters:
+                - name: alertId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ResolveAlertRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ResolveAlertResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/logs:
+        get:
+            tags:
+                - AuditService
+            description: 分页查询审计日志列表
+            operationId: AuditService_ListAuditLogs
+            parameters:
+                - name: spaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: category
+                  in: query
+                  schema:
+                    type: string
+                - name: action
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceType
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                - name: operatorUserId
+                  in: query
+                  schema:
+                    type: string
+                - name: result
+                  in: query
+                  schema:
+                    type: string
+                - name: startTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: endTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: isSensitive
+                  in: query
+                  schema:
+                    type: boolean
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: sortBy
+                  in: query
+                  schema:
+                    type: string
+                - name: sortOrder
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListAuditLogsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - AuditService
+            description: 记录单条审计日志
+            operationId: AuditService_RecordAuditLog
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RecordAuditLogRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RecordAuditLogResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/logs/batch:
+        post:
+            tags:
+                - AuditService
+            description: 批量记录审计日志
+            operationId: AuditService_BatchRecordAuditLogs
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchRecordAuditLogsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchRecordAuditLogsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/logs/export:
+        post:
+            tags:
+                - AuditService
+            description: 流式导出审计日志（分块返回二进制数据）
+            operationId: AuditService_ExportAuditLogs
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ExportAuditLogsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ExportAuditLogsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/logs/{logId}:
+        get:
+            tags:
+                - AuditService
+            description: 根据日志ID查询单条审计日志
+            operationId: AuditService_GetAuditLog
+            parameters:
+                - name: logId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetAuditLogResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/resources/{resourceType}/{resourceId}/history:
+        get:
+            tags:
+                - AuditService
+            description: 查询指定资源的历史审计记录
+            operationId: AuditService_GetResourceHistory
+            parameters:
+                - name: resourceType
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: startTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: endTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetResourceHistoryResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/audit/statistics:
+        get:
+            tags:
+                - AuditService
+            description: 获取审计统计信息（总量、成功/失败等及分组项）
+            operationId: AuditService_GetAuditStatistics
+            parameters:
+                - name: spaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: startTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: endTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: groupBy
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetAuditStatisticsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        AcknowledgeAlertResponse:
+            type: object
+            properties:
+                alert:
+                    $ref: '#/components/schemas/Alert'
+            description: AcknowledgeAlertResponse 确认告警响应
+        Alert:
+            type: object
+            properties:
+                id:
+                    type: string
+                ruleId:
+                    type: string
+                ruleName:
+                    type: string
+                spaceId:
+                    type: string
+                priority:
+                    type: string
+                status:
+                    type: string
+                triggeredLogIds:
+                    type: array
+                    items:
+                        type: string
+                summary:
+                    type: string
+                details:
+                    type: object
+                notifiedAt:
+                    type: string
+                    format: date-time
+                acknowledgedBy:
+                    type: string
+                acknowledgedAt:
+                    type: string
+                    format: date-time
+                resolvedBy:
+                    type: string
+                resolvedAt:
+                    type: string
+                    format: date-time
+                resolutionNote:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+            description: Alert 告警实例（一次规则触发产生的记录）
+        AlertCondition:
+            type: object
+            properties:
+                category:
+                    type: array
+                    items:
+                        type: string
+                action:
+                    type: array
+                    items:
+                        type: string
+                resourceType:
+                    type: array
+                    items:
+                        type: string
+                result:
+                    type: array
+                    items:
+                        type: string
+                threshold:
+                    $ref: '#/components/schemas/AlertThreshold'
+            description: AlertCondition 告警匹配条件
+        AlertNotification:
+            type: object
+            properties:
+                channels:
+                    type: array
+                    items:
+                        type: string
+                recipients:
+                    type: array
+                    items:
+                        type: string
+                template:
+                    type: string
+            description: AlertNotification 告警通知配置
+        AlertRule:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                spaceId:
+                    type: string
+                status:
+                    type: string
+                condition:
+                    $ref: '#/components/schemas/AlertCondition'
+                notification:
+                    $ref: '#/components/schemas/AlertNotification'
+                cooldown:
+                    type: integer
+                    format: int32
+                priority:
+                    type: string
+                createdBy:
+                    type: string
+                updatedBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: AlertRule 审计告警规则
+        AlertThreshold:
+            type: object
+            properties:
+                count:
+                    type: integer
+                    format: int32
+                timeWindow:
+                    type: integer
+                    format: int32
+            description: AlertThreshold 告警触发阈值
+        AuditLog:
+            type: object
+            properties:
+                id:
+                    type: string
+                spaceId:
+                    type: string
+                requestId:
+                    type: string
+                traceId:
+                    type: string
+                category:
+                    type: string
+                action:
+                    type: string
+                resourceType:
+                    type: string
+                resourceId:
+                    type: string
+                resourceName:
+                    type: string
+                operator:
+                    $ref: '#/components/schemas/Operator'
+                result:
+                    type: string
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                beforeState:
+                    type: object
+                afterState:
+                    type: object
+                diff:
+                    $ref: '#/components/schemas/DiffResult'
+                requestParams:
+                    type: object
+                responseSummary:
+                    type: object
+                durationMs:
+                    type: integer
+                    format: int32
+                metadata:
+                    type: object
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                isSensitive:
+                    type: boolean
+                createdAt:
+                    type: string
+                    format: date-time
+            description: AuditLog 审计日志实体
+        BatchRecordAuditLogsRequest:
+            type: object
+            properties:
+                logs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RecordAuditLogRequest'
+            description: BatchRecordAuditLogsRequest 批量记录审计日志请求
+        BatchRecordAuditLogsResponse:
+            type: object
+            properties:
+                logIds:
+                    type: array
+                    items:
+                        type: string
+                successCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+            description: BatchRecordAuditLogsResponse 批量记录审计日志响应
+        ChangedField:
+            type: object
+            properties:
+                field:
+                    type: string
+                oldValue:
+                    $ref: '#/components/schemas/GoogleProtobufValue'
+                newValue:
+                    $ref: '#/components/schemas/GoogleProtobufValue'
+            description: ChangedField 单个字段的变更
+        CreateAlertRuleRequest:
+            type: object
+            properties:
+                name:
+                    type: string
+                description:
+                    type: string
+                spaceId:
+                    type: string
+                condition:
+                    $ref: '#/components/schemas/AlertCondition'
+                notification:
+                    $ref: '#/components/schemas/AlertNotification'
+                cooldown:
+                    type: integer
+                    format: int32
+                priority:
+                    type: string
+            description: CreateAlertRuleRequest 创建告警规则请求
+        CreateAlertRuleResponse:
+            type: object
+            properties:
+                rule:
+                    $ref: '#/components/schemas/AlertRule'
+            description: CreateAlertRuleResponse 创建告警规则响应
+        DiffResult:
+            type: object
+            properties:
+                changedFields:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ChangedField'
+            description: DiffResult 结构化差异结果
+        DisableAlertRuleResponse:
+            type: object
+            properties:
+                rule:
+                    $ref: '#/components/schemas/AlertRule'
+            description: DisableAlertRuleResponse 禁用告警规则响应
+        EnableAlertRuleResponse:
+            type: object
+            properties:
+                rule:
+                    $ref: '#/components/schemas/AlertRule'
+            description: EnableAlertRuleResponse 启用告警规则响应
+        ExportAuditLogsRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                startTime:
+                    type: string
+                    format: date-time
+                endTime:
+                    type: string
+                    format: date-time
+                format:
+                    type: string
+                fields:
+                    type: array
+                    items:
+                        type: string
+            description: ExportAuditLogsRequest 导出审计日志请求
+        ExportAuditLogsResponse:
+            type: object
+            properties:
+                data:
+                    type: string
+                    format: bytes
+                isComplete:
+                    type: boolean
+                totalRecords:
+                    type: integer
+                    format: int32
+            description: ExportAuditLogsResponse 导出审计日志流式分块
+        GetAlertResponse:
+            type: object
+            properties:
+                alert:
+                    $ref: '#/components/schemas/Alert'
+                triggeredLogs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AuditLog'
+            description: GetAlertResponse 查询单条告警响应
+        GetAlertRuleResponse:
+            type: object
+            properties:
+                rule:
+                    $ref: '#/components/schemas/AlertRule'
+            description: GetAlertRuleResponse 查询单条告警规则响应
+        GetAuditLogResponse:
+            type: object
+            properties:
+                log:
+                    $ref: '#/components/schemas/AuditLog'
+            description: GetAuditLogResponse 查询单条审计日志响应
+        GetAuditStatisticsResponse:
+            type: object
+            properties:
+                totalOperations:
+                    type: integer
+                    format: int32
+                successCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+                deniedCount:
+                    type: integer
+                    format: int32
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StatisticsItem'
+            description: GetAuditStatisticsResponse 审计统计响应
+        GetResourceHistoryResponse:
+            type: object
+            properties:
+                logs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AuditLog'
+                total:
+                    type: integer
+                    format: int32
+            description: GetResourceHistoryResponse 查询资源历史审计响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        GoogleProtobufValue:
+            description: Represents a dynamically typed value which can be either null, a number, a string, a boolean, a recursive struct value, or a list of values.
+        ListAlertRulesResponse:
+            type: object
+            properties:
+                rules:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AlertRule'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: ListAlertRulesResponse 分页查询告警规则响应
+        ListAlertsResponse:
+            type: object
+            properties:
+                alerts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Alert'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: ListAlertsResponse 分页查询告警实例响应
+        ListAuditLogsResponse:
+            type: object
+            properties:
+                logs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AuditLog'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: ListAuditLogsResponse 分页查询审计日志响应
+        Operator:
+            type: object
+            properties:
+                userId:
+                    type: string
+                username:
+                    type: string
+                displayName:
+                    type: string
+                ipAddress:
+                    type: string
+                userAgent:
+                    type: string
+            description: Operator 操作人信息
+        RecordAuditLogRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                requestId:
+                    type: string
+                traceId:
+                    type: string
+                category:
+                    type: string
+                action:
+                    type: string
+                resourceType:
+                    type: string
+                resourceId:
+                    type: string
+                resourceName:
+                    type: string
+                operator:
+                    $ref: '#/components/schemas/Operator'
+                result:
+                    type: string
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                beforeState:
+                    type: object
+                afterState:
+                    type: object
+                requestParams:
+                    type: object
+                responseSummary:
+                    type: object
+                durationMs:
+                    type: integer
+                    format: int32
+                metadata:
+                    type: object
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                isSensitive:
+                    type: boolean
+            description: RecordAuditLogRequest 记录单条审计日志请求
+        RecordAuditLogResponse:
+            type: object
+            properties:
+                logId:
+                    type: string
+            description: RecordAuditLogResponse 记录单条审计日志响应
+        ResolveAlertRequest:
+            type: object
+            properties:
+                alertId:
+                    type: string
+                resolutionNote:
+                    type: string
+            description: ResolveAlertRequest 解决告警请求
+        ResolveAlertResponse:
+            type: object
+            properties:
+                alert:
+                    $ref: '#/components/schemas/Alert'
+            description: ResolveAlertResponse 解决告警响应
+        StatisticsItem:
+            type: object
+            properties:
+                key:
+                    type: string
+                count:
+                    type: integer
+                    format: int32
+                percentage:
+                    type: number
+                    format: double
+            description: StatisticsItem 统计分组项
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        UpdateAlertRuleRequest:
+            type: object
+            properties:
+                ruleId:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                condition:
+                    $ref: '#/components/schemas/AlertCondition'
+                notification:
+                    $ref: '#/components/schemas/AlertNotification'
+                cooldown:
+                    type: integer
+                    format: int32
+                priority:
+                    type: string
+            description: UpdateAlertRuleRequest 更新告警规则请求
+        UpdateAlertRuleResponse:
+            type: object
+            properties:
+                rule:
+                    $ref: '#/components/schemas/AlertRule'
+            description: UpdateAlertRuleResponse 更新告警规则响应
+tags:
+    - name: AuditService

@@ -1,0 +1,63 @@
+#!/bin/bash
+# Pre-push hook: 在 git push 前执行质量检查
+# 安装方式: make setup-hooks 或 ln -sf ../../scripts/pre-push .git/hooks/pre-push
+
+set -e
+
+echo "==> Pre-push: 执行质量检查..."
+
+# 1. Lint 检查
+echo "==> Running make lint..."
+if ! make lint 2>&1; then
+    echo ""
+    echo "❌ Lint 检查失败，请修复后重新推送"
+    echo "提示: 运行 'make lint' 查看详细错误"
+    exit 1
+fi
+
+# 2. 增量测试：测试本次推送涉及的 Go 包
+# pre-push 通过 stdin 接收: <local ref> <local sha> <remote ref> <remote sha>
+LOCAL_SHA=""
+REMOTE_SHA=""
+while read -r _ local_sha _ remote_sha; do
+    LOCAL_SHA="$local_sha"
+    REMOTE_SHA="$remote_sha"
+done
+
+ZERO="0000000000000000000000000000000000000000"
+
+if [ "$LOCAL_SHA" = "$ZERO" ]; then
+    echo "==> 删除分支推送，跳过检查"
+    exit 0
+fi
+
+if [ "$REMOTE_SHA" = "$ZERO" ]; then
+    # 新分支：对比 merge-base
+    DIFF_BASE=$(git merge-base HEAD origin/master 2>/dev/null || echo "")
+    if [ -z "$DIFF_BASE" ]; then
+        echo "==> 新分支且无法计算 merge-base，跳过增量测试"
+        exit 0
+    fi
+else
+    DIFF_BASE="$REMOTE_SHA"
+fi
+
+CHANGED_GO_FILES=$(git diff --name-only "$DIFF_BASE" "$LOCAL_SHA" | grep '\.go$' | grep -v '_test\.go$' | grep -v '^tests/' || true)
+
+if [ -n "$CHANGED_GO_FILES" ]; then
+    CHANGED_PKGS=$(echo "$CHANGED_GO_FILES" | xargs -I{} dirname {} | sort -u | sed 's|^|./|')
+
+    echo "==> Running tests for changed packages:"
+    echo "$CHANGED_PKGS"
+
+    if ! go test -gcflags=all=-l -race -count=1 $CHANGED_PKGS 2>&1; then
+        echo ""
+        echo "❌ 测试失败，请修复后重新推送"
+        echo "提示: 运行 'go test -gcflags=all=-l -v <package>' 查看详细错误"
+        exit 1
+    fi
+else
+    echo "==> 无 Go 源文件变更，跳过增量测试"
+fi
+
+echo "==> ✅ 质量检查通过"

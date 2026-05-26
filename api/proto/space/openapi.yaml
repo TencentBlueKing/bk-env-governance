@@ -1,0 +1,561 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: SpaceService API
+    description: SpaceService 空间服务
+    version: 0.0.1
+paths:
+    /api/v1/spaces:
+        get:
+            tags:
+                - SpaceService
+            description: 查询空间列表
+            operationId: SpaceService_ListSpaces
+            parameters:
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: owner
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: sortBy
+                  in: query
+                  schema:
+                    type: string
+                - name: sortOrder
+                  in: query
+                  schema:
+                    type: string
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListSpacesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - SpaceService
+            description: 创建空间
+            operationId: SpaceService_CreateSpace
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateSpaceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateSpaceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}:
+        get:
+            tags:
+                - SpaceService
+            description: 获取空间详情
+            operationId: SpaceService_GetSpace
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: spaceName
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetSpaceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - SpaceService
+            description: 更新空间
+            operationId: SpaceService_UpdateSpace
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateSpaceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateSpaceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - SpaceService
+            description: 删除空间
+            operationId: SpaceService_DeleteSpace
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/disable:
+        post:
+            tags:
+                - SpaceService
+            description: 禁用空间
+            operationId: SpaceService_DisableSpace
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DisableSpaceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DisableSpaceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/enable:
+        post:
+            tags:
+                - SpaceService
+            description: 启用空间
+            operationId: SpaceService_EnableSpace
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EnableSpaceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/quota:
+        put:
+            tags:
+                - SpaceService
+            description: 更新空间配额
+            operationId: SpaceService_UpdateSpaceQuota
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateSpaceQuotaRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateSpaceQuotaResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/quota/check:
+        post:
+            tags:
+                - SpaceService
+            description: 校验空间配额
+            operationId: SpaceService_CheckSpaceQuota
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CheckSpaceQuotaRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CheckSpaceQuotaResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/statistics:
+        get:
+            tags:
+                - SpaceService
+            description: 获取空间统计信息
+            operationId: SpaceService_GetSpaceStatistics
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: refresh
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetSpaceStatisticsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        CheckSpaceQuotaRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                resourceType:
+                    type: string
+                increment:
+                    type: integer
+                    format: int32
+            description: 校验空间配额请求
+        CheckSpaceQuotaResponse:
+            type: object
+            properties:
+                allowed:
+                    type: boolean
+                current:
+                    type: integer
+                    format: int32
+                limit:
+                    type: integer
+                    format: int32
+                remaining:
+                    type: integer
+                    format: int32
+            description: 校验空间配额响应
+        CreateSpaceRequest:
+            type: object
+            properties:
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                owner:
+                    type: string
+                quota:
+                    $ref: '#/components/schemas/SpaceQuota'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                bkBizId:
+                    type: integer
+                    format: int32
+            description: 创建空间请求
+        CreateSpaceResponse:
+            type: object
+            properties:
+                space:
+                    $ref: '#/components/schemas/Space'
+            description: 创建空间响应
+        DisableSpaceRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                cascade:
+                    type: boolean
+            description: 禁用空间请求
+        DisableSpaceResponse:
+            type: object
+            properties:
+                space:
+                    $ref: '#/components/schemas/Space'
+                affectedEnvironments:
+                    type: integer
+                    format: int32
+            description: 禁用空间响应
+        EnableSpaceResponse:
+            type: object
+            properties:
+                space:
+                    $ref: '#/components/schemas/Space'
+            description: 启用空间响应
+        GetSpaceResponse:
+            type: object
+            properties:
+                space:
+                    $ref: '#/components/schemas/Space'
+            description: 获取空间响应
+        GetSpaceStatisticsResponse:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                statistics:
+                    $ref: '#/components/schemas/SpaceStatistics'
+                refreshedAt:
+                    type: string
+                    format: date-time
+            description: 获取空间统计响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        ListSpacesResponse:
+            type: object
+            properties:
+                spaces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Space'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询空间列表响应
+        Space:
+            type: object
+            properties:
+                id:
+                    type: string
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                status:
+                    type: string
+                owner:
+                    type: string
+                quota:
+                    $ref: '#/components/schemas/SpaceQuota'
+                statistics:
+                    $ref: '#/components/schemas/SpaceStatistics'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                createdBy:
+                    type: string
+                updatedBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                bkBizId:
+                    type: integer
+                    format: int32
+            description: 空间信息
+        SpaceQuota:
+            type: object
+            properties:
+                maxEnvironments:
+                    type: integer
+                    format: int32
+                maxComponents:
+                    type: integer
+                    format: int32
+                maxMembers:
+                    type: integer
+                    format: int32
+            description: 空间配额
+        SpaceStatistics:
+            type: object
+            properties:
+                environmentCount:
+                    type: integer
+                    format: int32
+                componentCount:
+                    type: integer
+                    format: int32
+                memberCount:
+                    type: integer
+                    format: int32
+            description: 空间统计
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        UpdateSpaceQuotaRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                quota:
+                    $ref: '#/components/schemas/SpaceQuota'
+            description: 更新空间配额请求
+        UpdateSpaceQuotaResponse:
+            type: object
+            properties:
+                space:
+                    $ref: '#/components/schemas/Space'
+            description: 更新空间配额响应
+        UpdateSpaceRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                owner:
+                    type: string
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                bkBizId:
+                    type: integer
+                    format: int32
+            description: 更新空间请求
+        UpdateSpaceResponse:
+            type: object
+            properties:
+                space:
+                    $ref: '#/components/schemas/Space'
+            description: 更新空间响应
+tags:
+    - name: SpaceService

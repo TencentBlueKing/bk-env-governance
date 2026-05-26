@@ -1,0 +1,269 @@
+openapi: 3.0.3
+info:
+  title: bk-env-governance Task MCP Gateway API
+  version: 1.0.0
+  description: 任务模块的网关资源定义，覆盖部署任务状态查询。
+tags:
+  - name: task
+    description: 任务相关 MCP 工具
+paths:
+  /api/v1/tasks/{task_id}:
+    get:
+      operationId: deploy_task_get
+      description: 根据任务 ID 查询部署任务详情和当前执行状态，可选附带步骤信息。
+      tags:
+        - task
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 部署任务 ID。
+          example: task-123
+        - name: include_steps
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: 是否返回任务步骤详情。
+          example: false
+      responses:
+        '200':
+          description: 成功返回部署任务详情。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetTaskResponseEnvelope'
+      x-bk-apigateway-resource:
+        isPublic: false
+        allowApplyPermission: false
+        matchSubpath: false
+        enableWebsocket: false
+        backend:
+          name: default
+          method: get
+          path: /api/v1/tasks/{task_id}
+          matchSubpath: false
+          timeout: 0
+        pluginConfigs: []
+        authConfig:
+          userVerifiedRequired: true
+          appVerifiedRequired: true
+          resourcePermissionRequired: true
+        descriptionEn: Get deploy task detail
+components:
+  schemas:
+    ApiResponseBase:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: OK
+    StructObject:
+      type: object
+      additionalProperties: true
+    StepTarget:
+      type: object
+      properties:
+        type:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        provider:
+          type: string
+    TaskError:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          $ref: '#/components/schemas/StructObject'
+        failed_step_id:
+          type: string
+    TaskProgress:
+      type: object
+      properties:
+        total_steps:
+          type: integer
+        completed_steps:
+          type: integer
+        failed_steps:
+          type: integer
+        percentage:
+          type: integer
+    RetryConfig:
+      type: object
+      properties:
+        max_retries:
+          type: integer
+        retry_count:
+          type: integer
+        retry_delay_seconds:
+          type: integer
+        last_retry_at:
+          type: string
+          format: date-time
+    RollbackConfig:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        rollback_on_failure:
+          type: boolean
+        rollback_task_id:
+          type: string
+    TaskTrigger:
+      type: object
+      properties:
+        type:
+          type: string
+        source:
+          type: string
+        triggered_by:
+          type: string
+        triggered_at:
+          type: string
+          format: date-time
+    DAGConfig:
+      type: object
+      properties:
+        dag_id:
+          type: string
+        dag_instance_id:
+          type: string
+        topology_order:
+          type: array
+          items:
+            type: string
+        parallel_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/StructObject'
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+        task_id:
+          type: string
+        space_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+        priority:
+          type: string
+        trigger:
+          $ref: '#/components/schemas/TaskTrigger'
+        input_params:
+          $ref: '#/components/schemas/StructObject'
+        output_result:
+          $ref: '#/components/schemas/StructObject'
+        dag_config:
+          $ref: '#/components/schemas/DAGConfig'
+        progress:
+          $ref: '#/components/schemas/TaskProgress'
+        retry_config:
+          $ref: '#/components/schemas/RetryConfig'
+        rollback_config:
+          $ref: '#/components/schemas/RollbackConfig'
+        timeout_seconds:
+          type: integer
+        error:
+          $ref: '#/components/schemas/TaskError'
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+    StepError:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        stack_trace:
+          type: string
+    TaskStep:
+      type: object
+      properties:
+        id:
+          type: string
+        step_id:
+          type: string
+        task_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        sequence:
+          type: integer
+        level:
+          type: integer
+        action:
+          type: string
+        target:
+          $ref: '#/components/schemas/StepTarget'
+        input_params:
+          $ref: '#/components/schemas/StructObject'
+        output_result:
+          $ref: '#/components/schemas/StructObject'
+        status:
+          type: string
+        error:
+          $ref: '#/components/schemas/StepError'
+        timeout_seconds:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        duration_ms:
+          type: string
+    GetTaskData:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskStep'
+    GetTaskResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/GetTaskData'

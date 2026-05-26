@@ -1,0 +1,1298 @@
+// 插件服务 Protobuf 接口定义
+//
+// 本文件定义了蓝鲸环境治理平台插件系统的三个核心服务：
+// 1. PluginManagerService - 插件管理服务（平台侧），负责插件注册、发现、健康检查和调用统计
+// 2. ComponentPluginService - 组件插件服务（插件侧），由各具体插件实现的 gRPC 接口
+// 3. PluginResourceService - 插件资源查询服务，提供云资源和 CMDB 数据的公共查询能力
+
+syntax = "proto3";
+
+package plugin;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/plugin;plugin";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+import "google/api/annotations.proto";
+
+// ==================== 插件管理服务 ====================
+
+// PluginManagerService 插件管理服务
+// 负责插件的注册、发现、配置、启用/禁用和生命周期管理，
+// 以及插件实例的负载均衡、健康检查和调用统计。
+service PluginManagerService {
+  // 注册插件，将新插件注册到平台
+  rpc RegisterPlugin(RegisterPluginRequest) returns (RegisterPluginResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins"
+      body: "*"
+    };
+  }
+  // 注销插件，从平台移除指定插件
+  rpc DeregisterPlugin(DeregisterPluginRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/plugins/{pluginId}"
+    };
+  }
+  // 获取插件详情
+  rpc GetPlugin(GetPluginRequest) returns (GetPluginResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugins/{pluginId}"
+    };
+  }
+  // 查询插件列表，支持按类型、状态、标签等条件过滤和分页
+  rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugins"
+    };
+  }
+  // 更新插件信息（显示名、描述、端点、配置、标签等）
+  rpc UpdatePlugin(UpdatePluginRequest) returns (UpdatePluginResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/plugins/{pluginId}"
+      body: "*"
+    };
+  }
+  // 启用插件
+  rpc EnablePlugin(EnablePluginRequest) returns (EnablePluginResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/{pluginId}/enable"
+    };
+  }
+  // 禁用插件，支持优雅排空模式
+  rpc DisablePlugin(DisablePluginRequest) returns (DisablePluginResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/{pluginId}/disable"
+      body: "*"
+    };
+  }
+  // 废弃插件，标记为已废弃并指定后继插件
+  rpc DeprecatePlugin(DeprecatePluginRequest)
+      returns (DeprecatePluginResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/{pluginId}/deprecate"
+      body: "*"
+    };
+  }
+  // 注册插件实例，将服务实例注册到指定插件下
+  rpc RegisterInstance(RegisterInstanceRequest)
+      returns (RegisterInstanceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/{pluginId}/instances"
+      body: "*"
+    };
+  }
+  // 注销插件实例
+  rpc DeregisterInstance(DeregisterInstanceRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/plugins/{pluginId}/instances/{instanceId}"
+    };
+  }
+  // 查询插件实例列表，支持按状态和健康状态过滤
+  rpc ListInstances(ListInstancesRequest) returns (ListInstancesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugins/{pluginId}/instances"
+    };
+  }
+  // 更新实例权重，用于调整负载均衡比例
+  rpc UpdateInstanceWeight(UpdateInstanceWeightRequest)
+      returns (UpdateInstanceWeightResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/plugins/{pluginId}/instances/{instanceId}/weight"
+      body: "*"
+    };
+  }
+  // 排空实例流量，在指定超时时间内逐步将流量迁出
+  rpc DrainInstance(DrainInstanceRequest) returns (DrainInstanceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/{pluginId}/instances/{instanceId}/drain"
+      body: "*"
+    };
+  }
+  // 实例心跳上报，维持实例在线状态
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/{pluginId}/heartbeat"
+      body: "*"
+    };
+  }
+  // 检查指定插件的健康状态
+  rpc CheckHealth(CheckHealthRequest) returns (CheckHealthResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/{pluginId}/health-check"
+    };
+  }
+  // 批量检查多个插件的健康状态
+  rpc BatchCheckHealth(BatchCheckHealthRequest)
+      returns (BatchCheckHealthResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/batch-health-check"
+      body: "*"
+    };
+  }
+  // 执行标准动作（create/update/delete/health_check/get 等）
+  rpc ExecuteAction(ExecuteActionRequest) returns (ExecuteActionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/execute"
+      body: "*"
+    };
+  }
+  // 执行自定义动作，通过 action_name 路由到插件自定义逻辑
+  rpc ExecuteCustomAction(ExecuteCustomActionRequest)
+      returns (ExecuteCustomActionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/execute-custom"
+      body: "*"
+    };
+  }
+  // 批量执行标准动作，支持并发控制和错误中断策略
+  rpc BatchExecuteAction(BatchExecuteActionRequest)
+      returns (BatchExecuteActionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plugins/batch-execute"
+      body: "*"
+    };
+  }
+  // 获取插件能力列表（支持的标准动作、自定义动作、组件类型等）
+  rpc GetPluginCapabilities(GetPluginCapabilitiesRequest)
+      returns (GetPluginCapabilitiesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugins/{pluginId}/capabilities"
+    };
+  }
+  // 根据组件类型和动作查找可用插件
+  rpc FindPluginsForComponent(FindPluginsForComponentRequest)
+      returns (FindPluginsForComponentResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugins/find"
+    };
+  }
+  // 查询插件调用日志，支持按插件、组件、任务等条件过滤
+  rpc ListCallLogs(ListCallLogsRequest) returns (ListCallLogsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugins/call-logs"
+    };
+  }
+  // 获取插件调用统计（成功率、延迟、时序数据等）
+  rpc GetCallStatistics(GetCallStatisticsRequest)
+      returns (GetCallStatisticsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugins/statistics"
+    };
+  }
+}
+
+// ==================== 组件插件服务（插件侧实现） ====================
+
+// ComponentPluginService 组件插件服务（插件侧实现）
+// 由各具体插件（如 Helm、MySQL、Redis 等）实现的 gRPC 服务接口，
+// 平台通过该接口对组件执行创建、更新、删除、健康检查等操作。
+service ComponentPluginService {
+  // 创建组件实例
+  rpc Create(CreateComponentRequest) returns (CreateComponentResponse);
+  // 更新组件配置
+  rpc Update(UpdateComponentRequest) returns (UpdateComponentResponse);
+  // 删除组件实例
+  rpc Delete(DeleteComponentRequest) returns (DeleteComponentResponse);
+  // 组件健康检查
+  rpc HealthCheck(HealthCheckComponentRequest)
+      returns (HealthCheckComponentResponse);
+  // 获取组件详情
+  rpc Get(GetComponentRequest) returns (GetComponentResponse);
+  // 查询组件列表
+  rpc List(ListComponentsRequest) returns (ListComponentsResponse);
+  // 执行自定义动作
+  rpc ExecuteAction(ActionRequest) returns (ActionResponse);
+  // ==================== 状态查询 ====================
+  // 查询组件实例状态（批量查询）
+  rpc QueryComponentStatus(QueryComponentStatusRequest)
+      returns (QueryComponentStatusResponse);
+  // 插件存活探测
+  rpc Ping(google.protobuf.Empty) returns (PingResponse);
+  // 获取插件自身元信息（名称、类型、版本、能力等）
+  rpc GetPluginInfo(google.protobuf.Empty) returns (PluginInfo);
+}
+
+// ==================== 插件资源查询服务 ====================
+
+// PluginResourceService 插件资源查询服务
+// 提供云资源（区域、可用区、子网等）的公共查询能力，供前端和其他服务使用。
+// 由 plugin-server 实现，后续其他插件的前端查询接口也在此扩展。
+service PluginResourceService {
+  // 查询云区域列表
+  rpc ListRegions(ListRegionsRequest) returns (ListRegionsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/regions"
+    };
+  }
+  rpc ListVpcs(ListVpcsRequest) returns (ListVpcsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/vpcs"
+    };
+  }
+  // 查询子网列表，按业务ID、区域、VPC、可用区过滤
+  rpc ListSubnets(ListSubnetsRequest) returns (ListSubnetsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/subnets"
+    };
+  }
+  rpc ListZones(ListZonesRequest) returns (ListZonesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/zones"
+    };
+  }
+  // 查询 CMDB 事业群列表
+  rpc ListBusinessGroups(ListBusinessGroupsRequest) returns (ListBusinessGroupsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/cmdb/business-groups"
+    };
+  }
+  // 搜索 CMDB 业务部门
+  rpc SearchBusinessDepartments(SearchBusinessDepartmentsRequest) returns (SearchBusinessDepartmentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/cmdb/business-departments"
+    };
+  }
+  // 搜索 CMDB 运营产品
+  rpc SearchOperationProducts(SearchOperationProductsRequest) returns (SearchOperationProductsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/cmdb/operation-products"
+    };
+  }
+  // 搜索 CMDB 一级业务
+  rpc SearchBusinessLevel1(SearchBusinessLevel1Request) returns (SearchBusinessLevel1Response) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/cmdb/business-level1"
+    };
+  }
+  // 搜索 CMDB 二级业务
+  rpc SearchBusinessLevel2(SearchBusinessLevel2Request) returns (SearchBusinessLevel2Response) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/cmdb/business-level2"
+    };
+  }
+  // 搜索蓝鲸 CMDB 业务
+  rpc SearchBusinesses(SearchBusinessesRequest) returns (SearchBusinessesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/bkcmdb/businesses"
+    };
+  }
+  // 查询国家编码列表
+  rpc ListCommonCountries(ListCommonCountriesRequest) returns (ListCommonCountriesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/common/countries"
+    };
+  }
+  // 查询省份编码列表
+  rpc ListCommonProvinces(ListCommonProvincesRequest) returns (ListCommonProvincesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/common/provinces"
+    };
+  }
+  // 查询运营商编码列表
+  rpc ListCommonISPs(ListCommonISPsRequest) returns (ListCommonISPsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/common/isps"
+    };
+  }
+}
+
+// ==================== 核心数据模型 ====================
+
+// Plugin 插件信息
+// 描述一个已注册到平台的插件完整信息，包括基本属性、健康状态、能力声明和配置。
+message Plugin {
+  string id = 1;                                  // 插件唯一标识（系统生成）
+  string name = 2;                                // 插件名称（如 helm-plugin）
+  string displayName = 3;                        // 显示名称（如 "Helm 插件"）
+  string description = 4;                         // 插件描述
+  string type = 5;                                // 插件类型（如 component_plugin）
+  string category = 6;                            // 插件分类
+  string version = 7;                             // 插件版本号（语义化版本）
+  string endpoint = 8;                            // 插件 gRPC 服务地址（host:port）
+  string protocol = 9;                            // 通信协议: grpc
+  string status = 10;                             // 插件状态: active/disabled/deprecated
+  HealthStatus health = 11;                       // 健康状态信息
+  PluginCapabilities capabilities = 12;           // 能力声明
+  PluginConfig config = 13;                       // 调用配置（超时、重试、熔断等）
+  PluginMetadata metadata = 14;                   // 构建元信息
+  map<string, string> labels = 15;                // 自定义标签，用于过滤和分类
+  google.protobuf.Timestamp createdAt = 16;      // 创建时间
+  google.protobuf.Timestamp updatedAt = 17;      // 最后更新时间
+}
+
+// HealthStatus 插件健康状态
+message HealthStatus {
+  string status = 1;                              // 健康状态: healthy/unhealthy/unknown
+  google.protobuf.Timestamp lastCheckAt = 2;    // 最近一次健康检查时间
+  google.protobuf.Timestamp lastHeartbeatAt = 3; // 最近一次心跳上报时间
+  int32 failureCount = 4;                        // 连续失败次数
+  string message = 5;                             // 状态描述信息
+}
+
+// PluginCapabilities 插件能力声明
+// 描述插件支持的标准动作、自定义动作和组件类型。
+message PluginCapabilities {
+  repeated string standardActions = 1;           // 支持的标准动作列表（如 create/update/delete/health_check/get）
+  repeated CustomAction customActions = 2;       // 支持的自定义动作列表
+  repeated string supportedComponents = 3;       // 支持的组件类型列表（如 helm/mysql/redis）
+  // 实例类型支持列表（如 managed/imported/derived）
+  repeated string supportedInstanceTypes = 5;
+}
+
+// CustomAction 自定义动作定义
+message CustomAction {
+  string name = 1;                                // 动作名称（唯一标识）
+  string description = 2;                         // 动作描述
+  string inputSchema = 3;                        // 输入参数 JSON Schema
+  string outputSchema = 4;                       // 输出结果 JSON Schema
+  bool requiresApproval = 5;                     // 是否需要审批
+  repeated string applicableStatus = 6;          // 适用的组件状态列表
+}
+
+// PluginConfig 插件调用配置
+message PluginConfig {
+  int32 timeout = 1;                              // 调用超时时间（秒）
+  int32 retryCount = 2;                          // 失败重试次数
+  CircuitBreakerConfig circuitBreaker = 3;       // 熔断器配置
+}
+
+// CircuitBreakerConfig 熔断器配置
+message CircuitBreakerConfig {
+  bool enabled = 1;                               // 是否启用熔断
+  int32 failureThreshold = 2;                    // 触发熔断的连续失败次数阈值
+  int32 recoveryTimeout = 3;                     // 熔断恢复超时时间（秒）
+}
+
+// PluginMetadata 插件构建元信息
+message PluginMetadata {
+  google.protobuf.Timestamp buildTime = 1;       // 构建时间
+  string gitCommit = 2;                          // Git commit SHA
+  string goVersion = 3;                          // Go 编译器版本
+}
+
+// PluginInstance 插件实例
+// 一个插件可以有多个运行实例，通过权重进行负载均衡。
+message PluginInstance {
+  string id = 1;                                  // 记录唯一标识（系统生成）
+  string pluginId = 2;                           // 所属插件 ID
+  string instanceId = 3;                         // 实例标识（由插件自行生成）
+  string endpoint = 4;                            // 实例 gRPC 服务地址（host:port）
+  int32 weight = 5;                               // 负载均衡权重，范围 0-100
+  string status = 6;                              // 实例状态: active/draining/inactive
+  InstanceHealth health = 7;                      // 实例健康状态
+  InstanceMetadata metadata = 8;                  // 实例元信息
+  google.protobuf.Timestamp registeredAt = 9;    // 注册时间
+  google.protobuf.Timestamp updatedAt = 10;      // 最后更新时间
+}
+
+// InstanceHealth 实例健康状态
+message InstanceHealth {
+  string status = 1;                              // 健康状态: healthy/unhealthy/unknown
+  google.protobuf.Timestamp lastHeartbeatAt = 2; // 最近一次心跳时间
+  int32 failureCount = 3;                        // 连续健康检查失败次数
+}
+
+// InstanceMetadata 实例元信息
+message InstanceMetadata {
+  string host = 1;                                // 主机名
+  string ip = 2;                                  // IP 地址
+  string zone = 3;                                // 可用区
+}
+
+// PluginInfo 插件自描述信息
+// 由插件通过 GetPluginInfo 接口返回，描述插件自身的能力和版本。
+message PluginInfo {
+  string name = 1;                                // 插件名称
+  string type = 2;                                // 插件类型
+  string version = 3;                             // 插件版本号
+  PluginCapabilities capabilities = 4;            // 能力声明
+  PluginMetadata metadata = 5;                    // 构建元信息
+}
+
+// PingResponse 存活探测响应
+message PingResponse {
+  bool healthy = 1;                               // 是否健康
+  string message = 2;                             // 描述信息
+  google.protobuf.Timestamp timestamp = 3;        // 响应时间戳
+}
+
+// CallLog 插件调用日志
+// 记录每次插件调用的详细信息，用于审计和故障排查。
+message CallLog {
+  string id = 1;                                  // 日志唯一标识
+  string pluginId = 2;                           // 插件 ID
+  string pluginService = 3;                      // 插件服务名
+  string instanceId = 4;                         // 处理该请求的实例 ID
+  string action = 5;                              // 执行的动作（如 create/update/delete）
+  string componentId = 6;                        // 目标组件 ID
+  string componentType = 7;                      // 目标组件类型
+  string taskId = 8;                             // 关联的任务 ID
+  string requestId = 9;                          // 请求唯一标识，用于链路追踪
+  string status = 10;                             // 调用状态: success/failed/timeout
+  string errorCode = 11;                         // 错误码（失败时）
+  string errorMessage = 12;                      // 错误描述（失败时）
+  int32 durationMs = 13;                         // 调用耗时（毫秒）
+  int32 retryCount = 14;                         // 实际重试次数
+  google.protobuf.Timestamp createdAt = 15;      // 调用时间
+}
+
+// ==================== 插件注册/管理 请求与响应 ====================
+
+// RegisterPluginRequest 注册插件请求
+message RegisterPluginRequest {
+  string name = 1;                                // 插件名称（必填，全局唯一）
+  string displayName = 2;                        // 显示名称
+  string description = 3;                         // 插件描述
+  string type = 4;                                // 插件类型（必填）
+  string version = 5;                             // 插件版本号
+  string endpoint = 6;                            // gRPC 服务地址（必填，host:port）
+  PluginCapabilities capabilities = 7;            // 能力声明
+  PluginConfig config = 8;                        // 调用配置
+  PluginMetadata metadata = 9;                    // 构建元信息
+  map<string, string> labels = 10;                // 自定义标签
+}
+
+// RegisterPluginResponse 注册插件响应
+message RegisterPluginResponse {
+  Plugin plugin = 1;                              // 注册成功后的插件信息
+}
+
+// DeregisterPluginRequest 注销插件请求
+message DeregisterPluginRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  string pluginService = 2;                      // 插件服务名
+  string version = 3;                             // 版本号（用于精确匹配）
+  bool force = 4;                                 // 是否强制注销（忽略存活实例）
+}
+
+// GetPluginRequest 获取插件详情请求
+message GetPluginRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  string pluginService = 2;                      // 插件服务名
+  string version = 3;                             // 版本号
+}
+
+// GetPluginResponse 获取插件详情响应
+message GetPluginResponse {
+  Plugin plugin = 1;                              // 插件详细信息
+}
+
+// ListPluginsRequest 查询插件列表请求
+message ListPluginsRequest {
+  string type = 1;                                // 按插件类型过滤
+  string status = 2;                              // 按状态过滤: active/disabled/deprecated
+  string healthStatus = 3;                       // 按健康状态过滤: healthy/unhealthy/unknown
+  map<string, string> labels = 4;                 // 按标签过滤（AND 匹配）
+  string keyword = 5;                             // 关键字搜索（匹配名称和描述）
+  int32 page = 6;                                 // 页码，从 1 开始
+  int32 pageSize = 7;                            // 每页数量，默认 20
+  string sortBy = 8;                             // 排序字段: name/created_at/updated_at
+  string sortOrder = 9;                          // 排序方向: asc/desc
+}
+
+// ListPluginsResponse 查询插件列表响应
+message ListPluginsResponse {
+  repeated Plugin plugins = 1;                    // 插件列表
+  int32 total = 2;                                // 总数
+  int32 page = 3;                                 // 当前页码
+  int32 pageSize = 4;                            // 每页数量
+}
+
+// UpdatePluginRequest 更新插件信息请求
+message UpdatePluginRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  string displayName = 2;                        // 显示名称
+  string description = 3;                         // 描述
+  string endpoint = 4;                            // gRPC 服务地址
+  PluginConfig config = 5;                        // 调用配置
+  map<string, string> labels = 6;                 // 自定义标签（全量覆盖）
+}
+
+// UpdatePluginResponse 更新插件信息响应
+message UpdatePluginResponse {
+  Plugin plugin = 1;                              // 更新后的插件信息
+}
+
+// EnablePluginRequest 启用插件请求
+message EnablePluginRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+}
+
+// EnablePluginResponse 启用插件响应
+message EnablePluginResponse {
+  Plugin plugin = 1;                              // 启用后的插件信息
+}
+
+// DisablePluginRequest 禁用插件请求
+message DisablePluginRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  bool graceful = 2;                              // 是否优雅禁用（等待请求处理完毕）
+  int32 drainTimeout = 3;                        // 排空超时时间（秒），仅 graceful=true 时生效
+}
+
+// DisablePluginResponse 禁用插件响应
+message DisablePluginResponse {
+  Plugin plugin = 1;                              // 禁用后的插件信息
+  int32 pendingRequests = 2;                     // 仍在处理中的请求数（优雅禁用时）
+}
+
+// DeprecatePluginRequest 废弃插件请求
+message DeprecatePluginRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  string successorPluginId = 2;                 // 后继插件 ID（推荐迁移到的插件）
+  string deprecationMessage = 3;                 // 废弃说明
+}
+
+// DeprecatePluginResponse 废弃插件响应
+message DeprecatePluginResponse {
+  Plugin plugin = 1;                              // 废弃后的插件信息
+}
+// ==================== 实例管理 请求与响应 ====================
+
+// RegisterInstanceRequest 注册插件实例请求
+message RegisterInstanceRequest {
+  string pluginId = 1;                           // 所属插件 ID（必填）
+  string instanceId = 2;                         // 实例标识（必填，由插件自行生成）
+  string endpoint = 3;                            // 实例 gRPC 服务地址（必填，host:port）
+  int32 weight = 4;                               // 负载均衡权重，范围 0-100，默认 100
+  InstanceMetadata metadata = 5;                  // 实例元信息
+}
+
+// RegisterInstanceResponse 注册插件实例响应
+message RegisterInstanceResponse {
+  PluginInstance instance = 1;                    // 注册成功后的实例信息
+}
+
+// DeregisterInstanceRequest 注销插件实例请求
+message DeregisterInstanceRequest {
+  string pluginId = 1;                           // 所属插件 ID（必填）
+  string instanceId = 2;                         // 实例标识（必填）
+}
+
+// ListInstancesRequest 查询插件实例列表请求
+message ListInstancesRequest {
+  string pluginId = 1;                           // 所属插件 ID（必填）
+  string status = 2;                              // 按实例状态过滤: active/draining/inactive
+  string healthStatus = 3;                       // 按健康状态过滤: healthy/unhealthy/unknown
+}
+
+// ListInstancesResponse 查询插件实例列表响应
+message ListInstancesResponse {
+  repeated PluginInstance instances = 1;           // 实例列表
+  int32 total = 2;                                // 总数
+}
+
+// UpdateInstanceWeightRequest 更新实例权重请求
+message UpdateInstanceWeightRequest {
+  string pluginId = 1;                           // 所属插件 ID（必填）
+  string instanceId = 2;                         // 实例标识（必填）
+  int32 weight = 3;                               // 新权重值，范围 0-100
+}
+
+// UpdateInstanceWeightResponse 更新实例权重响应
+message UpdateInstanceWeightResponse {
+  PluginInstance instance = 1;                    // 更新后的实例信息
+}
+
+// DrainInstanceRequest 排空实例流量请求
+message DrainInstanceRequest {
+  string pluginId = 1;                           // 所属插件 ID（必填）
+  string instanceId = 2;                         // 实例标识（必填）
+  int32 timeout = 3;                              // 排空超时时间（秒），超时后强制停止
+}
+
+// DrainInstanceResponse 排空实例流量响应
+message DrainInstanceResponse {
+  PluginInstance instance = 1;                    // 排空后的实例信息
+  int32 pendingRequests = 2;                     // 仍在处理中的请求数
+}
+
+// ==================== 心跳与健康检查 请求与响应 ====================
+
+// HeartbeatRequest 实例心跳上报请求
+message HeartbeatRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  string instanceId = 2;                         // 实例标识（必填）
+  map<string, string> metadata = 3;               // 附加元信息（如当前负载、版本等）
+}
+
+// HeartbeatResponse 实例心跳上报响应
+message HeartbeatResponse {
+  bool accepted = 1;                              // 心跳是否被接受
+  int32 heartbeatInterval = 2;                   // 建议的下次心跳间隔（秒）
+}
+
+// CheckHealthRequest 检查插件健康状态请求
+message CheckHealthRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  string pluginService = 2;                      // 插件服务名
+  string instanceId = 3;                         // 实例标识（可选，为空时检查所有实例）
+}
+
+// CheckHealthResponse 检查插件健康状态响应
+message CheckHealthResponse {
+  string pluginId = 1;                           // 插件 ID
+  repeated InstanceHealthResult instances = 2;    // 各实例的健康检查结果
+}
+
+// InstanceHealthResult 单个实例的健康检查结果
+message InstanceHealthResult {
+  string instanceId = 1;                         // 实例标识
+  bool healthy = 2;                               // 是否健康
+  string message = 3;                             // 检查结果描述
+  int32 latencyMs = 4;                           // 检查延迟（毫秒）
+  google.protobuf.Timestamp checkedAt = 5;       // 检查时间
+}
+
+// BatchCheckHealthRequest 批量健康检查请求
+message BatchCheckHealthRequest {
+  repeated string pluginIds = 1;                 // 插件 ID 列表（为空时检查所有）
+  string type = 2;                                // 按插件类型过滤
+}
+
+// BatchCheckHealthResponse 批量健康检查响应
+message BatchCheckHealthResponse {
+  repeated PluginHealthResult results = 1;        // 各插件的健康检查汇总结果
+}
+
+// PluginHealthResult 单个插件的健康检查汇总
+message PluginHealthResult {
+  string pluginId = 1;                           // 插件 ID
+  string pluginService = 2;                      // 插件服务名
+  string healthStatus = 3;                       // 插件整体健康状态: healthy/degraded/unhealthy
+  int32 healthyInstances = 4;                    // 健康实例数
+  int32 totalInstances = 5;                      // 总实例数
+  google.protobuf.Timestamp checkedAt = 6;       // 检查时间
+}
+// ==================== 动作执行 请求与响应 ====================
+
+// ExecuteActionRequest 执行标准动作请求
+message ExecuteActionRequest {
+  string action = 1;                              // 动作名称: create/update/delete/health_check/get（必填）
+  string pluginService = 2;                      // 插件服务名（用于路由到具体插件）
+  string pluginId = 3;                           // 插件 ID（可选，指定时绕过路由直接调用）
+  string componentId = 4;                        // 目标组件 ID（必填）
+  string componentType = 5;                      // 目标组件类型（如 helm/mysql/redis）
+  google.protobuf.Struct config = 6;              // 组件配置参数（JSON 结构）
+  google.protobuf.Struct credentials = 7;         // 访问凭证（如云 API 密钥）
+  map<string, string> context = 8;                // 上下文信息（空间 ID、环境 ID 等）
+  string taskId = 9;                             // 关联的任务 ID（用于异步追踪）
+  int32 timeout = 10;                             // 调用超时时间（秒），0 表示使用默认值
+  string instanceType = 11;  // 实例类型：managed/imported/derived
+  string provider = 12;      // 组件提供者（system/dbm/local 等）
+}
+
+// ExecuteActionResponse 执行标准动作响应
+message ExecuteActionResponse {
+  bool success = 1;                               // 是否执行成功
+  google.protobuf.Struct output = 2;              // 动作输出结果（JSON 结构）
+  string errorCode = 3;                          // 错误码（失败时）
+  string errorMessage = 4;                       // 错误描述（失败时）
+  int32 durationMs = 5;                          // 执行耗时（毫秒）
+  string instanceId = 6;                         // 处理该请求的实例 ID
+  // 组件状态字段（从 output.status 提取，便于上层直接判断）
+  bool componentReady = 7;     // 组件是否就绪，上层可直接判断此字段
+  string componentPhase = 8;   // 组件原生状态（如 Available/Active/ready）
+  string componentMessage = 9; // 组件状态描述
+}
+
+// ExecuteCustomActionRequest 执行自定义动作请求
+message ExecuteCustomActionRequest {
+  string actionName = 1;                         // 自定义动作名称（必填）
+  string pluginService = 2;                      // 插件服务名
+  string pluginId = 3;                           // 插件 ID
+  string componentId = 4;                        // 目标组件 ID
+  string componentType = 5;                      // 目标组件类型
+  google.protobuf.Struct inputParams = 6;        // 动作输入参数（JSON 结构）
+  google.protobuf.Struct credentials = 7;         // 访问凭证
+  map<string, string> context = 8;                // 上下文信息
+  string taskId = 9;                             // 关联的任务 ID
+  int32 timeout = 10;                             // 调用超时时间（秒）
+}
+
+// ExecuteCustomActionResponse 执行自定义动作响应
+message ExecuteCustomActionResponse {
+  bool success = 1;                               // 是否执行成功
+  google.protobuf.Struct output = 2;              // 动作输出结果
+  string errorCode = 3;                          // 错误码（失败时）
+  string errorMessage = 4;                       // 错误描述（失败时）
+  int32 durationMs = 5;                          // 执行耗时（毫秒）
+  string instanceId = 6;                         // 处理该请求的实例 ID
+}
+
+// BatchExecuteActionRequest 批量执行标准动作请求
+message BatchExecuteActionRequest {
+  string action = 1;                              // 动作名称（必填，所有组件执行相同动作）
+  repeated ComponentActionItem items = 2;         // 待执行的组件列表
+  int32 concurrency = 3;                          // 并发数，0 表示不限制
+  string taskId = 4;                             // 关联的任务 ID
+  bool stopOnError = 5;                         // 遇到错误是否立即中断
+}
+
+// ComponentActionItem 批量执行中的单个组件项
+message ComponentActionItem {
+  string pluginService = 1;                      // 插件服务名
+  string componentId = 2;                        // 组件 ID
+  string componentType = 3;                      // 组件类型
+  google.protobuf.Struct config = 4;              // 组件配置参数
+  google.protobuf.Struct credentials = 5;         // 访问凭证
+  map<string, string> context = 6;                // 上下文信息
+}
+
+// BatchExecuteActionResponse 批量执行标准动作响应
+message BatchExecuteActionResponse {
+  int32 total = 1;                                // 总数
+  int32 succeeded = 2;                            // 成功数
+  int32 failed = 3;                               // 失败数
+  repeated ComponentActionResult results = 4;     // 各组件的执行结果
+}
+
+// ComponentActionResult 单个组件的动作执行结果
+message ComponentActionResult {
+  string componentId = 1;                        // 组件 ID
+  bool success = 2;                               // 是否成功
+  google.protobuf.Struct output = 3;              // 输出结果
+  string errorCode = 4;                          // 错误码（失败时）
+  string errorMessage = 5;                       // 错误描述（失败时）
+  int32 durationMs = 6;                          // 执行耗时（毫秒）
+}
+// ==================== 能力查询与插件发现 请求与响应 ====================
+
+// GetPluginCapabilitiesRequest 获取插件能力请求
+message GetPluginCapabilitiesRequest {
+  string pluginId = 1;                           // 插件 ID（必填）
+  string pluginService = 2;                      // 插件服务名
+}
+
+// GetPluginCapabilitiesResponse 获取插件能力响应
+message GetPluginCapabilitiesResponse {
+  string pluginId = 1;                           // 插件 ID
+  string pluginService = 2;                      // 插件服务名
+  PluginCapabilities capabilities = 3;            // 插件能力声明
+}
+
+// FindPluginsForComponentRequest 查找可用插件请求
+message FindPluginsForComponentRequest {
+  string componentType = 1;                      // 组件类型（必填）
+  string action = 2;                              // 需要执行的动作
+  bool healthyOnly = 3;                          // 是否仅返回健康的插件
+}
+
+// FindPluginsForComponentResponse 查找可用插件响应
+message FindPluginsForComponentResponse {
+  repeated Plugin plugins = 1;                    // 匹配的插件列表
+}
+
+// ==================== 调用日志与统计 请求与响应 ====================
+
+// ListCallLogsRequest 查询调用日志请求
+message ListCallLogsRequest {
+  string pluginId = 1;                           // 按插件 ID 过滤
+  string componentId = 2;                        // 按组件 ID 过滤
+  string taskId = 3;                             // 按任务 ID 过滤
+  string action = 4;                              // 按动作名称过滤
+  string status = 5;                              // 按调用状态过滤: success/failed/timeout
+  google.protobuf.Timestamp startTime = 6;       // 起始时间
+  google.protobuf.Timestamp endTime = 7;         // 截止时间
+  int32 page = 8;                                 // 页码，从 1 开始
+  int32 pageSize = 9;                            // 每页数量，默认 20
+}
+
+// ListCallLogsResponse 查询调用日志响应
+message ListCallLogsResponse {
+  repeated CallLog logs = 1;                      // 调用日志列表
+  int32 total = 2;                                // 总数
+  int32 page = 3;                                 // 当前页码
+  int32 pageSize = 4;                            // 每页数量
+}
+
+// GetCallStatisticsRequest 获取调用统计请求
+message GetCallStatisticsRequest {
+  string pluginId = 1;                           // 插件 ID（为空时统计所有插件）
+  google.protobuf.Timestamp startTime = 2;       // 统计起始时间
+  google.protobuf.Timestamp endTime = 3;         // 统计截止时间
+  string granularity = 4;                         // 时序数据粒度: minute/hour/day
+}
+
+// GetCallStatisticsResponse 获取调用统计响应
+message GetCallStatisticsResponse {
+  int64 totalCalls = 1;                          // 总调用次数
+  int64 successCalls = 2;                        // 成功次数
+  int64 failedCalls = 3;                         // 失败次数
+  double successRate = 4;                        // 成功率（0.0~1.0）
+  double avgDurationMs = 5;                     // 平均耗时（毫秒）
+  double p99DurationMs = 6;                     // P99 耗时（毫秒）
+  repeated TimeSeriesPoint timeSeries = 7;       // 时序数据点
+}
+
+// TimeSeriesPoint 时序数据点
+message TimeSeriesPoint {
+  google.protobuf.Timestamp timestamp = 1;        // 时间点
+  int64 total = 2;                                // 该时段总调用次数
+  int64 success = 3;                              // 该时段成功次数
+  int64 failed = 4;                               // 该时段失败次数
+  double avgDurationMs = 5;                     // 该时段平均耗时（毫秒）
+}
+// ==================== 组件插件（插件侧）请求与响应 ====================
+
+// CreateComponentRequest 创建组件请求（插件侧）
+message CreateComponentRequest {
+  string componentId = 1;                        // 组件 ID（必填）
+  string componentType = 2;                      // 组件类型（必填）
+  google.protobuf.Struct config = 3;              // 组件配置参数
+  google.protobuf.Struct credentials = 4;         // 访问凭证
+  map<string, string> context = 5;                // 上下文信息（空间 ID、环境 ID 等）
+}
+
+// CreateComponentResponse 创建组件响应
+message CreateComponentResponse {
+  bool success = 1;                               // 是否成功
+  google.protobuf.Struct output = 2;              // 创建结果输出（如资源 ID、访问地址等）
+  string errorCode = 3;                          // 错误码（失败时）
+  string errorMessage = 4;                       // 错误描述（失败时）
+}
+
+// UpdateComponentRequest 更新组件请求（插件侧）
+message UpdateComponentRequest {
+  string componentId = 1;                        // 组件 ID（必填）
+  string componentType = 2;                      // 组件类型（必填）
+  google.protobuf.Struct config = 3;              // 新的组件配置参数
+  google.protobuf.Struct credentials = 4;         // 访问凭证
+  map<string, string> context = 5;                // 上下文信息
+}
+
+// UpdateComponentResponse 更新组件响应
+message UpdateComponentResponse {
+  bool success = 1;                               // 是否成功
+  google.protobuf.Struct output = 2;              // 更新结果输出
+  string errorCode = 3;                          // 错误码（失败时）
+  string errorMessage = 4;                       // 错误描述（失败时）
+}
+
+// DeleteComponentRequest 删除组件请求（插件侧）
+message DeleteComponentRequest {
+  string componentId = 1;                        // 组件 ID（必填）
+  string componentType = 2;                      // 组件类型（必填）
+  google.protobuf.Struct config = 3;              // 组件配置参数（用于定位资源）
+  google.protobuf.Struct credentials = 4;         // 访问凭证
+  map<string, string> context = 5;                // 上下文信息
+  bool force = 6;                                 // 是否强制删除（跳过前置检查）
+}
+
+// DeleteComponentResponse 删除组件响应
+message DeleteComponentResponse {
+  bool success = 1;                               // 是否成功
+  string errorCode = 2;                          // 错误码（失败时）
+  string errorMessage = 3;                       // 错误描述（失败时）
+}
+
+// HealthCheckComponentRequest 组件健康检查请求（插件侧）
+message HealthCheckComponentRequest {
+  string componentId = 1;                        // 组件 ID（必填）
+  string componentType = 2;                      // 组件类型（必填）
+  google.protobuf.Struct config = 3;              // 组件配置参数
+  google.protobuf.Struct credentials = 4;         // 访问凭证
+}
+
+// HealthCheckComponentResponse 组件健康检查响应
+message HealthCheckComponentResponse {
+  bool healthy = 1;                               // 是否健康
+  string status = 2;                              // 组件状态（如 running/stopped/degraded）
+  string message = 3;                             // 状态描述信息
+  google.protobuf.Struct details = 4;             // 详细信息（如副本数、资源用量等）
+}
+
+// GetComponentRequest 获取组件详情请求（插件侧）
+message GetComponentRequest {
+  string componentId = 1;                        // 组件 ID（必填）
+  string componentType = 2;                      // 组件类型（必填）
+  google.protobuf.Struct credentials = 3;         // 访问凭证
+}
+
+// GetComponentResponse 获取组件详情响应
+message GetComponentResponse {
+  bool found = 1;                                 // 组件是否存在
+  google.protobuf.Struct component = 2;           // 组件详细信息（JSON 结构）
+}
+
+// ListComponentsRequest 查询组件列表请求（插件侧）
+message ListComponentsRequest {
+  string componentType = 1;                      // 组件类型（必填）
+  google.protobuf.Struct credentials = 2;         // 访问凭证
+  map<string, string> filters = 3;                // 过滤条件
+  int32 page = 4;                                 // 页码，从 1 开始
+  int32 pageSize = 5;                            // 每页数量
+}
+
+// ListComponentsResponse 查询组件列表响应
+message ListComponentsResponse {
+  repeated google.protobuf.Struct components = 1; // 组件列表（JSON 结构数组）
+  int32 total = 2;                                // 总数
+}
+
+// ActionRequest 自定义动作请求（插件侧）
+message ActionRequest {
+  string actionName = 1;                         // 动作名称（必填）
+  string componentId = 2;                        // 目标组件 ID
+  string componentType = 3;                      // 目标组件类型
+  google.protobuf.Struct inputParams = 4;        // 动作输入参数
+  google.protobuf.Struct credentials = 5;         // 访问凭证
+  map<string, string> context = 6;                // 上下文信息
+  string instanceType = 7;  // 实例类型：managed/imported/derived
+  string provider = 8;      // 组件提供者（system/dbm/local 等）
+}
+
+// ActionResponse 自定义动作响应
+message ActionResponse {
+  bool success = 1;                               // 是否成功
+  google.protobuf.Struct output = 2;              // 动作输出结果
+  string errorCode = 3;                          // 错误码（失败时）
+  string errorMessage = 4;                       // 错误描述（失败时）
+  // 组件状态字段（从 output.status 提取，便于上层直接判断）
+  bool componentReady = 5;     // 组件是否就绪
+  string componentPhase = 6;   // 组件原生状态
+  string componentMessage = 7; // 组件状态描述
+}
+
+// ==================== 状态查询请求/响应 ====================
+
+// 查询组件状态请求
+message QueryComponentStatusRequest {
+  repeated string componentIds = 1; // 组件 ID 列表（支持批量查询）
+}
+
+// 查询组件状态响应
+message QueryComponentStatusResponse {
+  repeated ComponentStatusInfo components = 1;
+}
+
+// 组件状态信息
+message ComponentStatusInfo {
+  string componentId = 1;           // 组件 ID
+  string status = 2;                 // 组件状态: creating, running, updating, stopped, failed, deleting, degraded
+  string healthStatus = 3;          // 健康状态: healthy, unhealthy, unknown
+  string healthMessage = 4;         // 健康状态描述
+  google.protobuf.Struct details = 5; // 详细信息（如副本数、资源使用等）
+}
+
+// ==================== 插件资源查询 请求与响应 ====================
+
+// ListRegionsRequest 查询云区域列表请求
+message ListRegionsRequest {}
+
+// CloudRegion 云区域信息
+message CloudRegion {
+  string regionId = 1;                           // 区域 ID（如 ap-guangzhou）
+  string regionName = 2;                         // 区域名称（如 广州）
+  string status = 3;                              // 区域状态
+}
+
+// ListRegionsResponse 查询云区域列表响应
+message ListRegionsResponse {
+  repeated CloudRegion regions = 1;               // 区域列表
+  int32 total = 2;                                // 总数
+}
+
+message ListVpcsRequest {
+  int64 bkBizId = 1;
+  string region = 2;
+}
+
+message CloudVpc {
+  string cloudId = 1;
+  string name = 2;
+  string region = 3;
+}
+
+message ListVpcsResponse {
+  repeated CloudVpc vpcs = 1;
+  int32 total = 2;
+}
+
+// ListSubnetsRequest 查询子网列表请求
+message ListSubnetsRequest {
+  int64 bkBizId = 1;                           // 蓝鲸业务 ID（必填）
+  string region = 2;                              // 区域过滤（如 ap-guangzhou）
+  string cloudVpcId = 3;                        // 云 VPC ID 过滤
+  string zone = 4;                                // 可用区过滤（如 ap-guangzhou-3）
+}
+
+// CloudSubnet 云子网信息
+message CloudSubnet {
+  string cloudId = 1;                            // 云子网 ID
+  string name = 2;                                // 子网名称
+  string cloudVpcId = 3;                        // 所属 VPC ID
+  string region = 4;                              // 所属区域
+  string zone = 5;                                // 所属可用区
+  repeated string ipv4Cidr = 6;                  // IPv4 CIDR 地址段列表
+  string memo = 7;                                // 备注
+}
+
+// ListSubnetsResponse 查询子网列表响应
+message ListSubnetsResponse {
+  repeated CloudSubnet subnets = 1;               // 子网列表
+  int32 total = 2;                                // 总数
+}
+
+message ListZonesRequest {
+  string region = 1;
+}
+
+message CloudZone {
+  string name = 1;
+  string nameCn = 2;
+  string state = 3;
+  string region = 4;
+}
+
+message ListZonesResponse {
+  repeated CloudZone zones = 1;
+  int32 total = 2;
+}
+
+// ==================== CMDB: 事业群（BG） ====================
+
+// ListBusinessGroupsRequest 查询事业群列表请求
+message ListBusinessGroupsRequest {}
+
+// BusinessGroup 事业群信息
+message BusinessGroup {
+  string id = 1;                                  // 事业群 ID
+  string name = 2;                                // 事业群名称
+}
+
+// ListBusinessGroupsResponse 查询事业群列表响应
+message ListBusinessGroupsResponse {
+  repeated BusinessGroup groups = 1;              // 事业群列表
+  int32 total = 2;                                // 总数
+}
+
+// ==================== CMDB: 业务部门 ====================
+
+// SearchBusinessDepartmentsRequest 搜索业务部门请求
+message SearchBusinessDepartmentsRequest {
+  string businessDepartmentName = 1;    // 业务部门名称过滤（businessDepartmentName IN）
+  int32 limit = 2;
+  string businessDepartmentId = 3;      // 业务部门ID（businessDepartmentId IN）
+}
+
+// BusinessDepartmentInfo 业务部门信息
+message BusinessDepartmentInfo {
+  string id = 1;                                  // 业务部门 ID
+  string name = 2;                                // 业务部门名称
+}
+
+// SearchBusinessDepartmentsResponse 搜索业务部门响应
+message SearchBusinessDepartmentsResponse {
+  repeated BusinessDepartmentInfo departments = 1; // 业务部门列表
+  int32 total = 2;                                // 总数
+}
+
+// ==================== CMDB: 运营产品（queryProductInfo） ====================
+
+// SearchOperationProductsRequest 搜索运营产品请求
+message SearchOperationProductsRequest {
+  string operationProductName = 1;                        // 运营产品名称过滤（operationProductName IN）
+  string businessGroupName = 2;                    // 事业群名称过滤（businessGroupName IN）
+  string businessDepartmentName = 3;               // 业务部门名称过滤（businessDepartmentName IN，包含新老业务部门）
+  string businessGroupId = 4;                      // 事业群ID过滤（businessGroupId IN）
+  string initialOperationDepartmentId = 5;        // 初始运维部门ID过滤（initialOperationDepartmentId IN）
+}
+
+// OperationProductInfo 运营产品信息
+message OperationProductInfo {
+  string operationProductId = 1;
+  string operationProductName = 2;
+  string businessGroupId = 3;
+  string businessGroupName = 4;
+  string businessDepartmentId = 5;
+  string businessDepartmentName = 6;
+  string planProductId = 7;
+  string planProductName = 8;
+  string initialOperationDepartmentId = 9;
+  string initialOperationDepartmentName = 10;
+  string virtualBusinessGroupId = 11;
+  string virtualBusinessGroupName = 12;
+  string isVirtualDepartment = 13;                 // 是否虚拟部门
+  string isAbandon = 14;                            // 是否废弃
+  string virtualDepartmentId = 15;                 // 成本部门ID(OBS虚拟部门)
+  string virtualDepartmentName = 16;               // 成本部门名称(OBS虚拟部门)
+}
+
+// SearchOperationProductsResponse 搜索运营产品响应
+message SearchOperationProductsResponse {
+  repeated OperationProductInfo products = 1;     // 运营产品列表
+  int32 total = 2;                                // 总数
+}
+
+// ==================== CMDB: 一级业务（queryBusinessLevel1DetailInfo） ====================
+
+// SearchBusinessLevel1Request 搜索一级业务请求
+message SearchBusinessLevel1Request {
+  string businessLevel1Name = 1;                           // 一级业务名称过滤（businessLevel1Name IN）
+  int32 limit = 2;
+  repeated string businessDepartmentIds = 3;           // 老成本部门ID过滤（businessDepartmentId IN）
+  repeated string businessLevel1Ids = 4;               // 一级业务ID过滤（businessLevel1Id IN）
+  repeated string initialOperationDepartmentIds = 5;  // 初始运维部门ID过滤（initialOperationDepartmentId IN）
+  string businessDepartmentName = 6;                   // 业务部门名称过滤（businessDepartmentName IN）
+}
+
+// BusinessLevel1Info 一级业务详细信息
+message BusinessLevel1Info {
+  string id = 1;                                         // 一级业务ID (businessLevel1Id)
+  string name = 2;                                       // 一级业务名称 (businessLevel1Name)
+  string uid = 3;                                        // 一级业务UID (businessLevel1Uid)
+  string operator = 4;                                   // 一级业务负责人 (businessLevel1Operator)
+  string businessDepartmentId = 5;                     // 老成本部门ID(原业务部门) (businessDepartmentId)
+  string businessDepartmentName = 6;                   // 老成本部门名称(原业务部门) (businessDepartmentName)
+  string businessLevel1Path = 7;                       // 一级业务路径 (businessLevel1Path)
+  string businessLevel1PathKv = 8;                    // 一级业务路径KV (businessLevel1PathKV)
+  string initialOperationDepartmentId = 9;            // 初始运维部门ID (initialOperationDepartmentId)
+  string initialOperationDepartmentName = 10;         // 初始运维部门名称 (initialOperationDepartmentName)
+  string operationProductId = 11;                      // 运营产品ID (operationProductId)
+  string operationProductName = 12;                    // 运营产品名称 (operationProductName)
+  string planProductId = 13;                           // 规划产品ID (planProductId)
+  string planProductName = 14;                         // 规划产品名称 (planProductName)
+  string virtualDepartmentId = 15;                     // 成本部门ID(OBS虚拟部门) (virtualDepartmentId)
+}
+
+// SearchBusinessLevel1Response 搜索一级业务响应
+message SearchBusinessLevel1Response {
+  repeated BusinessLevel1Info businesses = 1;     // 一级业务列表
+  int32 total = 2;                                // 总数
+}
+
+// ==================== CMDB: 二级业务（queryBusinessLevel2DetailInfo） ====================
+
+// SearchBusinessLevel2Request 搜索二级业务请求
+message SearchBusinessLevel2Request {
+  string businessLevel1Name = 1;                       // 按一级业务名称过滤（businessLevel1Name IN）
+  string businessLevel2Name = 2;                       // 二级业务名称过滤（businessLevel2Name IN）
+  int32 limit = 3;
+  repeated string businessDepartmentIds = 4;           // 老成本部门ID过滤（businessDepartmentId IN）
+  repeated string businessLevel1Ids = 5;               // 一级业务ID过滤（businessLevel1Id IN）
+  repeated string businessLevel2Ids = 6;               // 二级业务ID过滤（businessLevel2Id IN）
+  repeated string initialOperationDepartmentIds = 7;  // 初始运维部门ID过滤（initialOperationDepartmentId IN）
+}
+
+// BusinessLevel2Info 二级业务详细信息
+message BusinessLevel2Info {
+  string id = 1;                                         // 二级业务ID (businessLevel2Id)
+  string name = 2;                                       // 二级业务名称 (businessLevel2Name)
+  string uid = 3;                                        // 二级业务UID (businessLevel2Uid)
+  string operator = 4;                                   // 二级业务负责人 (businessLevel2Operator)
+  string businessLevel1Name = 5;                       // 一级业务名称 (businessLevel1Name)
+  string businessDepartmentId = 6;                     // 老成本部门ID(原业务部门) (businessDepartmentId)
+  string businessDepartmentName = 7;                   // 老成本部门名称(原业务部门) (businessDepartmentName)
+  string businessLevel1Id = 8;                         // 一级业务ID (businessLevel1Id)
+  string businessLevel1Operator = 9;                   // 一级业务负责人 (businessLevel1Operator)
+  string businessLevel1Path = 10;                      // 一级业务路径 (businessLevel1Path)
+  string businessLevel1PathKv = 11;                   // 一级业务路径KV (businessLevel1PathKV)
+  string businessLevel2Path = 12;                      // 二级业务路径 (businessLevel2Path)
+  string businessLevel2PathKv = 13;                   // 二级业务路径KV (businessLevel2PathKV)
+  string initialOperationDepartmentId = 14;           // 初始运维部门ID (initialOperationDepartmentId)
+  string initialOperationDepartmentName = 15;         // 初始运维部门名称 (initialOperationDepartmentName)
+  string operationProductId = 16;                      // 运营产品ID (operationProductId)
+  string operationProductName = 17;                    // 运营产品名称 (operationProductName)
+  string planProductId = 18;                           // 规划产品ID (planProductId)
+  string planProductName = 19;                         // 规划产品名称 (planProductName)
+  string virtualDepartmentId = 20;                     // 成本部门ID(OBS虚拟部门) (virtualDepartmentId)
+  string virtualDepartmentName = 21;                   // 成本部门名称(OBS虚拟部门) (virtualDepartmentName)
+  string businessLevel1Uid = 22;                       // 一级业务UID (businessLevel1Uid)
+}
+
+// SearchBusinessLevel2Response 搜索二级业务响应
+message SearchBusinessLevel2Response {
+  repeated BusinessLevel2Info businesses = 1;     // 二级业务列表
+  int32 total = 2;                                // 总数
+}
+
+// ==================== 蓝鲸 CMDB: 业务搜索（open_search_business） ====================
+
+// SearchBusinessesRequest 搜索业务请求
+message SearchBusinessesRequest {
+  string keyword = 1;                               // 业务名称关键字，按 bk_biz_name 模糊匹配
+  int32 start = 2;                                  // 分页起始位置，默认 0
+  int32 limit = 3;                                  // 分页大小，默认 20，最大 200
+  int64 bkBizId = 4;                              // 业务 ID 过滤（可选）
+}
+
+// BusinessInfo 业务信息
+message BusinessInfo {
+  int64 bkBizId = 1;                              // 业务 ID
+  string bkBizName = 2;                           // 业务名称
+  string bkBizMaintainer = 3;                     // 运维人员
+  string bkBizProductor = 4;                      // 产品人员
+  string bkBizDeveloper = 5;                      // 开发人员
+  string bkBizTester = 6;                         // 测试人员
+  string timeZone = 7;                             // 时区
+  string language = 8;                              // 语言
+  string bkSupplierAccount = 9;                   // 开发商账号
+  string createTime = 10;                          // 创建时间
+  string lastTime = 11;                            // 更新时间
+  int64 default = 12;                               // 默认业务标识
+  string operator = 13;                             // 主要维护人
+  string lifeCycle = 14;                           // 生命周期
+  string bkCreatedAt = 15;                        // 创建时间
+  string bkUpdatedAt = 16;                        // 更新时间
+  string bkCreatedBy = 17;                        // 创建人
+}
+
+// SearchBusinessesResponse 搜索业务响应
+message SearchBusinessesResponse {
+  repeated BusinessInfo businesses = 1;             // 业务列表
+  int32 count = 2;                                  // 总数
+}
+
+// ==================== 公共静态编码表 ====================
+
+// ListCommonCountriesRequest 查询国家编码列表请求
+message ListCommonCountriesRequest {}
+
+// CommonCountry 国家信息
+message CommonCountry {
+  int32 id = 1;                                   // 国家编码 ID
+  string name = 2;                                // 国家名称
+}
+
+// ListCommonCountriesResponse 查询国家编码列表响应
+message ListCommonCountriesResponse {
+  repeated CommonCountry countries = 1;           // 国家列表
+  int32 total = 2;                                // 总数
+}
+
+// ListCommonProvincesRequest 查询省份编码列表请求
+message ListCommonProvincesRequest {
+  int32 countryId = 1;                           // 所属国家编码 ID（必填）
+}
+
+// CommonProvince 省份信息
+message CommonProvince {
+  int32 id = 1;                                   // 省份编码 ID
+  string name = 2;                                // 省份名称
+}
+
+// ListCommonProvincesResponse 查询省份编码列表响应
+message ListCommonProvincesResponse {
+  repeated CommonProvince provinces = 1;          // 省份列表
+  int32 total = 2;                                // 总数
+}
+
+// ListCommonISPsRequest 查询运营商编码列表请求
+message ListCommonISPsRequest {}
+
+// CommonISP 运营商信息
+message CommonISP {
+  int32 id = 1;                                   // 运营商编码 ID
+  string name = 2;                                // 运营商名称
+}
+
+// ListCommonISPsResponse 查询运营商编码列表响应
+message ListCommonISPsResponse {
+  repeated CommonISP isps = 1;                    // 运营商列表
+  int32 total = 2;                                // 总数
+}

@@ -1,0 +1,68 @@
+version: "2"
+linters:
+  enable:
+    - goconst
+  settings:
+    errcheck:
+      check-type-assertions: false
+      check-blank: false
+    goconst:
+      min-occurrences: 4
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - errcheck
+          - goconst
+        path: _test\.go$
+      - linters:
+          - errcheck
+          - goconst
+        path: ^tests/
+      - linters:
+          - errcheck
+          - goconst
+        path: ^cmd/
+      - linters:
+          - staticcheck
+        path: ^tests/e2e/specs/
+        text: "ST1001: should not use dot imports"
+    paths:
+      - api/proto/.*\.pb\.go$
+      - api/proto/.*\.pb\.micro\.go$
+      - api/proto/.*\.pb\.gw\.go$
+      - vendor
+      - build
+      - deploy
+      - node_modules
+      - frontend
+      - internal/apiclient
+      - third_party$
+      - builtin$
+      - examples$
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    generated: lax
+    paths:
+      - api/proto/.*\.pb\.go$
+      - api/proto/.*\.pb\.micro\.go$
+      - api/proto/.*\.pb\.gw\.go$
+      - vendor
+      - build
+      - deploy
+      - node_modules
+      - frontend
+      - internal/apiclient
+      - third_party$
+      - builtin$
+      - examples$

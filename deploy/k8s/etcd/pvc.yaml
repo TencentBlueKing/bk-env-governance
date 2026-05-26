@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: etcd-pvc
+  namespace: bk-env-governance
+  labels:
+    app.kubernetes.io/name: etcd
+    app.kubernetes.io/part-of: bk-env-governance
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

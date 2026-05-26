@@ -1,0 +1,849 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: MemberService API
+    description: MemberService 成员服务
+    version: 0.0.1
+paths:
+    /api/v1/roles:
+        get:
+            tags:
+                - MemberService
+            description: 获取角色列表
+            operationId: MemberService_ListRoles
+            parameters:
+                - name: scopeType
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListRolesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/roles/{roleCode}:
+        get:
+            tags:
+                - MemberService
+            description: 获取角色详情
+            operationId: MemberService_GetRole
+            parameters:
+                - name: roleCode
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetRoleResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/members:
+        get:
+            tags:
+                - MemberService
+            description: 查询空间成员列表
+            operationId: MemberService_ListMembers
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: role
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListMembersResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - MemberService
+            description: 添加成员
+            operationId: MemberService_AddMember
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AddMemberRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AddMemberResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/members/batch:
+        post:
+            tags:
+                - MemberService
+            description: 批量添加成员
+            operationId: MemberService_BatchAddMembers
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchAddMembersRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchAddMembersResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - MemberService
+            description: 批量移除成员
+            operationId: MemberService_BatchRemoveMembers
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchRemoveMembersRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchRemoveMembersResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/members/{userId}:
+        get:
+            tags:
+                - MemberService
+            description: 获取成员详情
+            operationId: MemberService_GetMember
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: userId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetMemberResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - MemberService
+            description: 更新成员信息（角色/权限范围）
+            operationId: MemberService_UpdateMember
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: userId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateMemberRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateMemberResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - MemberService
+            description: 移除成员
+            operationId: MemberService_RemoveMember
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: userId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/permissions/batch-check:
+        post:
+            tags:
+                - MemberService
+            description: 批量校验权限
+            operationId: MemberService_BatchCheckPermissions
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchCheckPermissionsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchCheckPermissionsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/permissions/check:
+        post:
+            tags:
+                - MemberService
+            description: 校验权限
+            operationId: MemberService_CheckPermission
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CheckPermissionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CheckPermissionResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/users/{userId}/environments:
+        get:
+            tags:
+                - MemberService
+            description: 获取用户可访问的环境列表
+            operationId: MemberService_ListUserEnvironments
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: userId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListUserEnvironmentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/users/{userId}/permissions:
+        get:
+            tags:
+                - MemberService
+            description: 获取用户在空间内的权限列表
+            operationId: MemberService_GetUserPermissions
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: userId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetUserPermissionsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/users/{userId}/spaces:
+        get:
+            tags:
+                - MemberService
+            description: 获取用户所属空间列表
+            operationId: MemberService_ListUserSpaces
+            parameters:
+                - name: userId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: role
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListUserSpacesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        AddMemberItem:
+            type: object
+            properties:
+                userId:
+                    type: string
+                userName:
+                    type: string
+                userEmail:
+                    type: string
+                role:
+                    type: string
+                scope:
+                    $ref: '#/components/schemas/MemberScope'
+            description: 批量添加成员项
+        AddMemberRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                userId:
+                    type: string
+                userName:
+                    type: string
+                userEmail:
+                    type: string
+                role:
+                    type: string
+                scope:
+                    $ref: '#/components/schemas/MemberScope'
+                expiresAt:
+                    type: string
+                    format: date-time
+            description: 添加成员请求
+        AddMemberResponse:
+            type: object
+            properties:
+                member:
+                    $ref: '#/components/schemas/Member'
+            description: 添加成员响应
+        BatchAddMemberResult:
+            type: object
+            properties:
+                userId:
+                    type: string
+                success:
+                    type: boolean
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                member:
+                    $ref: '#/components/schemas/Member'
+            description: 批量添加结果项
+        BatchAddMembersRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AddMemberItem'
+            description: 批量添加成员请求
+        BatchAddMembersResponse:
+            type: object
+            properties:
+                successCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BatchAddMemberResult'
+            description: 批量添加成员响应
+        BatchCheckPermissionsRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                userId:
+                    type: string
+                checks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PermissionCheckItem'
+            description: 批量权限校验请求
+        BatchCheckPermissionsResponse:
+            type: object
+            properties:
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PermissionCheckResult'
+            description: 批量权限校验响应
+        BatchRemoveMemberResult:
+            type: object
+            properties:
+                userId:
+                    type: string
+                success:
+                    type: boolean
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+            description: 批量移除结果项
+        BatchRemoveMembersRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                userIds:
+                    type: array
+                    items:
+                        type: string
+            description: 批量移除成员请求
+        BatchRemoveMembersResponse:
+            type: object
+            properties:
+                successCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BatchRemoveMemberResult'
+            description: 批量移除成员响应
+        CheckPermissionRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                userId:
+                    type: string
+                permission:
+                    type: string
+                resourceType:
+                    type: string
+                resourceId:
+                    type: string
+            description: 权限校验请求
+        CheckPermissionResponse:
+            type: object
+            properties:
+                allowed:
+                    type: boolean
+                role:
+                    type: string
+                deniedReason:
+                    type: string
+            description: 权限校验响应
+        GetMemberResponse:
+            type: object
+            properties:
+                member:
+                    $ref: '#/components/schemas/Member'
+            description: 获取成员响应
+        GetRoleResponse:
+            type: object
+            properties:
+                role:
+                    $ref: '#/components/schemas/Role'
+            description: 获取角色详情响应
+        GetUserPermissionsResponse:
+            type: object
+            properties:
+                role:
+                    type: string
+                scope:
+                    $ref: '#/components/schemas/MemberScope'
+                permissions:
+                    type: array
+                    items:
+                        type: string
+            description: 获取用户权限列表响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        ListMembersResponse:
+            type: object
+            properties:
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Member'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询成员列表响应
+        ListRolesResponse:
+            type: object
+            properties:
+                roles:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Role'
+            description: 获取角色列表响应
+        ListUserEnvironmentsResponse:
+            type: object
+            properties:
+                environments:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/UserEnvironmentInfo'
+            description: 获取用户可访问环境列表响应
+        ListUserSpacesResponse:
+            type: object
+            properties:
+                spaces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/UserSpaceInfo'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 获取用户所属空间列表响应
+        Member:
+            type: object
+            properties:
+                id:
+                    type: string
+                spaceId:
+                    type: string
+                userId:
+                    type: string
+                userName:
+                    type: string
+                userEmail:
+                    type: string
+                role:
+                    type: string
+                scope:
+                    $ref: '#/components/schemas/MemberScope'
+                status:
+                    type: string
+                invitedBy:
+                    type: string
+                joinedAt:
+                    type: string
+                    format: date-time
+                expiresAt:
+                    type: string
+                    format: date-time
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: 成员信息
+        MemberScope:
+            type: object
+            properties:
+                type:
+                    type: string
+                environmentIds:
+                    type: array
+                    items:
+                        type: string
+            description: 成员权限范围
+        PermissionCheckItem:
+            type: object
+            properties:
+                permission:
+                    type: string
+                resourceType:
+                    type: string
+                resourceId:
+                    type: string
+            description: 权限检查项
+        PermissionCheckResult:
+            type: object
+            properties:
+                permission:
+                    type: string
+                resourceType:
+                    type: string
+                resourceId:
+                    type: string
+                allowed:
+                    type: boolean
+            description: 权限检查结果
+        Role:
+            type: object
+            properties:
+                id:
+                    type: string
+                code:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                scopeType:
+                    type: string
+                permissions:
+                    type: array
+                    items:
+                        type: string
+                isSystem:
+                    type: boolean
+            description: 角色信息
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        UpdateMemberRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                userId:
+                    type: string
+                role:
+                    type: string
+                scope:
+                    $ref: '#/components/schemas/MemberScope'
+                expiresAt:
+                    type: string
+                    format: date-time
+            description: 更新成员请求
+        UpdateMemberResponse:
+            type: object
+            properties:
+                member:
+                    $ref: '#/components/schemas/Member'
+            description: 更新成员响应
+        UserEnvironmentInfo:
+            type: object
+            properties:
+                environmentId:
+                    type: string
+                environmentName:
+                    type: string
+                permissions:
+                    type: array
+                    items:
+                        type: string
+            description: 用户环境信息
+        UserSpaceInfo:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                spaceName:
+                    type: string
+                role:
+                    type: string
+                scope:
+                    $ref: '#/components/schemas/MemberScope'
+                joinedAt:
+                    type: string
+                    format: date-time
+            description: 用户空间信息
+tags:
+    - name: MemberService

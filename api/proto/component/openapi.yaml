@@ -1,0 +1,1711 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: ComponentService API
+    description: ComponentService 组件服务
+    version: 0.0.1
+paths:
+    /api/v1/component-templates/{templateId}:
+        get:
+            tags:
+                - ComponentService
+            description: 获取模板详情
+            operationId: ComponentService_GetTemplate
+            parameters:
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - ComponentService
+            description: 更新组件模板
+            operationId: ComponentService_UpdateTemplate
+            parameters:
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - ComponentService
+            description: 删除模板
+            operationId: ComponentService_DeleteTemplate
+            parameters:
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/component-templates/{templateId}/enabled:
+        patch:
+            tags:
+                - ComponentService
+            description: 启用/禁用模板
+            operationId: ComponentService_SetTemplateEnabled
+            parameters:
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SetTemplateEnabledRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/component-templates/{templateId}/status:
+        patch:
+            tags:
+                - ComponentService
+            description: 发布/废弃模板
+            operationId: ComponentService_SetTemplateStatus
+            parameters:
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SetTemplateStatusRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/batch-health-check:
+        post:
+            tags:
+                - ComponentService
+            description: 批量健康检查
+            operationId: ComponentService_BatchHealthCheck
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchHealthCheckRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchHealthCheckResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}:
+        get:
+            tags:
+                - ComponentService
+            description: 获取组件实例详情
+            operationId: ComponentService_GetInstance
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - ComponentService
+            description: 更新组件实例
+            operationId: ComponentService_UpdateInstance
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - ComponentService
+            description: 删除组件实例
+            operationId: ComponentService_DeleteInstance
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+                - name: skipCleanup
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/actions:
+        get:
+            tags:
+                - ComponentService
+            description: 查询支持的扩展操作
+            operationId: ComponentService_ListAvailableActions
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListAvailableActionsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/actions/{actionName}:
+        post:
+            tags:
+                - ComponentService
+            description: 执行扩展操作
+            operationId: ComponentService_ExecuteAction
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: actionName
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ExecuteActionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ExecuteActionResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/derivation-config:
+        put:
+            tags:
+                - ComponentService
+            description: 更新派生配置
+            operationId: ComponentService_UpdateDerivedConfig
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateDerivedConfigRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateDerivedConfigResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/derived:
+        delete:
+            tags:
+                - ComponentService
+            description: 删除派生实例
+            operationId: ComponentService_DeleteDerivedInstance
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+                - name: skipCleanup
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/health-check:
+        post:
+            tags:
+                - ComponentService
+            description: 触发健康检查
+            operationId: ComponentService_HealthCheck
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/HealthCheckResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/output-values:
+        get:
+            tags:
+                - ComponentService
+            description: 获取组件输出值
+            operationId: ComponentService_GetOutputValues
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetOutputValuesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - ComponentService
+            description: 更新组件输出值
+            operationId: ComponentService_UpdateOutputValues
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateOutputValuesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/sync-status:
+        post:
+            tags:
+                - ComponentService
+            description: 同步组件状态
+            operationId: ComponentService_SyncInstanceStatus
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SyncInstanceStatusResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{sourceComponentId}/derived-instances:
+        get:
+            tags:
+                - ComponentService
+            description: 查询派生实例列表
+            operationId: ComponentService_ListDerivedInstances
+            parameters:
+                - name: sourceComponentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListDerivedInstancesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/environments/{environmentId}/components/derive:
+        post:
+            tags:
+                - ComponentService
+            description: 创建派生实例
+            operationId: ComponentService_CreateDerivedInstance
+            parameters:
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateDerivedInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateDerivedInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/shared-components/{componentId}/references:
+        post:
+            tags:
+                - ComponentService
+            description: 引用共享组件
+            operationId: ComponentService_ReferenceSharedInstance
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ReferenceSharedInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/shared-components/{componentId}/references/{environmentId}:
+        delete:
+            tags:
+                - ComponentService
+            description: 取消引用共享组件
+            operationId: ComponentService_UnreferenceSharedInstance
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/component-templates:
+        get:
+            tags:
+                - ComponentService
+            description: 查询模板列表
+            operationId: ComponentService_ListTemplates
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: category
+                  in: query
+                  schema:
+                    type: string
+                - name: provider
+                  in: query
+                  schema:
+                    type: string
+                - name: componentType
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: enabled
+                  in: query
+                  schema:
+                    type: boolean
+                - name: tags
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListTemplatesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - ComponentService
+            description: 注册组件模板
+            operationId: ComponentService_RegisterTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RegisterTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RegisterTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/components/import:
+        post:
+            tags:
+                - ComponentService
+            description: 导入外部组件
+            operationId: ComponentService_ImportInstance
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ImportInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ImportInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/derivable-components:
+        get:
+            tags:
+                - ComponentService
+            description: 查询可派生的共享组件
+            operationId: ComponentService_ListDerivableComponents
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: category
+                  in: query
+                  schema:
+                    type: string
+                - name: componentType
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListDerivableComponentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/components:
+        get:
+            tags:
+                - ComponentService
+            description: 查询组件实例列表
+            operationId: ComponentService_ListInstances
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: templateId
+                  in: query
+                  schema:
+                    type: string
+                - name: category
+                  in: query
+                  schema:
+                    type: string
+                - name: componentType
+                  in: query
+                  schema:
+                    type: string
+                - name: provider
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: healthStatus
+                  in: query
+                  schema:
+                    type: string
+                - name: instanceType
+                  in: query
+                  schema:
+                    type: string
+                - name: sharedOnly
+                  in: query
+                  schema:
+                    type: boolean
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListInstancesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - ComponentService
+            description: 创建组件实例
+            operationId: ComponentService_CreateInstance
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/shared-components:
+        get:
+            tags:
+                - ComponentService
+            description: 查询共享组件列表
+            operationId: ComponentService_ListSharedInstances
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentType
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListSharedInstancesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - ComponentService
+            description: 创建共享组件
+            operationId: ComponentService_CreateSharedInstance
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateSharedInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateSharedInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        ActionDefinition:
+            type: object
+            properties:
+                action:
+                    type: string
+                config:
+                    type: object
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+            description: 操作定义
+        ActionDefinitionV2:
+            type: object
+            properties:
+                action:
+                    type: string
+                description:
+                    type: string
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+                inputSchema:
+                    type: object
+                outputSchema:
+                    type: object
+            description: 操作定义V2（新，带 input/output schema）
+        BatchHealthCheckRequest:
+            type: object
+            properties:
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+            description: 批量健康检查请求
+        BatchHealthCheckResponse:
+            type: object
+            properties:
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/HealthCheckResult'
+            description: 批量健康检查响应
+        ComponentDependency:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentRef:
+                    type: string
+                isRequired:
+                    type: boolean
+            description: 组件依赖
+        ComponentInstance:
+            type: object
+            properties:
+                id:
+                    type: string
+                componentId:
+                    type: string
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                componentRef:
+                    type: string
+                templateId:
+                    type: string
+                templateVersion:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                instanceType:
+                    type: string
+                category:
+                    type: string
+                provider:
+                    type: string
+                componentType:
+                    type: string
+                inputConfig:
+                    type: object
+                outputValues:
+                    type: object
+                status:
+                    type: string
+                healthStatus:
+                    type: string
+                healthMessage:
+                    type: string
+                lastHealthCheckAt:
+                    type: string
+                    format: date-time
+                externalInfo:
+                    type: object
+                metadata:
+                    type: object
+                dependencies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentDependency'
+                sharedRefs:
+                    type: array
+                    items:
+                        type: string
+                derivation:
+                    allOf:
+                        - $ref: '#/components/schemas/DerivationInfo'
+                    description: 派生实例专属字段
+                derivedInstances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DerivedInstanceRef'
+                createdBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                desiredConfig:
+                    type: object
+                    description: 配置草稿相关字段
+                hasPendingChanges:
+                    type: boolean
+                pendingChangeType:
+                    type: string
+                lastEditedAt:
+                    type: string
+                    format: date-time
+                lastEditedBy:
+                    type: string
+                statusMessage:
+                    type: string
+            description: 组件实例
+        ComponentTemplate:
+            type: object
+            properties:
+                id:
+                    type: string
+                templateId:
+                    type: string
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                version:
+                    type: string
+                category:
+                    type: string
+                provider:
+                    type: string
+                componentType:
+                    type: string
+                icon:
+                    type: string
+                inputSchema:
+                    type: object
+                outputSchema:
+                    type: object
+                lifecycle:
+                    $ref: '#/components/schemas/LifecycleDefinition'
+                status:
+                    type: string
+                enabled:
+                    type: boolean
+                tags:
+                    type: array
+                    items:
+                        type: string
+                metadata:
+                    type: object
+                createdBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                componentTypeDependencies:
+                    type: array
+                    items:
+                        type: string
+                instanceTypes:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/InstanceTypeDefinition'
+                    description: 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+            description: 组件模板
+        CreateDerivedInstanceRequest:
+            type: object
+            properties:
+                sourceComponentId:
+                    type: string
+                environmentId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                derivationConfig:
+                    type: object
+            description: 创建派生实例请求
+        CreateDerivedInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 创建派生实例响应
+        CreateInstanceRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                templateId:
+                    type: string
+                name:
+                    type: string
+                componentRef:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                inputConfig:
+                    type: object
+                dependencies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentDependency'
+            description: 创建实例请求
+        CreateInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 创建实例响应
+        CreateSharedInstanceRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                templateId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                inputConfig:
+                    type: object
+            description: 创建共享组件请求
+        CreateSharedInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 创建共享组件响应
+        CustomAction:
+            type: object
+            properties:
+                name:
+                    type: string
+                description:
+                    type: string
+                inputSchema:
+                    type: object
+                outputSchema:
+                    type: object
+                requiresApproval:
+                    type: boolean
+                applicableStatus:
+                    type: array
+                    items:
+                        type: string
+            description: 自定义扩展操作
+        DerivationInfo:
+            type: object
+            properties:
+                sourceComponentId:
+                    type: string
+                config:
+                    type: object
+                derivedAt:
+                    type: string
+                    format: date-time
+            description: 派生信息
+        DerivedInstanceRef:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                environmentId:
+                    type: string
+                derivationConfig:
+                    type: object
+                derivedAt:
+                    type: string
+                    format: date-time
+            description: 派生实例引用
+        ExecuteActionRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                actionName:
+                    type: string
+                inputParams:
+                    type: object
+            description: 执行扩展操作请求
+        ExecuteActionResponse:
+            type: object
+            properties:
+                success:
+                    type: boolean
+                output:
+                    type: object
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                taskId:
+                    type: string
+            description: 执行扩展操作响应
+        GetInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+            description: 获取实例响应
+        GetOutputValuesResponse:
+            type: object
+            properties:
+                outputValues:
+                    type: object
+            description: 获取输出值响应
+        GetTemplateResponse:
+            type: object
+            properties:
+                template:
+                    $ref: '#/components/schemas/ComponentTemplate'
+            description: 获取模板响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        HealthCheckResponse:
+            type: object
+            properties:
+                healthStatus:
+                    type: string
+                healthMessage:
+                    type: string
+                checkedAt:
+                    type: string
+                    format: date-time
+            description: 健康检查响应
+        HealthCheckResult:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                healthStatus:
+                    type: string
+                healthMessage:
+                    type: string
+                checkedAt:
+                    type: string
+                    format: date-time
+            description: 健康检查结果
+        ImportInstanceRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                templateId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                externalInfo:
+                    type: object
+                inputConfig:
+                    type: object
+            description: 导入实例请求
+        ImportInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+            description: 导入实例响应
+        InstanceLifecycle:
+            type: object
+            properties:
+                create:
+                    $ref: '#/components/schemas/ActionDefinitionV2'
+                update:
+                    $ref: '#/components/schemas/ActionDefinitionV2'
+                delete:
+                    $ref: '#/components/schemas/ActionDefinitionV2'
+                get:
+                    $ref: '#/components/schemas/ActionDefinitionV2'
+                healthCheck:
+                    $ref: '#/components/schemas/ActionDefinitionV2'
+            description: 实例生命周期定义（新）
+        InstanceTypeDefinition:
+            type: object
+            properties:
+                title:
+                    type: string
+                description:
+                    type: string
+                lifecycle:
+                    $ref: '#/components/schemas/InstanceLifecycle'
+            description: 实例类型定义（新）
+        LifecycleDefinition:
+            type: object
+            properties:
+                create:
+                    $ref: '#/components/schemas/ActionDefinition'
+                update:
+                    $ref: '#/components/schemas/ActionDefinition'
+                delete:
+                    $ref: '#/components/schemas/ActionDefinition'
+                healthCheck:
+                    $ref: '#/components/schemas/ActionDefinition'
+                customActions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CustomAction'
+                get:
+                    $ref: '#/components/schemas/ActionDefinition'
+            description: 生命周期定义
+        ListAvailableActionsResponse:
+            type: object
+            properties:
+                actions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CustomAction'
+            description: 查询可用操作响应
+        ListDerivableComponentsResponse:
+            type: object
+            properties:
+                instances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentInstance'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询可派生的共享组件响应
+        ListDerivedInstancesResponse:
+            type: object
+            properties:
+                instances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentInstance'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询派生实例列表响应
+        ListInstancesResponse:
+            type: object
+            properties:
+                instances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentInstance'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询实例列表响应
+        ListSharedInstancesResponse:
+            type: object
+            properties:
+                instances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentInstance'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询共享组件列表响应
+        ListTemplatesResponse:
+            type: object
+            properties:
+                templates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentTemplate'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询模板列表响应
+        ReferenceSharedInstanceRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                environmentId:
+                    type: string
+            description: 引用共享组件请求
+        RegisterTemplateRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                version:
+                    type: string
+                category:
+                    type: string
+                provider:
+                    type: string
+                componentType:
+                    type: string
+                icon:
+                    type: string
+                inputSchema:
+                    type: object
+                outputSchema:
+                    type: object
+                lifecycle:
+                    $ref: '#/components/schemas/LifecycleDefinition'
+                tags:
+                    type: array
+                    items:
+                        type: string
+                metadata:
+                    type: object
+                componentTypeDependencies:
+                    type: array
+                    items:
+                        type: string
+                instanceTypes:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/InstanceTypeDefinition'
+                    description: 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+            description: 注册模板请求
+        RegisterTemplateResponse:
+            type: object
+            properties:
+                template:
+                    $ref: '#/components/schemas/ComponentTemplate'
+            description: 注册模板响应
+        SetTemplateEnabledRequest:
+            type: object
+            properties:
+                templateId:
+                    type: string
+                enabled:
+                    type: boolean
+            description: 设置模板启用状态请求
+        SetTemplateStatusRequest:
+            type: object
+            properties:
+                templateId:
+                    type: string
+                status:
+                    type: string
+            description: 设置模板状态请求
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        SyncInstanceStatusResponse:
+            type: object
+            properties:
+                status:
+                    type: string
+                healthStatus:
+                    type: string
+                healthMessage:
+                    type: string
+                statusMessage:
+                    type: string
+            description: 同步状态响应
+        UpdateDerivedConfigRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                derivationConfig:
+                    type: object
+            description: 更新派生配置请求
+        UpdateDerivedConfigResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 更新派生配置响应
+        UpdateInstanceRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentRef:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                inputConfig:
+                    type: object
+                dependencies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentDependency'
+                autoGenerateComponentRef:
+                    type: boolean
+            description: 更新实例请求
+        UpdateInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 更新实例响应
+        UpdateOutputValuesRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                outputValues:
+                    type: object
+            description: 更新输出值请求
+        UpdateTemplateRequest:
+            type: object
+            properties:
+                templateId:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                inputSchema:
+                    type: object
+                outputSchema:
+                    type: object
+                lifecycle:
+                    $ref: '#/components/schemas/LifecycleDefinition'
+                tags:
+                    type: array
+                    items:
+                        type: string
+                metadata:
+                    type: object
+                instanceTypes:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/InstanceTypeDefinition'
+                    description: 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+                category:
+                    type: string
+            description: 更新模板请求
+        UpdateTemplateResponse:
+            type: object
+            properties:
+                template:
+                    $ref: '#/components/schemas/ComponentTemplate'
+            description: 更新模板响应
+tags:
+    - name: ComponentService

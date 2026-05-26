@@ -1,0 +1,2330 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: ""
+    version: 0.0.1
+paths:
+    /api/v1/bkcmdb/businesses:
+        get:
+            tags:
+                - PluginResourceService
+            description: 搜索蓝鲸 CMDB 业务
+            operationId: PluginResourceService_SearchBusinesses
+            parameters:
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: start
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SearchBusinessesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/cmdb/business-departments:
+        get:
+            tags:
+                - PluginResourceService
+            description: 搜索 CMDB 业务部门
+            operationId: PluginResourceService_SearchBusinessDepartments
+            parameters:
+                - name: businessDepartmentName
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: businessDepartmentId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SearchBusinessDepartmentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/cmdb/business-groups:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询 CMDB 事业群列表
+            operationId: PluginResourceService_ListBusinessGroups
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListBusinessGroupsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/cmdb/business-level1:
+        get:
+            tags:
+                - PluginResourceService
+            description: 搜索 CMDB 一级业务
+            operationId: PluginResourceService_SearchBusinessLevel1
+            parameters:
+                - name: businessLevel1Name
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: businessDepartmentIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: businessLevel1Ids
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: initialOperationDepartmentIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: businessDepartmentName
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SearchBusinessLevel1Response'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/cmdb/business-level2:
+        get:
+            tags:
+                - PluginResourceService
+            description: 搜索 CMDB 二级业务
+            operationId: PluginResourceService_SearchBusinessLevel2
+            parameters:
+                - name: businessLevel1Name
+                  in: query
+                  schema:
+                    type: string
+                - name: businessLevel2Name
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: businessDepartmentIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: businessLevel1Ids
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: businessLevel2Ids
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: initialOperationDepartmentIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SearchBusinessLevel2Response'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/cmdb/operation-products:
+        get:
+            tags:
+                - PluginResourceService
+            description: 搜索 CMDB 运营产品
+            operationId: PluginResourceService_SearchOperationProducts
+            parameters:
+                - name: operationProductName
+                  in: query
+                  schema:
+                    type: string
+                - name: businessGroupName
+                  in: query
+                  schema:
+                    type: string
+                - name: businessDepartmentName
+                  in: query
+                  schema:
+                    type: string
+                - name: businessGroupId
+                  in: query
+                  schema:
+                    type: string
+                - name: initialOperationDepartmentId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SearchOperationProductsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/common/countries:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询国家编码列表
+            operationId: PluginResourceService_ListCommonCountries
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListCommonCountriesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/common/isps:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询运营商编码列表
+            operationId: PluginResourceService_ListCommonISPs
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListCommonISPsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/common/provinces:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询省份编码列表
+            operationId: PluginResourceService_ListCommonProvinces
+            parameters:
+                - name: countryId
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListCommonProvincesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/regions:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询云区域列表
+            operationId: PluginResourceService_ListRegions
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListRegionsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/subnets:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询子网列表，按业务ID、区域、VPC、可用区过滤
+            operationId: PluginResourceService_ListSubnets
+            parameters:
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: string
+                - name: region
+                  in: query
+                  schema:
+                    type: string
+                - name: cloudVpcId
+                  in: query
+                  schema:
+                    type: string
+                - name: zone
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListSubnetsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/vpcs:
+        get:
+            tags:
+                - PluginResourceService
+            operationId: PluginResourceService_ListVpcs
+            parameters:
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: string
+                - name: region
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListVpcsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/zones:
+        get:
+            tags:
+                - PluginResourceService
+            operationId: PluginResourceService_ListZones
+            parameters:
+                - name: region
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListZonesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins:
+        get:
+            tags:
+                - PluginManagerService
+            description: 查询插件列表，支持按类型、状态、标签等条件过滤和分页
+            operationId: PluginManagerService_ListPlugins
+            parameters:
+                - name: type
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: healthStatus
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: sortBy
+                  in: query
+                  schema:
+                    type: string
+                - name: sortOrder
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListPluginsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - PluginManagerService
+            description: 注册插件，将新插件注册到平台
+            operationId: PluginManagerService_RegisterPlugin
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RegisterPluginRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RegisterPluginResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/batch-execute:
+        post:
+            tags:
+                - PluginManagerService
+            description: 批量执行标准动作，支持并发控制和错误中断策略
+            operationId: PluginManagerService_BatchExecuteAction
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchExecuteActionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchExecuteActionResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/batch-health-check:
+        post:
+            tags:
+                - PluginManagerService
+            description: 批量检查多个插件的健康状态
+            operationId: PluginManagerService_BatchCheckHealth
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchCheckHealthRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchCheckHealthResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/call-logs:
+        get:
+            tags:
+                - PluginManagerService
+            description: 查询插件调用日志，支持按插件、组件、任务等条件过滤
+            operationId: PluginManagerService_ListCallLogs
+            parameters:
+                - name: pluginId
+                  in: query
+                  schema:
+                    type: string
+                - name: componentId
+                  in: query
+                  schema:
+                    type: string
+                - name: taskId
+                  in: query
+                  schema:
+                    type: string
+                - name: action
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: startTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: endTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListCallLogsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/execute:
+        post:
+            tags:
+                - PluginManagerService
+            description: 执行标准动作（create/update/delete/health_check/get 等）
+            operationId: PluginManagerService_ExecuteAction
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ExecuteActionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ExecuteActionResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/execute-custom:
+        post:
+            tags:
+                - PluginManagerService
+            description: 执行自定义动作，通过 action_name 路由到插件自定义逻辑
+            operationId: PluginManagerService_ExecuteCustomAction
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ExecuteCustomActionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ExecuteCustomActionResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/find:
+        get:
+            tags:
+                - PluginManagerService
+            description: 根据组件类型和动作查找可用插件
+            operationId: PluginManagerService_FindPluginsForComponent
+            parameters:
+                - name: componentType
+                  in: query
+                  schema:
+                    type: string
+                - name: action
+                  in: query
+                  schema:
+                    type: string
+                - name: healthyOnly
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FindPluginsForComponentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/statistics:
+        get:
+            tags:
+                - PluginManagerService
+            description: 获取插件调用统计（成功率、延迟、时序数据等）
+            operationId: PluginManagerService_GetCallStatistics
+            parameters:
+                - name: pluginId
+                  in: query
+                  schema:
+                    type: string
+                - name: startTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: endTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: granularity
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetCallStatisticsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}:
+        get:
+            tags:
+                - PluginManagerService
+            description: 获取插件详情
+            operationId: PluginManagerService_GetPlugin
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: pluginService
+                  in: query
+                  schema:
+                    type: string
+                - name: version
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetPluginResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - PluginManagerService
+            description: 更新插件信息（显示名、描述、端点、配置、标签等）
+            operationId: PluginManagerService_UpdatePlugin
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdatePluginRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdatePluginResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - PluginManagerService
+            description: 注销插件，从平台移除指定插件
+            operationId: PluginManagerService_DeregisterPlugin
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: pluginService
+                  in: query
+                  schema:
+                    type: string
+                - name: version
+                  in: query
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/capabilities:
+        get:
+            tags:
+                - PluginManagerService
+            description: 获取插件能力列表（支持的标准动作、自定义动作、组件类型等）
+            operationId: PluginManagerService_GetPluginCapabilities
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: pluginService
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetPluginCapabilitiesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/deprecate:
+        post:
+            tags:
+                - PluginManagerService
+            description: 废弃插件，标记为已废弃并指定后继插件
+            operationId: PluginManagerService_DeprecatePlugin
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeprecatePluginRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeprecatePluginResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/disable:
+        post:
+            tags:
+                - PluginManagerService
+            description: 禁用插件，支持优雅排空模式
+            operationId: PluginManagerService_DisablePlugin
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DisablePluginRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DisablePluginResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/enable:
+        post:
+            tags:
+                - PluginManagerService
+            description: 启用插件
+            operationId: PluginManagerService_EnablePlugin
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EnablePluginResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/health-check:
+        post:
+            tags:
+                - PluginManagerService
+            description: 检查指定插件的健康状态
+            operationId: PluginManagerService_CheckHealth
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: pluginService
+                  in: query
+                  schema:
+                    type: string
+                - name: instanceId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CheckHealthResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/heartbeat:
+        post:
+            tags:
+                - PluginManagerService
+            description: 实例心跳上报，维持实例在线状态
+            operationId: PluginManagerService_Heartbeat
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/HeartbeatRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/HeartbeatResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/instances:
+        get:
+            tags:
+                - PluginManagerService
+            description: 查询插件实例列表，支持按状态和健康状态过滤
+            operationId: PluginManagerService_ListInstances
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: healthStatus
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListInstancesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - PluginManagerService
+            description: 注册插件实例，将服务实例注册到指定插件下
+            operationId: PluginManagerService_RegisterInstance
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RegisterInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RegisterInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/instances/{instanceId}:
+        delete:
+            tags:
+                - PluginManagerService
+            description: 注销插件实例
+            operationId: PluginManagerService_DeregisterInstance
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: instanceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/instances/{instanceId}/drain:
+        post:
+            tags:
+                - PluginManagerService
+            description: 排空实例流量，在指定超时时间内逐步将流量迁出
+            operationId: PluginManagerService_DrainInstance
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: instanceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DrainInstanceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DrainInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugins/{pluginId}/instances/{instanceId}/weight:
+        put:
+            tags:
+                - PluginManagerService
+            description: 更新实例权重，用于调整负载均衡比例
+            operationId: PluginManagerService_UpdateInstanceWeight
+            parameters:
+                - name: pluginId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: instanceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateInstanceWeightRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateInstanceWeightResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        BatchCheckHealthRequest:
+            type: object
+            properties:
+                pluginIds:
+                    type: array
+                    items:
+                        type: string
+                type:
+                    type: string
+            description: BatchCheckHealthRequest 批量健康检查请求
+        BatchCheckHealthResponse:
+            type: object
+            properties:
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PluginHealthResult'
+            description: BatchCheckHealthResponse 批量健康检查响应
+        BatchExecuteActionRequest:
+            type: object
+            properties:
+                action:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentActionItem'
+                concurrency:
+                    type: integer
+                    format: int32
+                taskId:
+                    type: string
+                stopOnError:
+                    type: boolean
+            description: BatchExecuteActionRequest 批量执行标准动作请求
+        BatchExecuteActionResponse:
+            type: object
+            properties:
+                total:
+                    type: integer
+                    format: int32
+                succeeded:
+                    type: integer
+                    format: int32
+                failed:
+                    type: integer
+                    format: int32
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentActionResult'
+            description: BatchExecuteActionResponse 批量执行标准动作响应
+        BusinessDepartmentInfo:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+            description: BusinessDepartmentInfo 业务部门信息
+        BusinessGroup:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+            description: BusinessGroup 事业群信息
+        BusinessInfo:
+            type: object
+            properties:
+                bkBizId:
+                    type: string
+                bkBizName:
+                    type: string
+                bkBizMaintainer:
+                    type: string
+                bkBizProductor:
+                    type: string
+                bkBizDeveloper:
+                    type: string
+                bkBizTester:
+                    type: string
+                timeZone:
+                    type: string
+                language:
+                    type: string
+                bkSupplierAccount:
+                    type: string
+                createTime:
+                    type: string
+                lastTime:
+                    type: string
+                default:
+                    type: string
+                operator:
+                    type: string
+                lifeCycle:
+                    type: string
+                bkCreatedAt:
+                    type: string
+                bkUpdatedAt:
+                    type: string
+                bkCreatedBy:
+                    type: string
+            description: BusinessInfo 业务信息
+        BusinessLevel1Info:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                uid:
+                    type: string
+                operator:
+                    type: string
+                businessDepartmentId:
+                    type: string
+                businessDepartmentName:
+                    type: string
+                businessLevel1Path:
+                    type: string
+                businessLevel1PathKv:
+                    type: string
+                initialOperationDepartmentId:
+                    type: string
+                initialOperationDepartmentName:
+                    type: string
+                operationProductId:
+                    type: string
+                operationProductName:
+                    type: string
+                planProductId:
+                    type: string
+                planProductName:
+                    type: string
+                virtualDepartmentId:
+                    type: string
+            description: BusinessLevel1Info 一级业务详细信息
+        BusinessLevel2Info:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                uid:
+                    type: string
+                operator:
+                    type: string
+                businessLevel1Name:
+                    type: string
+                businessDepartmentId:
+                    type: string
+                businessDepartmentName:
+                    type: string
+                businessLevel1Id:
+                    type: string
+                businessLevel1Operator:
+                    type: string
+                businessLevel1Path:
+                    type: string
+                businessLevel1PathKv:
+                    type: string
+                businessLevel2Path:
+                    type: string
+                businessLevel2PathKv:
+                    type: string
+                initialOperationDepartmentId:
+                    type: string
+                initialOperationDepartmentName:
+                    type: string
+                operationProductId:
+                    type: string
+                operationProductName:
+                    type: string
+                planProductId:
+                    type: string
+                planProductName:
+                    type: string
+                virtualDepartmentId:
+                    type: string
+                virtualDepartmentName:
+                    type: string
+                businessLevel1Uid:
+                    type: string
+            description: BusinessLevel2Info 二级业务详细信息
+        CallLog:
+            type: object
+            properties:
+                id:
+                    type: string
+                pluginId:
+                    type: string
+                pluginService:
+                    type: string
+                instanceId:
+                    type: string
+                action:
+                    type: string
+                componentId:
+                    type: string
+                componentType:
+                    type: string
+                taskId:
+                    type: string
+                requestId:
+                    type: string
+                status:
+                    type: string
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                durationMs:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+                createdAt:
+                    type: string
+                    format: date-time
+            description: |-
+                CallLog 插件调用日志
+                 记录每次插件调用的详细信息，用于审计和故障排查。
+        CheckHealthResponse:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                instances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/InstanceHealthResult'
+            description: CheckHealthResponse 检查插件健康状态响应
+        CircuitBreakerConfig:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                failureThreshold:
+                    type: integer
+                    format: int32
+                recoveryTimeout:
+                    type: integer
+                    format: int32
+            description: CircuitBreakerConfig 熔断器配置
+        CloudRegion:
+            type: object
+            properties:
+                regionId:
+                    type: string
+                regionName:
+                    type: string
+                status:
+                    type: string
+            description: CloudRegion 云区域信息
+        CloudSubnet:
+            type: object
+            properties:
+                cloudId:
+                    type: string
+                name:
+                    type: string
+                cloudVpcId:
+                    type: string
+                region:
+                    type: string
+                zone:
+                    type: string
+                ipv4Cidr:
+                    type: array
+                    items:
+                        type: string
+                memo:
+                    type: string
+            description: CloudSubnet 云子网信息
+        CloudVpc:
+            type: object
+            properties:
+                cloudId:
+                    type: string
+                name:
+                    type: string
+                region:
+                    type: string
+        CloudZone:
+            type: object
+            properties:
+                name:
+                    type: string
+                nameCn:
+                    type: string
+                state:
+                    type: string
+                region:
+                    type: string
+        CommonCountry:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: int32
+                name:
+                    type: string
+            description: CommonCountry 国家信息
+        CommonISP:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: int32
+                name:
+                    type: string
+            description: CommonISP 运营商信息
+        CommonProvince:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: int32
+                name:
+                    type: string
+            description: CommonProvince 省份信息
+        ComponentActionItem:
+            type: object
+            properties:
+                pluginService:
+                    type: string
+                componentId:
+                    type: string
+                componentType:
+                    type: string
+                config:
+                    type: object
+                credentials:
+                    type: object
+                context:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: ComponentActionItem 批量执行中的单个组件项
+        ComponentActionResult:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                success:
+                    type: boolean
+                output:
+                    type: object
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                durationMs:
+                    type: integer
+                    format: int32
+            description: ComponentActionResult 单个组件的动作执行结果
+        CustomAction:
+            type: object
+            properties:
+                name:
+                    type: string
+                description:
+                    type: string
+                inputSchema:
+                    type: string
+                outputSchema:
+                    type: string
+                requiresApproval:
+                    type: boolean
+                applicableStatus:
+                    type: array
+                    items:
+                        type: string
+            description: CustomAction 自定义动作定义
+        DeprecatePluginRequest:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                successorPluginId:
+                    type: string
+                deprecationMessage:
+                    type: string
+            description: DeprecatePluginRequest 废弃插件请求
+        DeprecatePluginResponse:
+            type: object
+            properties:
+                plugin:
+                    $ref: '#/components/schemas/Plugin'
+            description: DeprecatePluginResponse 废弃插件响应
+        DisablePluginRequest:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                graceful:
+                    type: boolean
+                drainTimeout:
+                    type: integer
+                    format: int32
+            description: DisablePluginRequest 禁用插件请求
+        DisablePluginResponse:
+            type: object
+            properties:
+                plugin:
+                    $ref: '#/components/schemas/Plugin'
+                pendingRequests:
+                    type: integer
+                    format: int32
+            description: DisablePluginResponse 禁用插件响应
+        DrainInstanceRequest:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                instanceId:
+                    type: string
+                timeout:
+                    type: integer
+                    format: int32
+            description: DrainInstanceRequest 排空实例流量请求
+        DrainInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/PluginInstance'
+                pendingRequests:
+                    type: integer
+                    format: int32
+            description: DrainInstanceResponse 排空实例流量响应
+        EnablePluginResponse:
+            type: object
+            properties:
+                plugin:
+                    $ref: '#/components/schemas/Plugin'
+            description: EnablePluginResponse 启用插件响应
+        ExecuteActionRequest:
+            type: object
+            properties:
+                action:
+                    type: string
+                pluginService:
+                    type: string
+                pluginId:
+                    type: string
+                componentId:
+                    type: string
+                componentType:
+                    type: string
+                config:
+                    type: object
+                credentials:
+                    type: object
+                context:
+                    type: object
+                    additionalProperties:
+                        type: string
+                taskId:
+                    type: string
+                timeout:
+                    type: integer
+                    format: int32
+                instanceType:
+                    type: string
+                provider:
+                    type: string
+            description: ExecuteActionRequest 执行标准动作请求
+        ExecuteActionResponse:
+            type: object
+            properties:
+                success:
+                    type: boolean
+                output:
+                    type: object
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                durationMs:
+                    type: integer
+                    format: int32
+                instanceId:
+                    type: string
+                componentReady:
+                    type: boolean
+                    description: 组件状态字段（从 output.status 提取，便于上层直接判断）
+                componentPhase:
+                    type: string
+                componentMessage:
+                    type: string
+            description: ExecuteActionResponse 执行标准动作响应
+        ExecuteCustomActionRequest:
+            type: object
+            properties:
+                actionName:
+                    type: string
+                pluginService:
+                    type: string
+                pluginId:
+                    type: string
+                componentId:
+                    type: string
+                componentType:
+                    type: string
+                inputParams:
+                    type: object
+                credentials:
+                    type: object
+                context:
+                    type: object
+                    additionalProperties:
+                        type: string
+                taskId:
+                    type: string
+                timeout:
+                    type: integer
+                    format: int32
+            description: ExecuteCustomActionRequest 执行自定义动作请求
+        ExecuteCustomActionResponse:
+            type: object
+            properties:
+                success:
+                    type: boolean
+                output:
+                    type: object
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                durationMs:
+                    type: integer
+                    format: int32
+                instanceId:
+                    type: string
+            description: ExecuteCustomActionResponse 执行自定义动作响应
+        FindPluginsForComponentResponse:
+            type: object
+            properties:
+                plugins:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Plugin'
+            description: FindPluginsForComponentResponse 查找可用插件响应
+        GetCallStatisticsResponse:
+            type: object
+            properties:
+                totalCalls:
+                    type: string
+                successCalls:
+                    type: string
+                failedCalls:
+                    type: string
+                successRate:
+                    type: number
+                    format: double
+                avgDurationMs:
+                    type: number
+                    format: double
+                p99DurationMs:
+                    type: number
+                    format: double
+                timeSeries:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TimeSeriesPoint'
+            description: GetCallStatisticsResponse 获取调用统计响应
+        GetPluginCapabilitiesResponse:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                pluginService:
+                    type: string
+                capabilities:
+                    $ref: '#/components/schemas/PluginCapabilities'
+            description: GetPluginCapabilitiesResponse 获取插件能力响应
+        GetPluginResponse:
+            type: object
+            properties:
+                plugin:
+                    $ref: '#/components/schemas/Plugin'
+            description: GetPluginResponse 获取插件详情响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        HealthStatus:
+            type: object
+            properties:
+                status:
+                    type: string
+                lastCheckAt:
+                    type: string
+                    format: date-time
+                lastHeartbeatAt:
+                    type: string
+                    format: date-time
+                failureCount:
+                    type: integer
+                    format: int32
+                message:
+                    type: string
+            description: HealthStatus 插件健康状态
+        HeartbeatRequest:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                instanceId:
+                    type: string
+                metadata:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: HeartbeatRequest 实例心跳上报请求
+        HeartbeatResponse:
+            type: object
+            properties:
+                accepted:
+                    type: boolean
+                heartbeatInterval:
+                    type: integer
+                    format: int32
+            description: HeartbeatResponse 实例心跳上报响应
+        InstanceHealth:
+            type: object
+            properties:
+                status:
+                    type: string
+                lastHeartbeatAt:
+                    type: string
+                    format: date-time
+                failureCount:
+                    type: integer
+                    format: int32
+            description: InstanceHealth 实例健康状态
+        InstanceHealthResult:
+            type: object
+            properties:
+                instanceId:
+                    type: string
+                healthy:
+                    type: boolean
+                message:
+                    type: string
+                latencyMs:
+                    type: integer
+                    format: int32
+                checkedAt:
+                    type: string
+                    format: date-time
+            description: InstanceHealthResult 单个实例的健康检查结果
+        InstanceMetadata:
+            type: object
+            properties:
+                host:
+                    type: string
+                ip:
+                    type: string
+                zone:
+                    type: string
+            description: InstanceMetadata 实例元信息
+        ListBusinessGroupsResponse:
+            type: object
+            properties:
+                groups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BusinessGroup'
+                total:
+                    type: integer
+                    format: int32
+            description: ListBusinessGroupsResponse 查询事业群列表响应
+        ListCallLogsResponse:
+            type: object
+            properties:
+                logs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CallLog'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: ListCallLogsResponse 查询调用日志响应
+        ListCommonCountriesResponse:
+            type: object
+            properties:
+                countries:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CommonCountry'
+                total:
+                    type: integer
+                    format: int32
+            description: ListCommonCountriesResponse 查询国家编码列表响应
+        ListCommonISPsResponse:
+            type: object
+            properties:
+                isps:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CommonISP'
+                total:
+                    type: integer
+                    format: int32
+            description: ListCommonISPsResponse 查询运营商编码列表响应
+        ListCommonProvincesResponse:
+            type: object
+            properties:
+                provinces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CommonProvince'
+                total:
+                    type: integer
+                    format: int32
+            description: ListCommonProvincesResponse 查询省份编码列表响应
+        ListInstancesResponse:
+            type: object
+            properties:
+                instances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PluginInstance'
+                total:
+                    type: integer
+                    format: int32
+            description: ListInstancesResponse 查询插件实例列表响应
+        ListPluginsResponse:
+            type: object
+            properties:
+                plugins:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Plugin'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: ListPluginsResponse 查询插件列表响应
+        ListRegionsResponse:
+            type: object
+            properties:
+                regions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CloudRegion'
+                total:
+                    type: integer
+                    format: int32
+            description: ListRegionsResponse 查询云区域列表响应
+        ListSubnetsResponse:
+            type: object
+            properties:
+                subnets:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CloudSubnet'
+                total:
+                    type: integer
+                    format: int32
+            description: ListSubnetsResponse 查询子网列表响应
+        ListVpcsResponse:
+            type: object
+            properties:
+                vpcs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CloudVpc'
+                total:
+                    type: integer
+                    format: int32
+        ListZonesResponse:
+            type: object
+            properties:
+                zones:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CloudZone'
+                total:
+                    type: integer
+                    format: int32
+        OperationProductInfo:
+            type: object
+            properties:
+                operationProductId:
+                    type: string
+                operationProductName:
+                    type: string
+                businessGroupId:
+                    type: string
+                businessGroupName:
+                    type: string
+                businessDepartmentId:
+                    type: string
+                businessDepartmentName:
+                    type: string
+                planProductId:
+                    type: string
+                planProductName:
+                    type: string
+                initialOperationDepartmentId:
+                    type: string
+                initialOperationDepartmentName:
+                    type: string
+                virtualBusinessGroupId:
+                    type: string
+                virtualBusinessGroupName:
+                    type: string
+                isVirtualDepartment:
+                    type: string
+                isAbandon:
+                    type: string
+                virtualDepartmentId:
+                    type: string
+                virtualDepartmentName:
+                    type: string
+            description: OperationProductInfo 运营产品信息
+        Plugin:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                type:
+                    type: string
+                category:
+                    type: string
+                version:
+                    type: string
+                endpoint:
+                    type: string
+                protocol:
+                    type: string
+                status:
+                    type: string
+                health:
+                    $ref: '#/components/schemas/HealthStatus'
+                capabilities:
+                    $ref: '#/components/schemas/PluginCapabilities'
+                config:
+                    $ref: '#/components/schemas/PluginConfig'
+                metadata:
+                    $ref: '#/components/schemas/PluginMetadata'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: |-
+                Plugin 插件信息
+                 描述一个已注册到平台的插件完整信息，包括基本属性、健康状态、能力声明和配置。
+        PluginCapabilities:
+            type: object
+            properties:
+                standardActions:
+                    type: array
+                    items:
+                        type: string
+                customActions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CustomAction'
+                supportedComponents:
+                    type: array
+                    items:
+                        type: string
+                supportedInstanceTypes:
+                    type: array
+                    items:
+                        type: string
+                    description: 实例类型支持列表（如 managed/imported/derived）
+            description: |-
+                PluginCapabilities 插件能力声明
+                 描述插件支持的标准动作、自定义动作和组件类型。
+        PluginConfig:
+            type: object
+            properties:
+                timeout:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+                circuitBreaker:
+                    $ref: '#/components/schemas/CircuitBreakerConfig'
+            description: PluginConfig 插件调用配置
+        PluginHealthResult:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                pluginService:
+                    type: string
+                healthStatus:
+                    type: string
+                healthyInstances:
+                    type: integer
+                    format: int32
+                totalInstances:
+                    type: integer
+                    format: int32
+                checkedAt:
+                    type: string
+                    format: date-time
+            description: PluginHealthResult 单个插件的健康检查汇总
+        PluginInstance:
+            type: object
+            properties:
+                id:
+                    type: string
+                pluginId:
+                    type: string
+                instanceId:
+                    type: string
+                endpoint:
+                    type: string
+                weight:
+                    type: integer
+                    format: int32
+                status:
+                    type: string
+                health:
+                    $ref: '#/components/schemas/InstanceHealth'
+                metadata:
+                    $ref: '#/components/schemas/InstanceMetadata'
+                registeredAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: |-
+                PluginInstance 插件实例
+                 一个插件可以有多个运行实例，通过权重进行负载均衡。
+        PluginMetadata:
+            type: object
+            properties:
+                buildTime:
+                    type: string
+                    format: date-time
+                gitCommit:
+                    type: string
+                goVersion:
+                    type: string
+            description: PluginMetadata 插件构建元信息
+        RegisterInstanceRequest:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                instanceId:
+                    type: string
+                endpoint:
+                    type: string
+                weight:
+                    type: integer
+                    format: int32
+                metadata:
+                    $ref: '#/components/schemas/InstanceMetadata'
+            description: RegisterInstanceRequest 注册插件实例请求
+        RegisterInstanceResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/PluginInstance'
+            description: RegisterInstanceResponse 注册插件实例响应
+        RegisterPluginRequest:
+            type: object
+            properties:
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                type:
+                    type: string
+                version:
+                    type: string
+                endpoint:
+                    type: string
+                capabilities:
+                    $ref: '#/components/schemas/PluginCapabilities'
+                config:
+                    $ref: '#/components/schemas/PluginConfig'
+                metadata:
+                    $ref: '#/components/schemas/PluginMetadata'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: RegisterPluginRequest 注册插件请求
+        RegisterPluginResponse:
+            type: object
+            properties:
+                plugin:
+                    $ref: '#/components/schemas/Plugin'
+            description: RegisterPluginResponse 注册插件响应
+        SearchBusinessDepartmentsResponse:
+            type: object
+            properties:
+                departments:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BusinessDepartmentInfo'
+                total:
+                    type: integer
+                    format: int32
+            description: SearchBusinessDepartmentsResponse 搜索业务部门响应
+        SearchBusinessLevel1Response:
+            type: object
+            properties:
+                businesses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BusinessLevel1Info'
+                total:
+                    type: integer
+                    format: int32
+            description: SearchBusinessLevel1Response 搜索一级业务响应
+        SearchBusinessLevel2Response:
+            type: object
+            properties:
+                businesses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BusinessLevel2Info'
+                total:
+                    type: integer
+                    format: int32
+            description: SearchBusinessLevel2Response 搜索二级业务响应
+        SearchBusinessesResponse:
+            type: object
+            properties:
+                businesses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BusinessInfo'
+                count:
+                    type: integer
+                    format: int32
+            description: SearchBusinessesResponse 搜索业务响应
+        SearchOperationProductsResponse:
+            type: object
+            properties:
+                products:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OperationProductInfo'
+                total:
+                    type: integer
+                    format: int32
+            description: SearchOperationProductsResponse 搜索运营产品响应
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        TimeSeriesPoint:
+            type: object
+            properties:
+                timestamp:
+                    type: string
+                    format: date-time
+                total:
+                    type: string
+                success:
+                    type: string
+                failed:
+                    type: string
+                avgDurationMs:
+                    type: number
+                    format: double
+            description: TimeSeriesPoint 时序数据点
+        UpdateInstanceWeightRequest:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                instanceId:
+                    type: string
+                weight:
+                    type: integer
+                    format: int32
+            description: UpdateInstanceWeightRequest 更新实例权重请求
+        UpdateInstanceWeightResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/PluginInstance'
+            description: UpdateInstanceWeightResponse 更新实例权重响应
+        UpdatePluginRequest:
+            type: object
+            properties:
+                pluginId:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                endpoint:
+                    type: string
+                config:
+                    $ref: '#/components/schemas/PluginConfig'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: UpdatePluginRequest 更新插件信息请求
+        UpdatePluginResponse:
+            type: object
+            properties:
+                plugin:
+                    $ref: '#/components/schemas/Plugin'
+            description: UpdatePluginResponse 更新插件信息响应
+tags:
+    - name: PluginManagerService
+      description: |-
+        PluginManagerService 插件管理服务
+         负责插件的注册、发现、配置、启用/禁用和生命周期管理，
+         以及插件实例的负载均衡、健康检查和调用统计。
+    - name: PluginResourceService
+      description: |-
+        PluginResourceService 插件资源查询服务
+         提供云资源（区域、可用区、子网等）的公共查询能力，供前端和其他服务使用。
+         由 plugin-server 实现，后续其他插件的前端查询接口也在此扩展。

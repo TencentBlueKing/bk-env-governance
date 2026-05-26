@@ -1,0 +1,139 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: bk-env-governance-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ""
+      MYSQL_DATABASE: bk_env_governance
+      MYSQL_USER: bk_env_user
+      MYSQL_PASSWORD: bk_env_password
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    command:
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_unicode_ci"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\" || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.9
+    container_name: bk-env-governance-etcd
+    restart: unless-stopped
+    environment:
+      ETCD_NAME: bk-env-governance-etcd
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_ADVERTISE_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_CLUSTER: bk-env-governance-etcd=http://0.0.0.0:2380
+      ETCD_INITIAL_CLUSTER_TOKEN: bk-env-governance
+      ETCD_INITIAL_CLUSTER_STATE: new
+    ports:
+      - "127.0.0.1:12379:2379"
+      - "127.0.0.1:12380:2380"
+    volumes:
+      - etcd_data:/etcd-data
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/gateway/Dockerfile
+    container_name: bk-env-governance-gateway
+    restart: unless-stopped
+    depends_on:
+      - etcd
+      - environment-server
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./configs/gateway.yaml:/app/configs/gateway.yaml:ro
+
+  environment-server:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/environment-server/Dockerfile
+    container_name: bk-env-governance-environment
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+    volumes:
+      - ./configs/environment-server.yaml:/app/configs/environment-server.yaml:ro
+
+  task-server:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/task-server/Dockerfile
+    container_name: bk-env-governance-task
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+    volumes:
+      - ./configs/task-server.yaml:/app/configs/task-server.yaml:ro
+
+  audit-server:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/audit-server/Dockerfile
+    container_name: bk-env-governance-audit
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./configs/audit-server.yaml:/app/configs/audit-server.yaml:ro
+
+  plugin-server:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/plugin-server/Dockerfile
+    container_name: bk-env-governance-plugin
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+    environment:
+      # 覆盖 configs 中 cmdb.app_key（与 pkg/config viper 键 CMDB_APP_KEY 对应）
+      - CMDB_APP_KEY=${CMDB_APP_KEY:-}
+    volumes:
+      - ./configs/plugin-server.yaml:/app/configs/plugin-server.yaml:ro
+
+  platform-plugin:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/platform-plugin/Dockerfile
+    container_name: bk-env-governance-platform-plugin
+    restart: unless-stopped
+    depends_on:
+      - environment-server
+      - plugin-server
+      - task-server
+    environment:
+      - BCS_TOKEN=${BCS_TOKEN:-}
+      - UDNS_APP_TOKEN=${UDNS_APP_TOKEN:-}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    volumes:
+      - ./configs/platform-plugin.yaml:/app/configs/platform-plugin.yaml:ro
+
+volumes:
+  mysql_data:
+  etcd_data:

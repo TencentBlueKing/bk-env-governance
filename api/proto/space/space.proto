@@ -1,0 +1,257 @@
+syntax = "proto3";
+
+package space;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/space;space";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/api/annotations.proto";
+
+// SpaceService 空间服务
+service SpaceService {
+  // 创建空间
+  rpc CreateSpace(CreateSpaceRequest) returns (CreateSpaceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces"
+      body: "*"
+    };
+  }
+
+  // 获取空间详情
+  rpc GetSpace(GetSpaceRequest) returns (GetSpaceResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}"
+    };
+  }
+
+  // 更新空间
+  rpc UpdateSpace(UpdateSpaceRequest) returns (UpdateSpaceResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}"
+      body: "*"
+    };
+  }
+
+  // 删除空间
+  rpc DeleteSpace(DeleteSpaceRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}"
+    };
+  }
+
+  // 查询空间列表
+  rpc ListSpaces(ListSpacesRequest) returns (ListSpacesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces"
+    };
+  }
+
+  // 启用空间
+  rpc EnableSpace(EnableSpaceRequest) returns (EnableSpaceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/enable"
+    };
+  }
+
+  // 禁用空间
+  rpc DisableSpace(DisableSpaceRequest) returns (DisableSpaceResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/disable"
+      body: "*"
+    };
+  }
+
+  // 更新空间配额
+  rpc UpdateSpaceQuota(UpdateSpaceQuotaRequest)
+      returns (UpdateSpaceQuotaResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/quota"
+      body: "*"
+    };
+  }
+
+  // 获取空间统计信息
+  rpc GetSpaceStatistics(GetSpaceStatisticsRequest)
+      returns (GetSpaceStatisticsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/statistics"
+    };
+  }
+
+  // 校验空间配额
+  rpc CheckSpaceQuota(CheckSpaceQuotaRequest)
+      returns (CheckSpaceQuotaResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/quota/check"
+      body: "*"
+    };
+  }
+}
+
+// ==================== 数据结构定义 ====================
+
+// 空间信息
+message Space {
+  string id = 1;                              // 数据库ID
+  string spaceId = 2;                        // 业务ID（space-{uuid}格式）
+  string name = 3;                            // 空间名称
+  string displayName = 4;                    // 显示名称
+  string description = 5;                     // 描述
+  string status = 6;                          // 状态: active/disabled
+  string owner = 7;                           // 所有者
+  SpaceQuota quota = 8;                       // 配额配置
+  SpaceStatistics statistics = 9;             // 统计信息
+  map<string, string> labels = 10;            // 标签
+  string createdBy = 11;                     // 创建者
+  string updatedBy = 12;                     // 更新者
+  google.protobuf.Timestamp createdAt = 13;  // 创建时间
+  google.protobuf.Timestamp updatedAt = 14;  // 更新时间
+  int32 bkBizId = 15;                      // CMDB 业务 ID
+}
+
+// 空间配额
+message SpaceQuota {
+  int32 maxEnvironments = 1;  // 最大环境数量
+  int32 maxComponents = 2;    // 最大组件数量
+  int32 maxMembers = 3;       // 最大成员数量
+}
+
+// 空间统计
+message SpaceStatistics {
+  int32 environmentCount = 1;  // 环境数量
+  int32 componentCount = 2;    // 组件数量
+  int32 memberCount = 3;       // 成员数量
+}
+
+// ==================== 请求/响应定义 ====================
+
+// 创建空间请求
+message CreateSpaceRequest {
+  string name = 1;                 // 空间名称（必填，唯一）
+  string displayName = 2;         // 显示名称（必填）
+  string description = 3;          // 描述（可选）
+  string owner = 4;                // 所有者（可选，后端自动设置为当前用户）
+  SpaceQuota quota = 5;            // 配额配置（可选，使用默认值）
+  map<string, string> labels = 6;  // 标签（可选）
+  int32 bkBizId = 7;            // CMDB 业务 ID（创建必填，必须大于 0）
+}
+
+// 创建空间响应
+message CreateSpaceResponse {
+  Space space = 1;  // 创建的空间信息
+}
+
+// 获取空间请求
+message GetSpaceRequest {
+  string spaceId = 1;    // 空间ID（二选一）
+  string spaceName = 2;  // 空间名称（二选一）
+}
+
+// 获取空间响应
+message GetSpaceResponse {
+  Space space = 1;  // 空间信息
+}
+
+// 更新空间请求
+message UpdateSpaceRequest {
+  string spaceId = 1;             // 空间ID（必填）
+  string displayName = 2;         // 显示名称（可选）
+  string description = 3;          // 描述（可选）
+  string owner = 4;                // 所有者（可选）
+  map<string, string> labels = 5;  // 标签（可选）
+  int32 bkBizId = 6;            // CMDB 业务 ID（可选，<= 0 时跳过更新，大于 0 时更新并校验权限）
+}
+
+// 更新空间响应
+message UpdateSpaceResponse {
+  Space space = 1;  // 更新后的空间信息
+}
+
+// 删除空间请求
+message DeleteSpaceRequest {
+  string spaceId = 1;  // 空间ID（必填）
+  bool force = 2;       // 是否强制删除（忽略级联检查）
+}
+
+// 查询空间列表请求
+message ListSpacesRequest {
+  string status = 1;               // 状态过滤（可选）
+  string owner = 2;                // 所有者过滤（可选）
+  map<string, string> labels = 3;  // 标签过滤（可选）
+  string keyword = 4;              // 关键字搜索（名称/描述）
+  int32 page = 5;                  // 页码，从1开始
+  int32 pageSize = 6;             // 每页数量，默认20
+  string sortBy = 7;              // 排序字段：created_at/updated_at/name
+  string sortOrder = 8;           // 排序方向：asc/desc
+  int32 bkBizId = 9;            // CMDB 业务 ID 过滤（可选）
+}
+
+// 查询空间列表响应
+message ListSpacesResponse {
+  repeated Space spaces = 1;  // 空间列表
+  int32 total = 2;            // 总数
+  int32 page = 3;             // 当前页码
+  int32 pageSize = 4;        // 每页数量
+}
+
+// 启用空间请求
+message EnableSpaceRequest {
+  string spaceId = 1;  // 空间ID（必填）
+}
+
+// 启用空间响应
+message EnableSpaceResponse {
+  Space space = 1;  // 更新后的空间信息
+}
+
+// 禁用空间请求
+message DisableSpaceRequest {
+  string spaceId = 1;  // 空间ID（必填）
+  bool cascade = 2;     // 是否级联禁用环境，默认true
+}
+
+// 禁用空间响应
+message DisableSpaceResponse {
+  Space space = 1;                  // 更新后的空间信息
+  int32 affectedEnvironments = 2;  // 受影响的环境数量
+}
+
+// 更新空间配额请求
+message UpdateSpaceQuotaRequest {
+  string spaceId = 1;   // 空间ID（必填）
+  SpaceQuota quota = 2;  // 新的配额配置（必填）
+}
+
+// 更新空间配额响应
+message UpdateSpaceQuotaResponse {
+  Space space = 1;  // 更新后的空间信息
+}
+
+// 获取空间统计请求
+message GetSpaceStatisticsRequest {
+  string spaceId = 1;  // 空间ID（必填）
+  bool refresh = 2;     // 是否强制刷新统计
+}
+
+// 获取空间统计响应
+message GetSpaceStatisticsResponse {
+  string spaceId = 1;                         // 空间ID
+  SpaceStatistics statistics = 2;              // 统计信息
+  google.protobuf.Timestamp refreshedAt = 3;  // 统计刷新时间
+}
+
+// 校验空间配额请求
+message CheckSpaceQuotaRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string resourceType = 2;  // 资源类型：environment/component/member
+  int32 increment = 3;       // 增量数量
+}
+
+// 校验空间配额响应
+message CheckSpaceQuotaResponse {
+  bool allowed = 1;     // 是否允许
+  int32 current = 2;    // 当前使用量
+  int32 limit = 3;      // 配额上限
+  int32 remaining = 4;  // 剩余配额
+}

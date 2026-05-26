@@ -1,0 +1,524 @@
+syntax = "proto3";
+
+package audit;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/audit;audit";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/empty.proto";
+import "google/api/annotations.proto";
+
+// AuditService 审计服务
+// 提供审计日志写入与查询、资源历史、导出与统计，以及告警规则与告警生命周期管理。
+service AuditService {
+  // 记录单条审计日志
+  rpc RecordAuditLog(RecordAuditLogRequest) returns (RecordAuditLogResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/logs"
+      body: "*"
+    };
+  }
+  // 批量记录审计日志
+  rpc BatchRecordAuditLogs(BatchRecordAuditLogsRequest)
+      returns (BatchRecordAuditLogsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/logs/batch"
+      body: "*"
+    };
+  }
+  // 分页查询审计日志列表
+  rpc ListAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/logs"
+    };
+  }
+  // 根据日志ID查询单条审计日志
+  rpc GetAuditLog(GetAuditLogRequest) returns (GetAuditLogResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/logs/{logId}"
+    };
+  }
+  // 查询指定资源的历史审计记录
+  rpc GetResourceHistory(GetResourceHistoryRequest)
+      returns (GetResourceHistoryResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/resources/{resourceType}/{resourceId}/history"
+    };
+  }
+  // 流式导出审计日志（分块返回二进制数据）
+  rpc ExportAuditLogs(ExportAuditLogsRequest)
+      returns (stream ExportAuditLogsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/logs/export"
+      body: "*"
+    };
+  }
+  // 获取审计统计信息（总量、成功/失败等及分组项）
+  rpc GetAuditStatistics(GetAuditStatisticsRequest)
+      returns (GetAuditStatisticsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/statistics"
+    };
+  }
+  // 创建告警规则
+  rpc CreateAlertRule(CreateAlertRuleRequest)
+      returns (CreateAlertRuleResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/alert-rules"
+      body: "*"
+    };
+  }
+  // 更新告警规则
+  rpc UpdateAlertRule(UpdateAlertRuleRequest)
+      returns (UpdateAlertRuleResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/audit/alert-rules/{ruleId}"
+      body: "*"
+    };
+  }
+  // 删除告警规则
+  rpc DeleteAlertRule(DeleteAlertRuleRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/audit/alert-rules/{ruleId}"
+    };
+  }
+  // 根据规则ID查询单条告警规则
+  rpc GetAlertRule(GetAlertRuleRequest) returns (GetAlertRuleResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/alert-rules/{ruleId}"
+    };
+  }
+  // 分页查询告警规则列表
+  rpc ListAlertRules(ListAlertRulesRequest) returns (ListAlertRulesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/alert-rules"
+    };
+  }
+  // 启用告警规则
+  rpc EnableAlertRule(EnableAlertRuleRequest)
+      returns (EnableAlertRuleResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/alert-rules/{ruleId}/enable"
+    };
+  }
+  // 禁用告警规则
+  rpc DisableAlertRule(DisableAlertRuleRequest)
+      returns (DisableAlertRuleResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/alert-rules/{ruleId}/disable"
+    };
+  }
+  // 分页查询告警实例列表
+  rpc ListAlerts(ListAlertsRequest) returns (ListAlertsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/alerts"
+    };
+  }
+  // 根据告警ID查询告警详情（含关联触发日志等）
+  rpc GetAlert(GetAlertRequest) returns (GetAlertResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/audit/alerts/{alertId}"
+    };
+  }
+  // 确认告警（知会，表示已看到）
+  rpc AcknowledgeAlert(AcknowledgeAlertRequest)
+      returns (AcknowledgeAlertResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/alerts/{alertId}/acknowledge"
+    };
+  }
+  // 解决告警（可附带处理说明）
+  rpc ResolveAlert(ResolveAlertRequest) returns (ResolveAlertResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/audit/alerts/{alertId}/resolve"
+      body: "*"
+    };
+  }
+}
+
+// ==================== 数据结构定义 ====================
+
+// AuditLog 审计日志实体
+message AuditLog {
+  string id = 1;                              // 日志记录ID（存储主键或业务ID）
+  string spaceId = 2;                      // 空间ID
+  string requestId = 3;                    // 单次请求ID（网关/HTTP 层）
+  string traceId = 4;                      // 分布式链路追踪ID
+  string category = 5;                      // 审计分类（如 auth、resource，与平台约定一致）
+  string action = 6;                        // 操作动作（如 create、update、delete）
+  string resourceType = 7;                 // 被操作资源类型
+  string resourceId = 8;                   // 被操作资源ID
+  string resourceName = 9;                 // 资源名称（展示用，可脱敏）
+  Operator operator = 10;                   // 操作人信息
+  string result = 11;                       // 执行结果：success/failed/denied 等（与实现约定一致）
+  string errorCode = 12;                   // 失败时的错误码（成功时通常为空）
+  string errorMessage = 13;                // 失败时的错误描述
+  google.protobuf.Struct beforeState = 14; // 变更前状态快照（JSON 结构）
+  google.protobuf.Struct afterState = 15;  // 变更后状态快照（JSON 结构）
+  DiffResult diff = 16;                     // 字段级差异汇总
+  google.protobuf.Struct requestParams = 17;   // 请求参数概要（宜脱敏）
+  google.protobuf.Struct responseSummary = 18; // 响应概要（宜脱敏）
+  int32 durationMs = 19;                   // 操作耗时（毫秒），≥0
+  google.protobuf.Struct metadata = 20;     // 扩展元数据
+  map<string, string> labels = 21;          // 自定义标签（检索、分类）
+  bool isSensitive = 22;                   // 是否敏感日志（影响展示/导出策略）
+  google.protobuf.Timestamp createdAt = 23; // 记录创建时间
+}
+
+// Operator 操作人信息
+message Operator {
+  string userId = 1;       // 用户ID
+  string username = 2;      // 用户名（登录名）
+  string displayName = 3;  // 显示名称
+  string ipAddress = 4;    // 客户端IP
+  string userAgent = 5;    // User-Agent
+}
+
+// DiffResult 结构化差异结果
+message DiffResult {
+  repeated ChangedField changedFields = 1; // 发生变更的字段列表
+}
+
+// ChangedField 单个字段的变更
+message ChangedField {
+  string field = 1;                    // 字段路径或名称
+  google.protobuf.Value oldValue = 2; // 变更前值（动态类型）
+  google.protobuf.Value newValue = 3; // 变更后值（动态类型）
+}
+
+// AlertRule 审计告警规则
+message AlertRule {
+  string id = 1;                            // 规则ID
+  string name = 2;                          // 规则名称
+  string description = 3;                   // 规则说明
+  string spaceId = 4;                    // 所属空间ID
+  string status = 5;                      // 状态：enabled/disabled 等（与实现约定一致）
+  AlertCondition condition = 6;             // 匹配条件与阈值
+  AlertNotification notification = 7;       // 通知方式与接收方
+  int32 cooldown = 8;                       // 冷却时间（秒），两次有效触发的最小间隔，≥0
+  string priority = 9;                    // 优先级：low/medium/high 等（与实现约定一致）
+  string createdBy = 10;                   // 创建人用户ID
+  string updatedBy = 11;                   // 最后更新人用户ID
+  google.protobuf.Timestamp createdAt = 12; // 创建时间
+  google.protobuf.Timestamp updatedAt = 13; // 更新时间
+}
+
+// AlertCondition 告警匹配条件
+message AlertCondition {
+  repeated string category = 1;       // 匹配的审计分类；空表示不限
+  repeated string action = 2;         // 匹配的动作；空表示不限
+  repeated string resourceType = 3;  // 匹配的资源类型；空表示不限
+  repeated string result = 4;         // 匹配的 result；空表示不限
+  AlertThreshold threshold = 5;       // 次数与时间窗口阈值
+}
+
+// AlertThreshold 告警触发阈值
+message AlertThreshold {
+  int32 count = 1;        // 时间窗口内达到该次数则触发，>0
+  int32 timeWindow = 2;  // 统计时间窗口（秒），>0
+}
+
+// AlertNotification 告警通知配置
+message AlertNotification {
+  repeated string channels = 1;    // 通知渠道（如 email、webhook，与实现约定一致）
+  repeated string recipients = 2;  // 接收人标识（用户ID、邮箱等，依渠道而定）
+  string template = 3;             // 消息模板ID或名称
+}
+
+// Alert 告警实例（一次规则触发产生的记录）
+message Alert {
+  string id = 1;                                   // 告警实例ID
+  string ruleId = 2;                              // 关联告警规则ID
+  string ruleName = 3;                            // 规则名称快照（触发时复制）
+  string spaceId = 4;                             // 空间ID
+  string priority = 5;                             // 优先级
+  string status = 6;                               // 状态：open/acknowledged/resolved 等
+  repeated string triggeredLogIds = 7;         // 触发本告警的审计日志ID列表
+  string summary = 8;                              // 概要描述
+  google.protobuf.Struct details = 9;            // 扩展详情（结构化）
+  google.protobuf.Timestamp notifiedAt = 10;    // 通知发出时间
+  string acknowledgedBy = 11;                   // 确认人用户ID
+  google.protobuf.Timestamp acknowledgedAt = 12; // 确认时间
+  string resolvedBy = 13;                       // 解决人用户ID
+  google.protobuf.Timestamp resolvedAt = 14;    // 解决时间
+  string resolutionNote = 15;                   // 处理备注
+  google.protobuf.Timestamp createdAt = 16;       // 告警创建时间
+}
+
+// ==================== 审计日志 RPC 消息 ====================
+
+// RecordAuditLogRequest 记录单条审计日志请求
+message RecordAuditLogRequest {
+  string spaceId = 1;                      // 空间ID
+  string requestId = 2;                    // 请求ID
+  string traceId = 3;                      // 链路追踪ID
+  string category = 4;                      // 审计分类
+  string action = 5;                        // 操作动作
+  string resourceType = 6;               // 资源类型
+  string resourceId = 7;                   // 资源ID
+  string resourceName = 8;                 // 资源名称
+  Operator operator = 9;                  // 操作人
+  string result = 10;                       // 执行结果
+  string errorCode = 11;                   // 错误码
+  string errorMessage = 12;                // 错误信息
+  google.protobuf.Struct beforeState = 13; // 变更前状态
+  google.protobuf.Struct afterState = 14; // 变更后状态
+  google.protobuf.Struct requestParams = 15;   // 请求参数概要
+  google.protobuf.Struct responseSummary = 16; // 响应概要
+  int32 durationMs = 17;                   // 耗时（毫秒），≥0
+  google.protobuf.Struct metadata = 18;   // 扩展元数据
+  map<string, string> labels = 19;          // 标签
+  bool isSensitive = 20;                   // 是否敏感
+}
+
+// RecordAuditLogResponse 记录单条审计日志响应
+message RecordAuditLogResponse {
+  string logId = 1; // 新写入日志的ID
+}
+
+// BatchRecordAuditLogsRequest 批量记录审计日志请求
+message BatchRecordAuditLogsRequest {
+  repeated RecordAuditLogRequest logs = 1; // 待写入的日志条目列表
+}
+
+// BatchRecordAuditLogsResponse 批量记录审计日志响应
+message BatchRecordAuditLogsResponse {
+  repeated string logIds = 1; // 成功写入的日志ID列表（顺序可与请求对应，以实现为准）
+  int32 successCount = 2;       // 成功条数，≥0
+  int32 failedCount = 3;      // 失败条数，≥0
+}
+
+// ListAuditLogsRequest 分页查询审计日志请求
+message ListAuditLogsRequest {
+  string spaceId = 1;                      // 空间ID（通常必填）
+  string category = 2;                      // 按分类过滤；空表示不限
+  string action = 3;                        // 按动作过滤；空表示不限
+  string resourceType = 4;                 // 按资源类型过滤；空表示不限
+  string resourceId = 5;                   // 按资源ID过滤；空表示不限
+  string operatorUserId = 6;              // 按操作人用户ID过滤；空表示不限
+  string result = 7;                        // 按执行结果过滤；空表示不限
+  google.protobuf.Timestamp startTime = 8; // 时间范围起始（含）
+  google.protobuf.Timestamp endTime = 9;   // 时间范围结束（含）
+  string keyword = 10;                      // 关键词（全文或指定字段，以实现为准）
+  map<string, string> labels = 11;            // 按标签精确匹配（多键与实现约定一致）
+  bool isSensitive = 12;                   // 是否只查敏感日志；默认行为以实现为准
+  int32 page = 13;                          // 页码，通常从1开始，≥1
+  int32 pageSize = 14;                     // 每页条数，≥1，上限以实现为准
+  string sortBy = 15;                      // 排序字段（如 created_at）
+  string sortOrder = 16;                   // 排序方向：asc/desc
+}
+
+// ListAuditLogsResponse 分页查询审计日志响应
+message ListAuditLogsResponse {
+  repeated AuditLog logs = 1; // 当前页日志列表
+  int32 total = 2;            // 符合条件的总条数，≥0
+  int32 page = 3;             // 当前页码
+  int32 pageSize = 4;        // 每页条数
+}
+
+// GetAuditLogRequest 查询单条审计日志请求
+message GetAuditLogRequest {
+  string logId = 1; // 日志ID
+}
+
+// GetAuditLogResponse 查询单条审计日志响应
+message GetAuditLogResponse {
+  AuditLog log = 1; // 日志详情
+}
+
+// GetResourceHistoryRequest 查询资源历史审计请求
+message GetResourceHistoryRequest {
+  string resourceType = 1;                 // 资源类型（路径参数）
+  string resourceId = 2;                   // 资源ID（路径参数）
+  google.protobuf.Timestamp startTime = 3; // 起始时间
+  google.protobuf.Timestamp endTime = 4;   // 结束时间
+  int32 page = 5;                             // 页码，≥1
+  int32 pageSize = 6;                      // 每页条数，≥1
+}
+
+// GetResourceHistoryResponse 查询资源历史审计响应
+message GetResourceHistoryResponse {
+  repeated AuditLog logs = 1; // 历史日志列表
+  int32 total = 2;            // 总条数
+}
+
+// ExportAuditLogsRequest 导出审计日志请求
+message ExportAuditLogsRequest {
+  string spaceId = 1;                      // 空间ID
+  google.protobuf.Timestamp startTime = 2; // 导出时间范围起始
+  google.protobuf.Timestamp endTime = 3;   // 导出时间范围结束
+  string format = 4;                        // 导出格式：csv/json 等（与实现约定一致）
+  repeated string fields = 5;               // 导出列/字段名列表；空表示默认全集
+}
+
+// ExportAuditLogsResponse 导出审计日志流式分块
+message ExportAuditLogsResponse {
+  bytes data = 1;           // 当前分块的二进制内容（文件片段）
+  bool isComplete = 2;     // 是否为最后一个分块
+  int32 totalRecords = 3;  // 已导出或预计总记录数（以实现为准），≥0
+}
+
+// GetAuditStatisticsRequest 审计统计请求
+message GetAuditStatisticsRequest {
+  string spaceId = 1;                      // 空间ID
+  google.protobuf.Timestamp startTime = 2; // 统计时间范围起始
+  google.protobuf.Timestamp endTime = 3;   // 统计时间范围结束
+  string groupBy = 4;                      // 分组维度：category/action/resource_type 等
+}
+
+// GetAuditStatisticsResponse 审计统计响应
+message GetAuditStatisticsResponse {
+  int32 totalOperations = 1; // 操作总次数，≥0
+  int32 successCount = 2;    // 成功次数，≥0
+  int32 failedCount = 3;     // 失败次数，≥0
+  int32 deniedCount = 4;     // 拒绝次数，≥0
+  repeated StatisticsItem items = 5; // 按 group_by 的分组统计项
+}
+
+// StatisticsItem 统计分组项
+message StatisticsItem {
+  string key = 1;           // 分组键（如某分类名）
+  int32 count = 2;          // 该组计数，≥0
+  double percentage = 3;    // 占比（0–100，或 0–1，以实现约定为准）
+}
+
+// ==================== 告警规则 RPC 消息 ====================
+
+// CreateAlertRuleRequest 创建告警规则请求
+message CreateAlertRuleRequest {
+  string name = 1;                    // 规则名称
+  string description = 2;             // 规则说明
+  string spaceId = 3;              // 空间ID
+  AlertCondition condition = 4;     // 匹配条件
+  AlertNotification notification = 5; // 通知配置
+  int32 cooldown = 6;               // 冷却时间（秒），≥0
+  string priority = 7;              // 优先级
+}
+
+// CreateAlertRuleResponse 创建告警规则响应
+message CreateAlertRuleResponse {
+  AlertRule rule = 1; // 创建后的规则（含生成的 id 等）
+}
+
+// UpdateAlertRuleRequest 更新告警规则请求
+message UpdateAlertRuleRequest {
+  string ruleId = 1;                 // 规则ID（路径与请求体一致）
+  string name = 2;                    // 新名称；空表示不修改（以实现为准）
+  string description = 3;             // 新说明
+  AlertCondition condition = 4;       // 新条件
+  AlertNotification notification = 5; // 新通知配置
+  int32 cooldown = 6;                 // 新冷却时间（秒）
+  string priority = 7;                // 新优先级
+}
+
+// UpdateAlertRuleResponse 更新告警规则响应
+message UpdateAlertRuleResponse {
+  AlertRule rule = 1; // 更新后的规则
+}
+
+// DeleteAlertRuleRequest 删除告警规则请求
+message DeleteAlertRuleRequest {
+  string ruleId = 1; // 规则ID
+}
+
+// GetAlertRuleRequest 查询单条告警规则请求
+message GetAlertRuleRequest {
+  string ruleId = 1; // 规则ID
+}
+
+// GetAlertRuleResponse 查询单条告警规则响应
+message GetAlertRuleResponse {
+  AlertRule rule = 1; // 规则详情
+}
+
+// ListAlertRulesRequest 分页查询告警规则请求
+message ListAlertRulesRequest {
+  string spaceId = 1;   // 空间ID；空表示跨空间或默认空间（以实现为准）
+  string status = 2;     // 按状态过滤；空表示不限
+  string priority = 3; // 按优先级过滤；空表示不限
+  int32 page = 4;        // 页码，≥1
+  int32 pageSize = 5;   // 每页条数，≥1
+}
+
+// ListAlertRulesResponse 分页查询告警规则响应
+message ListAlertRulesResponse {
+  repeated AlertRule rules = 1; // 当前页规则列表
+  int32 total = 2;              // 总条数
+  int32 page = 3;               // 当前页码
+  int32 pageSize = 4;          // 每页条数
+}
+
+// EnableAlertRuleRequest 启用告警规则请求
+message EnableAlertRuleRequest {
+  string ruleId = 1; // 规则ID
+}
+
+// EnableAlertRuleResponse 启用告警规则响应
+message EnableAlertRuleResponse {
+  AlertRule rule = 1; // 更新状态后的规则
+}
+
+// DisableAlertRuleRequest 禁用告警规则请求
+message DisableAlertRuleRequest {
+  string ruleId = 1; // 规则ID
+}
+
+// DisableAlertRuleResponse 禁用告警规则响应
+message DisableAlertRuleResponse {
+  AlertRule rule = 1; // 更新状态后的规则
+}
+
+// ==================== 告警实例 RPC 消息 ====================
+
+// ListAlertsRequest 分页查询告警实例请求
+message ListAlertsRequest {
+  string spaceId = 1;                      // 空间ID
+  string ruleId = 2;                       // 按规则ID过滤；空表示不限
+  string status = 3;                        // 按告警状态过滤；空表示不限
+  string priority = 4;                      // 按优先级过滤；空表示不限
+  google.protobuf.Timestamp startTime = 5; // 创建或触发时间范围起始
+  google.protobuf.Timestamp endTime = 6;   // 时间范围结束
+  int32 page = 7;                           // 页码，≥1
+  int32 pageSize = 8;                      // 每页条数，≥1
+}
+
+// ListAlertsResponse 分页查询告警实例响应
+message ListAlertsResponse {
+  repeated Alert alerts = 1; // 当前页告警列表
+  int32 total = 2;           // 总条数
+  int32 page = 3;            // 当前页码
+  int32 pageSize = 4;       // 每页条数
+}
+
+// GetAlertRequest 查询单条告警请求
+message GetAlertRequest {
+  string alertId = 1; // 告警ID
+}
+
+// GetAlertResponse 查询单条告警响应
+message GetAlertResponse {
+  Alert alert = 1;                    // 告警详情
+  repeated AuditLog triggeredLogs = 2; // 关联的触发审计日志（可选，以实现为准）
+}
+
+// AcknowledgeAlertRequest 确认告警请求
+message AcknowledgeAlertRequest {
+  string alertId = 1; // 告警ID
+}
+
+// AcknowledgeAlertResponse 确认告警响应
+message AcknowledgeAlertResponse {
+  Alert alert = 1; // 更新后的告警
+}
+
+// ResolveAlertRequest 解决告警请求
+message ResolveAlertRequest {
+  string alertId = 1;         // 告警ID
+  string resolutionNote = 2; // 处理说明（可选）
+}
+
+// ResolveAlertResponse 解决告警响应
+message ResolveAlertResponse {
+  Alert alert = 1; // 更新后的告警
+}

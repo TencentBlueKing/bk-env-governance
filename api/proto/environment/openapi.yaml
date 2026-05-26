@@ -1,0 +1,2188 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: EnvironmentService API
+    description: EnvironmentService 环境服务
+    version: 0.0.1
+paths:
+    /api/v1/spaces/{spaceId}/environment-templates:
+        get:
+            tags:
+                - EnvironmentService
+            description: 查询模板列表
+            operationId: EnvironmentService_ListTemplates
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: category
+                  in: query
+                  schema:
+                    type: string
+                - name: enabled
+                  in: query
+                  schema:
+                    type: boolean
+                - name: tags
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListTemplatesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - EnvironmentService
+            description: 注册环境模板
+            operationId: EnvironmentService_RegisterTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RegisterTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RegisterTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environment-templates/{templateId}:
+        get:
+            tags:
+                - EnvironmentService
+            description: 获取模板详情
+            operationId: EnvironmentService_GetTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - EnvironmentService
+            description: 更新环境模板
+            operationId: EnvironmentService_UpdateTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - EnvironmentService
+            description: 删除模板
+            operationId: EnvironmentService_DeleteTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environment-templates/{templateId}/deprecate:
+        post:
+            tags:
+                - EnvironmentService
+            description: 废弃模板
+            operationId: EnvironmentService_DeprecateTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeprecateTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environment-templates/{templateId}/enabled:
+        patch:
+            tags:
+                - EnvironmentService
+            description: 启用/禁用模板
+            operationId: EnvironmentService_SetTemplateEnabled
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SetTemplateEnabledRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environment-templates/{templateId}/publish:
+        post:
+            tags:
+                - EnvironmentService
+            description: 发布模板
+            operationId: EnvironmentService_PublishTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: templateId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments:
+        get:
+            tags:
+                - EnvironmentService
+            description: 查询环境列表
+            operationId: EnvironmentService_ListEnvironments
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: type
+                  in: query
+                  schema:
+                    type: string
+                - name: templateId
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: sortBy
+                  in: query
+                  schema:
+                    type: string
+                - name: sortOrder
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListEnvironmentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - EnvironmentService
+            description: 创建环境
+            operationId: EnvironmentService_CreateEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/clone:
+        post:
+            tags:
+                - EnvironmentService
+            description: 克隆环境
+            operationId: EnvironmentService_CloneEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CloneEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/from-template:
+        post:
+            tags:
+                - EnvironmentService
+            description: 基于模板创建环境
+            operationId: EnvironmentService_CreateEnvironmentFromTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateEnvironmentFromTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/import-yaml:
+        post:
+            tags:
+                - EnvironmentService
+            description: 从 YAML manifest 在目标空间创建新环境
+            operationId: EnvironmentService_ImportEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ImportEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ImportEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/statistics:
+        get:
+            tags:
+                - EnvironmentService
+            description: 获取环境统计
+            operationId: EnvironmentService_GetEnvironmentStatistics
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetEnvironmentStatisticsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}:
+        get:
+            tags:
+                - EnvironmentService
+            description: 获取环境详情
+            operationId: EnvironmentService_GetEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: includeComponents
+                  in: query
+                  schema:
+                    type: boolean
+                - name: includeTopology
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - EnvironmentService
+            description: 更新环境
+            operationId: EnvironmentService_UpdateEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - EnvironmentService
+            description: 删除环境
+            operationId: EnvironmentService_DeleteEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/archive:
+        post:
+            tags:
+                - EnvironmentService
+            description: 归档环境
+            operationId: EnvironmentService_ArchiveEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/components:
+        get:
+            tags:
+                - EnvironmentService
+            description: 获取环境组件列表
+            operationId: EnvironmentService_ListEnvironmentComponents
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: category
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListEnvironmentComponentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/deploy:
+        post:
+            tags:
+                - EnvironmentService
+            description: 部署环境
+            operationId: EnvironmentService_DeployEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeployEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeployEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/destroy:
+        post:
+            tags:
+                - EnvironmentService
+            description: 销毁环境
+            operationId: EnvironmentService_DestroyEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DestroyEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DestroyEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/discard-draft:
+        post:
+            tags:
+                - EnvironmentService
+            description: 丢弃配置草稿
+            operationId: EnvironmentService_DiscardConfigDraft
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DiscardConfigDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DiscardConfigDraftResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/export-yaml:
+        get:
+            tags:
+                - EnvironmentService
+            description: 将环境导出为声明式 YAML manifest
+            operationId: EnvironmentService_ExportEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ExportEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/pending-changes:
+        get:
+            tags:
+                - EnvironmentService
+            description: 获取环境待部署变更
+            operationId: EnvironmentService_GetPendingChanges
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetPendingChangesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/preview-deploy:
+        post:
+            tags:
+                - EnvironmentService
+            description: 预览部署变更
+            operationId: EnvironmentService_PreviewDeploy
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PreviewDeployRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PreviewDeployResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/restart:
+        post:
+            tags:
+                - EnvironmentService
+            description: 重启环境
+            operationId: EnvironmentService_RestartEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RestartEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RestartEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/save-as-template:
+        post:
+            tags:
+                - EnvironmentService
+            description: 将环境保存为模板
+            operationId: EnvironmentService_SaveEnvironmentAsTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SaveEnvironmentAsTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SaveEnvironmentAsTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/save-canvas:
+        post:
+            tags:
+                - EnvironmentService
+            description: 保存环境画布（批量保存组件变更）
+            operationId: EnvironmentService_SaveCanvas
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SaveCanvasRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SaveCanvasResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/stop:
+        post:
+            tags:
+                - EnvironmentService
+            description: 停止环境
+            operationId: EnvironmentService_StopEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/StopEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/StopEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/sync-status:
+        post:
+            tags:
+                - EnvironmentService
+            description: 同步环境状态
+            operationId: EnvironmentService_SyncEnvironmentStatus
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SyncEnvironmentStatusResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/topology:
+        get:
+            tags:
+                - EnvironmentService
+            description: 获取环境拓扑
+            operationId: EnvironmentService_GetEnvironmentTopology
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetEnvironmentTopologyResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/{environmentId}/unarchive:
+        post:
+            tags:
+                - EnvironmentService
+            description: 恢复归档环境
+            operationId: EnvironmentService_UnarchiveEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: environmentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        ActiveTask:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                taskType:
+                    type: string
+            description: 环境关联的活跃任务
+        CanvasComponentSpec:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                templateId:
+                    type: string
+                name:
+                    type: string
+                componentRef:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                inputConfig:
+                    type: object
+                dependencies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CanvasDependency'
+                provider:
+                    type: string
+                instanceType:
+                    type: string
+            description: 画布组件规格（用于提交）
+        CanvasDependency:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentRef:
+                    type: string
+                isRequired:
+                    type: boolean
+            description: 画布依赖定义（简化版，支持通过 ref 引用）
+        CanvasSaveResult:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                componentRef:
+                    type: string
+                name:
+                    type: string
+                operation:
+                    type: integer
+                    format: enum
+                success:
+                    type: boolean
+                error:
+                    type: string
+            description: 单个组件的保存结果
+        CanvasSaveSummary:
+            type: object
+            properties:
+                createdCount:
+                    type: integer
+                    format: int32
+                updatedCount:
+                    type: integer
+                    format: int32
+                deletedCount:
+                    type: integer
+                    format: int32
+                unchangedCount:
+                    type: integer
+                    format: int32
+                totalCount:
+                    type: integer
+                    format: int32
+            description: 画布保存汇总
+        CloneEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                sourceEnvId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                config:
+                    $ref: '#/components/schemas/EnvironmentConfig'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                cloneData:
+                    type: boolean
+                autoDeploy:
+                    type: boolean
+            description: 克隆环境请求
+        ComponentChange:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                inputConfig:
+                    type: object
+            description: 组件配置变更
+        ComponentChangePreview:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                category:
+                    type: string
+                diff:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigDiffItem'
+            description: 组件变更预览
+        ComponentDependency:
+            type: object
+            properties:
+                refName:
+                    type: string
+                mapping:
+                    type: object
+                    additionalProperties:
+                        type: string
+                required:
+                    type: boolean
+            description: 组件依赖定义
+        ComponentPendingChange:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                category:
+                    type: string
+                pendingChangeType:
+                    type: string
+                currentConfig:
+                    type: object
+                desiredConfig:
+                    type: object
+                diff:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigDiffItem'
+                lastEditedBy:
+                    type: string
+                lastEditedAt:
+                    type: string
+                    format: date-time
+            description: 组件待部署变更详情
+        ConfigDiffItem:
+            type: object
+            properties:
+                field:
+                    type: string
+                oldValue:
+                    type: string
+                newValue:
+                    type: string
+                changeType:
+                    type: string
+            description: 配置差异项
+        CreateEnvironmentFromTemplateRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                templateId:
+                    type: string
+                templateVersion:
+                    type: string
+                config:
+                    $ref: '#/components/schemas/EnvironmentConfig'
+                variables:
+                    type: object
+                    additionalProperties:
+                        type: string
+                componentOverrides:
+                    type: object
+                    additionalProperties:
+                        type: object
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                autoDeploy:
+                    type: boolean
+            description: 基于模板创建环境请求
+        CreateEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                config:
+                    $ref: '#/components/schemas/EnvironmentConfig'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 创建环境请求
+        CreateEnvironmentResponse:
+            type: object
+            properties:
+                environment:
+                    $ref: '#/components/schemas/Environment'
+                taskId:
+                    type: string
+            description: 创建环境响应
+        DeployEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                changes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentChange'
+                    description: 方式1：配置变更部署
+                deployMessage:
+                    type: string
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+                    description: 方式2：重新部署（使用当前配置）
+                includeDependencies:
+                    type: boolean
+                force:
+                    type: boolean
+            description: 部署环境请求
+        DeployEnvironmentResponse:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                environment:
+                    $ref: '#/components/schemas/Environment'
+                deleteTaskId:
+                    type: string
+            description: 部署环境响应
+        DeployLevel:
+            type: object
+            properties:
+                level:
+                    type: integer
+                    format: int32
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+            description: 部署层级
+        DeprecateTemplateRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                templateId:
+                    type: string
+                reason:
+                    type: string
+            description: 废弃模板请求
+        DestroyEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                force:
+                    type: boolean
+                keepData:
+                    type: boolean
+            description: 销毁环境请求
+        DestroyEnvironmentResponse:
+            type: object
+            properties:
+                taskId:
+                    type: string
+            description: 销毁环境响应
+        DiscardConfigDraftRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+            description: 丢弃配置草稿请求
+        DiscardConfigDraftResponse:
+            type: object
+            properties:
+                discardedComponentIds:
+                    type: array
+                    items:
+                        type: string
+                discardedCount:
+                    type: integer
+                    format: int32
+            description: 丢弃配置草稿响应
+        Environment:
+            type: object
+            properties:
+                id:
+                    type: string
+                environmentId:
+                    type: string
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                type:
+                    type: string
+                status:
+                    type: string
+                templateId:
+                    type: string
+                templateVersion:
+                    type: string
+                sourceEnvId:
+                    type: string
+                config:
+                    $ref: '#/components/schemas/EnvironmentConfig'
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EnvironmentComponent'
+                statistics:
+                    $ref: '#/components/schemas/EnvironmentStatistics'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                annotations:
+                    type: object
+                    additionalProperties:
+                        type: string
+                metadata:
+                    $ref: '#/components/schemas/EnvironmentMetadata'
+                createdBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                activeTasks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ActiveTask'
+            description: 环境
+        EnvironmentComponent:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                name:
+                    type: string
+                category:
+                    type: string
+                status:
+                    type: string
+                healthStatus:
+                    type: string
+                displayName:
+                    type: string
+                templateId:
+                    type: string
+                provider:
+                    type: string
+                componentType:
+                    type: string
+                componentRef:
+                    type: string
+                description:
+                    type: string
+                hasPendingChanges:
+                    type: boolean
+                    description: 草稿状态字段
+                pendingChangeType:
+                    type: string
+                lastEditedAt:
+                    type: string
+                    format: date-time
+                lastEditedBy:
+                    type: string
+            description: 环境组件（快照）
+        EnvironmentComponentDetail:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                category:
+                    type: string
+                templateId:
+                    type: string
+                status:
+                    type: string
+                healthStatus:
+                    type: string
+                outputValues:
+                    type: object
+                dependencies:
+                    type: array
+                    items:
+                        type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: 环境组件详情
+        EnvironmentConfig:
+            type: object
+            properties:
+                namespace:
+                    type: string
+                clusterId:
+                    type: string
+                region:
+                    type: string
+                resourceQuota:
+                    $ref: '#/components/schemas/ResourceQuota'
+            description: 环境配置
+        EnvironmentMetadata:
+            type: object
+            properties:
+                lastDeployedAt:
+                    type: string
+                    format: date-time
+                lastDeployedBy:
+                    type: string
+                deployCount:
+                    type: integer
+                    format: int32
+            description: 环境元数据
+        EnvironmentStatistics:
+            type: object
+            properties:
+                totalComponents:
+                    type: integer
+                    format: int32
+                runningComponents:
+                    type: integer
+                    format: int32
+                failedComponents:
+                    type: integer
+                    format: int32
+                healthScore:
+                    type: integer
+                    format: int32
+            description: 环境统计
+        EnvironmentTemplate:
+            type: object
+            properties:
+                id:
+                    type: string
+                templateId:
+                    type: string
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                version:
+                    type: string
+                category:
+                    type: string
+                icon:
+                    type: string
+                status:
+                    type: string
+                enabled:
+                    type: boolean
+                configSchema:
+                    type: object
+                defaultConfig:
+                    type: object
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateComponent'
+                variables:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateVariable'
+                tags:
+                    type: array
+                    items:
+                        type: string
+                metadata:
+                    $ref: '#/components/schemas/TemplateMetadata'
+                usageCount:
+                    type: integer
+                    format: int32
+                createdBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: 环境模板
+        EnvironmentTopology:
+            type: object
+            properties:
+                environmentId:
+                    type: string
+                nodes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TopologyNode'
+                edges:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TopologyEdge'
+                levels:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TopologyLevel'
+            description: 环境拓扑
+        ExportEnvironmentResponse:
+            type: object
+            properties:
+                yamlContent:
+                    type: string
+            description: 导出环境为 YAML 响应
+        GetEnvironmentResponse:
+            type: object
+            properties:
+                environment:
+                    $ref: '#/components/schemas/Environment'
+                topology:
+                    $ref: '#/components/schemas/EnvironmentTopology'
+            description: 获取环境响应
+        GetEnvironmentStatisticsResponse:
+            type: object
+            properties:
+                totalEnvironments:
+                    type: integer
+                    format: int32
+                runningEnvironments:
+                    type: integer
+                    format: int32
+                stoppedEnvironments:
+                    type: integer
+                    format: int32
+                failedEnvironments:
+                    type: integer
+                    format: int32
+                environmentsByType:
+                    type: object
+                    additionalProperties:
+                        type: integer
+                        format: int32
+                environmentsByStatus:
+                    type: object
+                    additionalProperties:
+                        type: integer
+                        format: int32
+                envStatistics:
+                    $ref: '#/components/schemas/EnvironmentStatistics'
+            description: 获取环境统计响应
+        GetEnvironmentTopologyResponse:
+            type: object
+            properties:
+                topology:
+                    $ref: '#/components/schemas/EnvironmentTopology'
+            description: 获取环境拓扑响应
+        GetPendingChangesResponse:
+            type: object
+            properties:
+                hasPendingChanges:
+                    type: boolean
+                pendingCount:
+                    type: integer
+                    format: int32
+                changes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentPendingChange'
+            description: 获取环境待部署变更响应
+        GetTemplateResponse:
+            type: object
+            properties:
+                template:
+                    $ref: '#/components/schemas/EnvironmentTemplate'
+            description: 获取模板响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        ImportEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                yamlContent:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+            description: 从 YAML 导入创建环境请求
+        ImportEnvironmentResponse:
+            type: object
+            properties:
+                environment:
+                    $ref: '#/components/schemas/Environment'
+            description: 从 YAML 导入创建环境响应
+        ListEnvironmentComponentsResponse:
+            type: object
+            properties:
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EnvironmentComponentDetail'
+                total:
+                    type: integer
+                    format: int32
+            description: 获取环境组件列表响应
+        ListEnvironmentsResponse:
+            type: object
+            properties:
+                environments:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Environment'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询环境列表响应
+        ListTemplatesResponse:
+            type: object
+            properties:
+                templates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EnvironmentTemplate'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询模板列表响应
+        PreviewDeployRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                changes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentChange'
+            description: 预览部署请求
+        PreviewDeployResponse:
+            type: object
+            properties:
+                changes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentChangePreview'
+                deployOrder:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DeployLevel'
+                affectedDependents:
+                    type: array
+                    items:
+                        type: string
+            description: 预览部署响应
+        RegisterTemplateRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                version:
+                    type: string
+                category:
+                    type: string
+                icon:
+                    type: string
+                configSchema:
+                    type: object
+                defaultConfig:
+                    type: object
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateComponent'
+                variables:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateVariable'
+                tags:
+                    type: array
+                    items:
+                        type: string
+                metadata:
+                    $ref: '#/components/schemas/TemplateMetadata'
+            description: 注册模板请求
+        RegisterTemplateResponse:
+            type: object
+            properties:
+                template:
+                    $ref: '#/components/schemas/EnvironmentTemplate'
+            description: 注册模板响应
+        ResourceQuota:
+            type: object
+            properties:
+                maxCpu:
+                    type: string
+                maxMemory:
+                    type: string
+                maxStorage:
+                    type: string
+                maxComponents:
+                    type: integer
+                    format: int32
+            description: 资源配额
+        RestartEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+                rolling:
+                    type: boolean
+            description: 重启环境请求
+        RestartEnvironmentResponse:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                environment:
+                    $ref: '#/components/schemas/Environment'
+            description: 重启环境响应
+        SaveCanvasRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CanvasComponentSpec'
+            description: 画布保存请求 - 全量提交模式
+        SaveCanvasResponse:
+            type: object
+            properties:
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EnvironmentComponent'
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CanvasSaveResult'
+                summary:
+                    $ref: '#/components/schemas/CanvasSaveSummary'
+                hasPendingChanges:
+                    type: boolean
+                    description: 待部署状态
+                pendingChangesCount:
+                    type: integer
+                    format: int32
+            description: 画布保存响应
+        SaveEnvironmentAsTemplateRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                version:
+                    type: string
+                category:
+                    type: string
+                tags:
+                    type: array
+                    items:
+                        type: string
+            description: 将环境保存为模板请求
+        SaveEnvironmentAsTemplateResponse:
+            type: object
+            properties:
+                template:
+                    $ref: '#/components/schemas/EnvironmentTemplate'
+            description: 将环境保存为模板响应
+        SetTemplateEnabledRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                templateId:
+                    type: string
+                enabled:
+                    type: boolean
+            description: 设置模板启用状态请求
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        StopEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+                graceful:
+                    type: boolean
+            description: 停止环境请求
+        StopEnvironmentResponse:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                environment:
+                    $ref: '#/components/schemas/Environment'
+            description: 停止环境响应
+        SyncEnvironmentStatusResponse:
+            type: object
+            properties:
+                environment:
+                    $ref: '#/components/schemas/Environment'
+                updatedComponents:
+                    type: integer
+                    format: int32
+            description: 同步环境状态响应
+        TemplateComponent:
+            type: object
+            properties:
+                refName:
+                    type: string
+                templateId:
+                    type: string
+                templateVersion:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                category:
+                    type: string
+                required:
+                    type: boolean
+                defaultValues:
+                    type: object
+                valueOverrides:
+                    type: object
+                dependencies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentDependency'
+            description: 模板组件定义
+        TemplateMetadata:
+            type: object
+            properties:
+                author:
+                    type: string
+                repository:
+                    type: string
+                documentation:
+                    type: string
+            description: 模板元数据
+        TemplateVariable:
+            type: object
+            properties:
+                name:
+                    type: string
+                description:
+                    type: string
+                type:
+                    type: string
+                defaultValue:
+                    type: string
+                required:
+                    type: boolean
+                sensitive:
+                    type: boolean
+            description: 模板变量定义
+        TopologyEdge:
+            type: object
+            properties:
+                fromComponentId:
+                    type: string
+                toComponentId:
+                    type: string
+                required:
+                    type: boolean
+            description: 拓扑边
+        TopologyLevel:
+            type: object
+            properties:
+                level:
+                    type: integer
+                    format: int32
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+            description: 拓扑层级
+        TopologyNode:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                name:
+                    type: string
+                category:
+                    type: string
+                status:
+                    type: string
+                healthStatus:
+                    type: string
+                level:
+                    type: integer
+                    format: int32
+            description: 拓扑节点
+        UpdateEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                config:
+                    $ref: '#/components/schemas/EnvironmentConfig'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                annotations:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 更新环境请求
+        UpdateEnvironmentResponse:
+            type: object
+            properties:
+                environment:
+                    $ref: '#/components/schemas/Environment'
+            description: 更新环境响应
+        UpdateTemplateRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                templateId:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                category:
+                    type: string
+                icon:
+                    type: string
+                configSchema:
+                    type: object
+                defaultConfig:
+                    type: object
+                components:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateComponent'
+                variables:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateVariable'
+                tags:
+                    type: array
+                    items:
+                        type: string
+                metadata:
+                    $ref: '#/components/schemas/TemplateMetadata'
+            description: 更新模板请求
+        UpdateTemplateResponse:
+            type: object
+            properties:
+                template:
+                    $ref: '#/components/schemas/EnvironmentTemplate'
+            description: 更新模板响应
+tags:
+    - name: EnvironmentService

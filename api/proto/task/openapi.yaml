@@ -1,0 +1,690 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: TaskService API
+    description: TaskService 任务服务
+    version: 0.0.1
+paths:
+    /api/v1/tasks:
+        get:
+            tags:
+                - TaskService
+            description: 按环境、类型、状态等条件分页筛选任务列表
+            operationId: TaskService_ListTasks
+            parameters:
+                - name: environmentId
+                  in: query
+                  schema:
+                    type: string
+                - name: type
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: priority
+                  in: query
+                  schema:
+                    type: string
+                - name: triggeredBy
+                  in: query
+                  schema:
+                    type: string
+                - name: startTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: endTime
+                  in: query
+                  schema:
+                    type: string
+                    format: date-time
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: sortBy
+                  in: query
+                  schema:
+                    type: string
+                - name: sortOrder
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListTasksResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - TaskService
+            description: 创建任务并注册工作流（通常随后需 StartTask 启动执行）
+            operationId: TaskService_CreateTask
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateTaskRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateTaskResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/tasks/{taskId}:
+        get:
+            tags:
+                - TaskService
+            description: 按 task_id 查询单个任务；可选是否附带步骤列表
+            operationId: TaskService_GetTask
+            parameters:
+                - name: taskId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: includeSteps
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetTaskResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/tasks/{taskId}/cancel:
+        post:
+            tags:
+                - TaskService
+            description: 取消任务（需当前状态允许取消，否则可能返回业务错误）
+            operationId: TaskService_CancelTask
+            parameters:
+                - name: taskId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CancelTaskRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/tasks/{taskId}/pause:
+        post:
+            tags:
+                - TaskService
+            description: 暂停运行中任务（工作流支持暂停时生效）
+            operationId: TaskService_PauseTask
+            parameters:
+                - name: taskId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PauseTaskRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/tasks/{taskId}/resume:
+        post:
+            tags:
+                - TaskService
+            description: 恢复已暂停任务
+            operationId: TaskService_ResumeTask
+            parameters:
+                - name: taskId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/tasks/{taskId}/retry:
+        post:
+            tags:
+                - TaskService
+            description: 重试失败或中断的步骤；可仅重试失败步骤或从指定 step 起重试
+            operationId: TaskService_RetryTask
+            parameters:
+                - name: taskId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RetryTaskRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RetryTaskResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/tasks/{taskId}/rollback:
+        post:
+            tags:
+                - TaskService
+            description: 触发回滚流程；返回新建的 rollback 任务实体
+            operationId: TaskService_RollbackTask
+            parameters:
+                - name: taskId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RollbackTaskRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RollbackTaskResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/tasks/{taskId}/start:
+        post:
+            tags:
+                - TaskService
+            description: 启动待执行任务（触发工作流调度）
+            operationId: TaskService_StartTask
+            parameters:
+                - name: taskId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        CancelTaskRequest:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                reason:
+                    type: string
+            description: CancelTaskRequest 取消任务
+        CreateTaskRequest:
+            type: object
+            properties:
+                name:
+                    type: string
+                description:
+                    type: string
+                type:
+                    type: string
+                priority:
+                    type: string
+                steps:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TaskStepSpec'
+                variables:
+                    type: object
+                retryConfig:
+                    $ref: '#/components/schemas/RetryConfig'
+                rollbackConfig:
+                    $ref: '#/components/schemas/RollbackConfig'
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+            description: CreateTaskRequest 创建任务请求体
+        CreateTaskResponse:
+            type: object
+            properties:
+                task:
+                    $ref: '#/components/schemas/Task'
+            description: CreateTaskResponse 创建任务结果
+        DAGConfig:
+            type: object
+            properties:
+                dagId:
+                    type: string
+                dagInstanceId:
+                    type: string
+                topologyOrder:
+                    type: array
+                    items:
+                        type: string
+                parallelGroups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ParallelGroup'
+            description: DAGConfig DAG 拓扑与 FastFlow 实例关联
+        GetTaskResponse:
+            type: object
+            properties:
+                task:
+                    $ref: '#/components/schemas/Task'
+                steps:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TaskStep'
+            description: GetTaskResponse 查询单个任务结果
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        ListTasksResponse:
+            type: object
+            properties:
+                tasks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Task'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: ListTasksResponse 任务列表分页结果
+        ParallelGroup:
+            type: object
+            properties:
+                level:
+                    type: integer
+                    format: int32
+                componentIds:
+                    type: array
+                    items:
+                        type: string
+            description: ParallelGroup 同一拓扑层内可并行的组件步骤
+        PauseTaskRequest:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                reason:
+                    type: string
+            description: PauseTaskRequest 暂停任务
+        RetryConfig:
+            type: object
+            properties:
+                maxRetries:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+                retryDelaySeconds:
+                    type: integer
+                    format: int32
+                lastRetryAt:
+                    type: string
+                    format: date-time
+            description: RetryConfig 任务级重试配置
+        RetryTaskRequest:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                retryFailedOnly:
+                    type: boolean
+                fromStepId:
+                    type: string
+            description: RetryTaskRequest 重试任务
+        RetryTaskResponse:
+            type: object
+            properties:
+                task:
+                    $ref: '#/components/schemas/Task'
+                newTaskId:
+                    type: string
+            description: RetryTaskResponse 重试任务结果
+        RollbackConfig:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                rollbackOnFailure:
+                    type: boolean
+                rollbackTaskId:
+                    type: string
+            description: RollbackConfig 回滚策略与关联任务
+        RollbackTaskRequest:
+            type: object
+            properties:
+                taskId:
+                    type: string
+                reason:
+                    type: string
+            description: RollbackTaskRequest 回滚任务
+        RollbackTaskResponse:
+            type: object
+            properties:
+                rollbackTask:
+                    $ref: '#/components/schemas/Task'
+            description: RollbackTaskResponse 回滚任务结果
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        StepError:
+            type: object
+            properties:
+                code:
+                    type: string
+                message:
+                    type: string
+                stackTrace:
+                    type: string
+            description: StepError 单步执行错误
+        StepLog:
+            type: object
+            properties:
+                timestamp:
+                    type: string
+                    format: date-time
+                level:
+                    type: string
+                message:
+                    type: string
+            description: StepLog 步骤执行日志一行
+        StepRetryConfig:
+            type: object
+            properties:
+                maxRetries:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+            description: StepRetryConfig 单步重试上限与已重试次数
+        StepTarget:
+            type: object
+            properties:
+                type:
+                    type: string
+                id:
+                    type: string
+                name:
+                    type: string
+                provider:
+                    type: string
+            description: StepTarget 步骤目标资源描述
+        Task:
+            type: object
+            properties:
+                id:
+                    type: string
+                taskId:
+                    type: string
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                type:
+                    type: string
+                status:
+                    type: string
+                priority:
+                    type: string
+                trigger:
+                    $ref: '#/components/schemas/TaskTrigger'
+                inputParams:
+                    type: object
+                outputResult:
+                    type: object
+                dagConfig:
+                    $ref: '#/components/schemas/DAGConfig'
+                progress:
+                    $ref: '#/components/schemas/TaskProgress'
+                retryConfig:
+                    $ref: '#/components/schemas/RetryConfig'
+                rollbackConfig:
+                    $ref: '#/components/schemas/RollbackConfig'
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+                error:
+                    $ref: '#/components/schemas/TaskError'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                createdBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                startedAt:
+                    type: string
+                    format: date-time
+                finishedAt:
+                    type: string
+                    format: date-time
+            description: Task 任务聚合信息（元数据、DAG、进度、错误与时间戳）
+        TaskError:
+            type: object
+            properties:
+                code:
+                    type: string
+                message:
+                    type: string
+                details:
+                    type: object
+                failedStepId:
+                    type: string
+            description: TaskError 任务级错误摘要
+        TaskProgress:
+            type: object
+            properties:
+                totalSteps:
+                    type: integer
+                    format: int32
+                completedSteps:
+                    type: integer
+                    format: int32
+                failedSteps:
+                    type: integer
+                    format: int32
+                percentage:
+                    type: integer
+                    format: int32
+            description: TaskProgress 任务步骤执行进度统计
+        TaskStep:
+            type: object
+            properties:
+                id:
+                    type: string
+                stepId:
+                    type: string
+                taskId:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                level:
+                    type: integer
+                    format: int32
+                action:
+                    type: string
+                target:
+                    $ref: '#/components/schemas/StepTarget'
+                inputParams:
+                    type: object
+                outputResult:
+                    type: object
+                status:
+                    type: string
+                retryConfig:
+                    $ref: '#/components/schemas/StepRetryConfig'
+                error:
+                    $ref: '#/components/schemas/StepError'
+                logs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StepLog'
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+                startedAt:
+                    type: string
+                    format: date-time
+                finishedAt:
+                    type: string
+                    format: date-time
+                durationMs:
+                    type: string
+            description: TaskStep 单个执行步骤的运行时状态
+        TaskStepSpec:
+            type: object
+            properties:
+                actionType:
+                    type: string
+                resourceId:
+                    type: string
+                overrideParams:
+                    type: object
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+                retryConfig:
+                    $ref: '#/components/schemas/StepRetryConfig'
+            description: |-
+                TaskStepSpec 步骤规格定义 — 精简版，服务端根据 action_type + resource_id
+                 自动填充完整信息
+        TaskTrigger:
+            type: object
+            properties:
+                type:
+                    type: string
+                source:
+                    type: string
+                triggeredBy:
+                    type: string
+                triggeredAt:
+                    type: string
+                    format: date-time
+            description: TaskTrigger 任务触发上下文
+tags:
+    - name: TaskService

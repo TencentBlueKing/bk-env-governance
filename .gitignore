@@ -1,0 +1,104 @@
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+vendor/
+
+# Build output
+build/*/
+!build/.gitkeep
+bin/
+output/
+
+# Test coverage
+coverage.out
+coverage.html
+*.coverprofile
+coverage/
+
+# Local configuration
+configs/*.local.yaml
+*.local.yaml
+*.local.json
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Kubernetes secrets/config
+*.secret.yaml
+secrets/
+.kube/
+kubeconfig*
+*.key
+*.crt
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# System files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+
+# Debug files
+*.pprof
+debug.test
+
+# Dependency directories
+node_modules/
+
+# Generated files (uncomment if you want to ignore generated proto files)
+# api/**/*.pb.go
+# api/**/*.pb.gw.go
+# api/**/*.pb.micro.go
+
+*.local.md
+
+# Build
+dist/
+build/
+release/
+.DS_Store
+
+# Playwright MCP
+.playwright-mcp
+
+# AI
+.bkui-knowledge-version
+platform-plugin
+
+# CLI build binary
+bkenv
+
+# Docker configs (copied from root configs/ at startup)
+deploy/docker/configs
+.pnpm-store/
+
+pre-*-bkcodeai
+
+# Git worktrees
+.worktrees/
+
+user-config.json

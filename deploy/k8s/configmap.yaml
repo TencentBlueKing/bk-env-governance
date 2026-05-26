@@ -1,0 +1,400 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bk-env-governance-config
+  namespace: bk-env-governance
+  labels:
+    app.kubernetes.io/name: bk-env-governance
+    app.kubernetes.io/part-of: bk-env-governance
+data:
+  environment-server.yaml: |
+    # Environment Server Configuration (K8s)
+    service:
+      name: bk-env-governance.environment
+      version: v1.0.0
+
+    server:
+      grpc:
+        address: 0.0.0.0
+        port: 9001
+        client_dial_timeout: 5s
+        client_timeout: 30s
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+      http:
+        address: 0.0.0.0
+        port: 8001
+        metric_port: 8101
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    registry:
+      type: etcd
+      etcd:
+        endpoints:
+          - etcd:2379
+        dial_timeout: 5s
+        username: ""
+        password: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    database:
+      driver: mysql
+      host: mysql
+      port: 3306
+      username: bk_env_user
+      password: bk_env_password
+      database: bk_env_governance
+      charset: utf8mb4
+      max_idle_conns: 10
+      max_open_conns: 100
+      conn_max_lifetime: 1h
+
+    log:
+      level: info
+      format: json
+      output: stdout
+      enable_caller: true
+      enable_stacktrace: false
+
+    trace:
+      enabled: false
+      endpoint: ""
+      token: ""
+
+  gateway.yaml: |
+    # Gateway Configuration (K8s)
+    service:
+      name: bk-env-governance.gateway
+      version: v1.0.0
+
+    server:
+      grpc:
+        address: 0.0.0.0
+        port: 9000
+        client_dial_timeout: 5s
+        client_timeout: 30s
+      http:
+        address: 0.0.0.0
+        port: 8080
+        metric_port: 8180
+
+    registry:
+      type: etcd
+      etcd:
+        endpoints:
+          - etcd:2379
+        dial_timeout: 5s
+
+    service_names:
+      environment: bk-env-governance.environment
+      task: bk-env-governance.task
+      audit: bk-env-governance.audit
+      plugin: bk-env-governance.plugin
+
+    log:
+      level: info
+      format: json
+      output: stdout
+      enable_caller: true
+      enable_stacktrace: false
+
+    trace:
+      enabled: false
+
+  task-server.yaml: |
+    # Task Server Configuration (K8s)
+    service:
+      name: bk-env-governance.task
+      version: v1.0.0
+
+    server:
+      grpc:
+        address: 0.0.0.0
+        port: 9002
+        client_dial_timeout: 5s
+        client_timeout: 30s
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+      http:
+        address: 0.0.0.0
+        port: 8002
+        metric_port: 8102
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    registry:
+      type: etcd
+      etcd:
+        endpoints:
+          - etcd:2379
+        dial_timeout: 5s
+        username: ""
+        password: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    database:
+      driver: mysql
+      host: mysql
+      port: 3306
+      username: bk_env_user
+      password: bk_env_password
+      database: bk_env_governance
+      charset: utf8mb4
+      max_idle_conns: 10
+      max_open_conns: 100
+      conn_max_lifetime: 1h
+
+    log:
+      level: info
+      format: json
+      output: stdout
+      enable_caller: true
+      enable_stacktrace: false
+
+    trace:
+      enabled: false
+      endpoint: ""
+      token: ""
+
+  audit-server.yaml: |
+    # Audit Server Configuration (K8s)
+    service:
+      name: bk-env-governance.audit
+      version: v1.0.0
+
+    server:
+      grpc:
+        address: 0.0.0.0
+        port: 9003
+        client_dial_timeout: 5s
+        client_timeout: 30s
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+      http:
+        address: 0.0.0.0
+        port: 8003
+        metric_port: 8103
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    registry:
+      type: etcd
+      etcd:
+        endpoints:
+          - etcd:2379
+        dial_timeout: 5s
+        username: ""
+        password: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    database:
+      driver: mysql
+      host: mysql
+      port: 3306
+      username: bk_env_user
+      password: bk_env_password
+      database: bk_env_governance
+      charset: utf8mb4
+      max_idle_conns: 10
+      max_open_conns: 100
+      conn_max_lifetime: 1h
+
+    log:
+      level: info
+      format: json
+      output: stdout
+      enable_caller: true
+      enable_stacktrace: false
+
+    trace:
+      enabled: false
+      endpoint: ""
+      token: ""
+
+  plugin-server.yaml: |
+    # Plugin Server Configuration (K8s)
+    service:
+      name: bk-env-governance.plugin
+      version: v1.0.0
+
+    server:
+      grpc:
+        address: 0.0.0.0
+        port: 9004
+        client_dial_timeout: 5s
+        client_timeout: 30s
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+      http:
+        address: 0.0.0.0
+        port: 8004
+        metric_port: 8104
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    registry:
+      type: etcd
+      etcd:
+        endpoints:
+          - etcd:2379
+        dial_timeout: 5s
+        username: ""
+        password: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    database:
+      driver: mysql
+      host: mysql
+      port: 3306
+      username: bk_env_user
+      password: bk_env_password
+      database: bk_env_governance
+      charset: utf8mb4
+      max_idle_conns: 10
+      max_open_conns: 100
+      conn_max_lifetime: 1h
+
+    log:
+      level: info
+      format: json
+      output: stdout
+      enable_caller: true
+      enable_stacktrace: false
+
+    trace:
+      enabled: false
+      endpoint: ""
+      token: ""
+
+  platform-plugin.yaml: |
+    # Custom Plugin Configuration (K8s)
+    service:
+      name: bk-env-governance.platform-plugin
+      version: v1.0.0
+
+    server:
+      grpc:
+        address: 0.0.0.0
+        port: 9090
+        client_dial_timeout: 5s
+        client_timeout: 30s
+        server_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+        client_tls:
+          cert_file: ""
+          key_file: ""
+          ca_file: ""
+
+    bcs:
+      gateway_host: ${BCS_GATEWAY_HOST}
+      api_url: ${BCS_API_URL}
+      token: ${BCS_TOKEN}
+      timeout: 30s
+      qps: 100
+      burst: 100
+
+    plugin_manager:
+      address: plugin-server:9004
+      heartbeat_interval: 30s
+      register_on_start: true
+
+    component_service:
+      address: task-server:9002
+      system_space_id: system
+      register_on_start: true
+      timeout: 30s
+
+    components:
+      system:
+        cluster:
+          enabled: true
+        namespace:
+          enabled: true
+        etcd:
+          enabled: true
+        mysql:
+          enabled: true
+        helm_release:
+          enabled: true
+
+    plugin:
+      name: platform-plugin
+      display_name: Custom Plugin
+      description: Custom 类型插件，管理开源版 K8S 资源（Cluster/Namespace/Etcd/MySQL/Helm Release）
+      type: custom
+      version: v1.0.0
+
+    log:
+      level: info
+      format: json
+      output: stdout
+      enable_caller: true
+      enable_stacktrace: false
+
+    trace:
+      enabled: false
+      endpoint: ""
+      token: ""

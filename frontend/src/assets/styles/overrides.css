@@ -1,0 +1,85 @@
+#app {
+  height: 100vh;
+  width: 100vw;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+/* 滚动条有两个尺寸，在下拉框，穿梭框等小场景内，尺寸为 6px */
+.bk-popover.bk-pop2-content.bk-select-popover .bk-select-content-wrapper .bk-select-dropdown::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+/* 而在弹窗，抽屉或页面等大场景内，尺寸为 8px */
+::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: #dcdee5;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #979BA5;
+}
+
+::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+::-webkit-scrollbar-track:hover {
+  background-color: #F0F1F5;
+}
+
+.container-content {
+  padding: 0 !important;
+}
+
+/* bkui-vue 弹出层 z-index 调整 */
+/* .bk-popover.bk-pop2-content {
+  z-index: 99 !important;
+} */
+
+.bk-loading-mask, .bk-loading-indicator {
+  z-index: 99 !important;
+}
+
+/* bkui-vue tab 自适应高度，需父盒子开启 flex */
+.bk-tab {
+  min-height: 0;
+  flex: 1 1 0%;
+}
+.bk-tab-header {
+  padding: 0 24px;
+  line-height: 40px !important;
+}
+.bk-tab-content {
+  padding: 18px 24px !important;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bk-tab-content .bk-tab-panel {
+  /* flex 布局自适应高度 */
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.bk-button:not(.is-text) {
+  min-width: 88px;
+}
+
+.bk-progress .progress-text {
+  flex-shrink: 0;
+  width: auto !important;
+  margin-left: 4px;
+  font-size: 14px !important;
+}
+
+.bk-message-content.multi .overview .tools .fix {
+  position: static;
+}

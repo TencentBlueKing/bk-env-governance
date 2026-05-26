@@ -1,0 +1,95 @@
+# Plugin Server Configuration
+
+service:
+  name: bk-env-governance.plugin
+  version: v1.0.0
+
+server:
+  grpc:
+    address: 0.0.0.0
+    port: 8081
+    client_dial_timeout: 5s
+    client_timeout: 30s
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+  http:
+    address: 0.0.0.0
+    port: 8080
+    metric_port: 8082
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+
+registry:
+  type: etcd
+  etcd:
+    endpoints:
+      - etcd:2379
+    dial_timeout: 5s
+    username: ""
+    password: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+
+database:
+  driver: mysql
+  host: mysql
+  port: 3306
+  username: root
+  password: ""
+  database: bk_env_governance
+  charset: utf8mb4
+  max_idle_conns: 10
+  max_open_conns: 100
+  conn_max_lifetime: 1h
+
+# bk-hcm API 配置（用于云资源查询：区域、可用区、子网等）
+hcm:
+  api_url: ""
+  app_code: ""
+  app_secret: ""
+  bk_username: ""
+  account_id: ""
+  vendor: ""
+  timeout: 30s
+
+# CMDB 统一查询平台（PluginResourceService CMDB 查询）
+cmdb:
+  api_url: ""
+  app_id: "bk-env-governance"
+  app_key: ""
+  timeout: 60s
+
+# 蓝鲸 CMDB 开放接口（用于空间业务搜索）
+bk_cmdb:
+  api_url: ""
+  app_code: ""
+  app_secret: ""
+  bk_username: ""
+  bk_supplier_account: "0"
+  timeout: 30s
+
+log:
+  level: info
+  format: json
+  output: stdout
+  enable_caller: true
+  enable_stacktrace: false
+
+trace:
+  enabled: false
+  endpoint: ""
+  token: ""

@@ -1,0 +1,81 @@
+version: v2.0
+on:
+  tag:
+    tags: ["v*"]
+
+stages:
+  - name: 代码检查
+    jobs:
+      prepare:
+        steps:
+          - id: set-image
+            run: |
+              bcs_image=${{ settings.docker_image.password }}
+              echo "::set-output name=parameters::$bcs_image"
+
+      backend:
+        depend-on:
+          - prepare
+        name: 后端检查
+        runs-on:
+          pool-name: docker
+          container:
+            image: ${{ jobs.prepare.steps.set-image.outputs.parameters }}
+        steps:
+          - checkout: self
+            name: 拉取代码
+          - name: 代码检查
+            run: make lint
+          - name: 单元测试
+            run: make test
+
+      frontend:
+        depend-on:
+          - prepare
+        name: 前端检查
+        runs-on:
+          pool-name: docker
+          container:
+            image: ${{ jobs.prepare.steps.set-image.outputs.parameters }}
+        steps:
+          - checkout: self
+            name: 拉取代码
+          - name: 安装依赖
+            run: |
+              npm install -g pnpm@10
+              make ui-install
+          - name: 前端代码检查
+            run: make ui-lint
+
+  - name: 构建推送镜像
+    jobs:
+      set-matrix:
+        steps:
+          - id: set-matrix
+            run: |
+              echo '::set-output name=matrix::{"service":["gateway","environment-server","task-server","audit-server","plugin-server","platform-plugin","ui"]}'
+
+      build:
+        depend-on:
+          - set-matrix
+        name: "构建推送镜像"
+        runs-on:
+          pool-name: docker
+        strategy:
+          matrix: "${{ fromJSON(jobs.set-matrix.steps.set-matrix.outputs.matrix) }}"
+          fast-kill: false
+          max-parallel: 7
+        steps:
+          - checkout: self
+            name: 拉取代码
+          - name: "构建并推送"
+            uses: DockerBuildAndPushImage@4.*
+            with:
+              imageName: "bkenv-${{ matrix.service }}"
+              imageTag: "${{ ci.branch }}"
+              dockerBuildDir: .
+              dockerFilePath: "deploy/docker/${{ matrix.service }}/Dockerfile"
+              enableDistribution: true
+              targetImage: "mirrors.tencent.com/bkenv/bkenv-${{ matrix.service }}"
+              targetImageTag: "${{ ci.branch }}"
+              targetTicketId: mirrors_bk_env_governance

@@ -1,0 +1,1018 @@
+syntax = "proto3";
+
+package environment;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/environment;environment";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+import "google/api/annotations.proto";
+
+// EnvironmentService 环境服务
+service EnvironmentService {
+  // ==================== 环境管理 ====================
+
+  // 创建环境
+  rpc CreateEnvironment(CreateEnvironmentRequest)
+      returns (CreateEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments"
+      body: "*"
+    };
+  }
+
+  // 基于模板创建环境
+  rpc CreateEnvironmentFromTemplate(CreateEnvironmentFromTemplateRequest)
+      returns (CreateEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/from-template"
+      body: "*"
+    };
+  }
+
+  // 克隆环境
+  rpc CloneEnvironment(CloneEnvironmentRequest)
+      returns (CreateEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/clone"
+      body: "*"
+    };
+  }
+
+  // 获取环境详情
+  rpc GetEnvironment(GetEnvironmentRequest) returns (GetEnvironmentResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}"
+    };
+  }
+
+  // 更新环境
+  rpc UpdateEnvironment(UpdateEnvironmentRequest)
+      returns (UpdateEnvironmentResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/environments/{environmentId}"
+      body: "*"
+    };
+  }
+
+  // 删除环境
+  rpc DeleteEnvironment(DeleteEnvironmentRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/environments/{environmentId}"
+    };
+  }
+
+  // 查询环境列表
+  rpc ListEnvironments(ListEnvironmentsRequest)
+      returns (ListEnvironmentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments"
+    };
+  }
+
+  // ==================== 生命周期管理 ====================
+
+  // 预览部署变更
+  rpc PreviewDeploy(PreviewDeployRequest) returns (PreviewDeployResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/preview-deploy"
+      body: "*"
+    };
+  }
+
+  // 部署环境
+  rpc DeployEnvironment(DeployEnvironmentRequest)
+      returns (DeployEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/deploy"
+      body: "*"
+    };
+  }
+
+  // 停止环境
+  rpc StopEnvironment(StopEnvironmentRequest)
+      returns (StopEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/stop"
+      body: "*"
+    };
+  }
+
+  // 重启环境
+  rpc RestartEnvironment(RestartEnvironmentRequest)
+      returns (RestartEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/restart"
+      body: "*"
+    };
+  }
+
+  // 销毁环境
+  rpc DestroyEnvironment(DestroyEnvironmentRequest)
+      returns (DestroyEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/destroy"
+      body: "*"
+    };
+  }
+
+  // 归档环境
+  rpc ArchiveEnvironment(ArchiveEnvironmentRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/archive"
+    };
+  }
+
+  // 恢复归档环境
+  rpc UnarchiveEnvironment(UnarchiveEnvironmentRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/unarchive"
+    };
+  }
+
+  // ==================== 环境编排 ====================
+
+  // 获取环境组件列表
+  rpc ListEnvironmentComponents(ListEnvironmentComponentsRequest)
+      returns (ListEnvironmentComponentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/components"
+    };
+  }
+
+  // 获取环境拓扑
+  rpc GetEnvironmentTopology(GetEnvironmentTopologyRequest)
+      returns (GetEnvironmentTopologyResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/topology"
+    };
+  }
+
+  // 保存环境画布（批量保存组件变更）
+  rpc SaveCanvas(SaveCanvasRequest) returns (SaveCanvasResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/save-canvas"
+      body: "*"
+    };
+  }
+
+  // 将环境导出为声明式 YAML manifest
+  rpc ExportEnvironment(ExportEnvironmentRequest) returns (ExportEnvironmentResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/export-yaml"
+    };
+  }
+
+  // 从 YAML manifest 在目标空间创建新环境
+  rpc ImportEnvironment(ImportEnvironmentRequest) returns (ImportEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/import-yaml"
+      body: "*"
+    };
+  }
+
+  // ==================== 状态同步 ====================
+
+  // 同步环境状态
+  rpc SyncEnvironmentStatus(SyncEnvironmentStatusRequest)
+      returns (SyncEnvironmentStatusResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/sync-status"
+    };
+  }
+
+  // 获取环境统计
+  rpc GetEnvironmentStatistics(GetEnvironmentStatisticsRequest)
+      returns (GetEnvironmentStatisticsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/statistics"
+    };
+  }
+
+  // ==================== 环境模板管理 ====================
+
+  // 注册环境模板
+  rpc RegisterTemplate(RegisterTemplateRequest)
+      returns (RegisterTemplateResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environment-templates"
+      body: "*"
+    };
+  }
+
+  // 更新环境模板
+  rpc UpdateTemplate(UpdateTemplateRequest) returns (UpdateTemplateResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/environment-templates/{templateId}"
+      body: "*"
+    };
+  }
+
+  // 获取模板详情
+  rpc GetTemplate(GetTemplateRequest) returns (GetTemplateResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environment-templates/{templateId}"
+    };
+  }
+
+  // 查询模板列表
+  rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environment-templates"
+    };
+  }
+
+  // 发布模板
+  rpc PublishTemplate(PublishTemplateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environment-templates/{templateId}/publish"
+    };
+  }
+
+  // 废弃模板
+  rpc DeprecateTemplate(DeprecateTemplateRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environment-templates/{templateId}/deprecate"
+      body: "*"
+    };
+  }
+
+  // 删除模板
+  rpc DeleteTemplate(DeleteTemplateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/environment-templates/{templateId}"
+    };
+  }
+
+  // 启用/禁用模板
+  rpc SetTemplateEnabled(SetTemplateEnabledRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/api/v1/spaces/{spaceId}/environment-templates/{templateId}/enabled"
+      body: "*"
+    };
+  }
+
+  // 将环境保存为模板
+  rpc SaveEnvironmentAsTemplate(SaveEnvironmentAsTemplateRequest)
+      returns (SaveEnvironmentAsTemplateResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/save-as-template"
+      body: "*"
+    };
+  }
+
+  // ==================== 配置草稿管理 ====================
+
+  // 获取环境待部署变更
+  rpc GetPendingChanges(GetPendingChangesRequest)
+      returns (GetPendingChangesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/pending-changes"
+    };
+  }
+
+  // 丢弃配置草稿
+  rpc DiscardConfigDraft(DiscardConfigDraftRequest)
+      returns (DiscardConfigDraftResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/discard-draft"
+      body: "*"
+    };
+  }
+}
+
+// ==================== 数据结构定义 ====================
+
+// 环境
+message Environment {
+  string id = 1;                  // 环境ID
+  string environmentId = 2;      // 环境业务ID
+  string spaceId = 3;            // 空间ID
+  string name = 4;                // 环境名称
+  string displayName = 5;        // 显示名称
+  string description = 6;         // 描述
+  string type = 7;                // 环境类型：blank/template/cloned
+  string status = 8;              // 环境状态
+  string templateId = 9;         // 来源模板ID
+  string templateVersion = 10;   // 模板版本
+  string sourceEnvId = 11;      // 克隆来源环境ID
+  EnvironmentConfig config = 12;  // 环境配置
+  repeated EnvironmentComponent components = 13;  // 组件列表快照
+  EnvironmentStatistics statistics = 14;          // 统计信息
+  map<string, string> labels = 15;                // 标签
+  map<string, string> annotations = 16;           // 注解
+  EnvironmentMetadata metadata = 17;              // 元数据
+  string createdBy = 18;                         // 创建者
+  google.protobuf.Timestamp createdAt = 19;      // 创建时间
+  google.protobuf.Timestamp updatedAt = 20;      // 更新时间
+  repeated ActiveTask activeTasks = 21;           // 当前活跃的任务列表
+}
+
+// 环境关联的活跃任务
+message ActiveTask {
+  string taskId = 1;    // 任务ID
+  string taskType = 2;  // 任务类型："delete" | "sync"
+}
+
+// 环境配置
+message EnvironmentConfig {
+  string namespace = 1;              // K8S Namespace
+  string clusterId = 2;             // 集群ID
+  string region = 3;                 // 地域
+  ResourceQuota resourceQuota = 4;  // 资源配额
+}
+
+// 资源配额
+message ResourceQuota {
+  string maxCpu = 1;        // CPU上限
+  string maxMemory = 2;     // 内存上限
+  string maxStorage = 3;    // 存储上限
+  int32 maxComponents = 4;  // 最大组件数
+}
+
+// 环境组件（快照）
+message EnvironmentComponent {
+  string componentId = 1;    // 组件ID
+  string name = 2;            // 组件名称
+  string category = 3;        // 组件分类
+  string status = 4;          // 组件状态
+  string healthStatus = 5;   // 健康状态
+  string displayName = 6;    // 显示名称
+  string templateId = 7;     // 模板ID
+  string provider = 8;        // 组件提供者（system/DBM/Tencent）
+  string componentType = 9;  // 组件类型
+  string componentRef = 10;  // 组件引用别名
+  string description = 11;    // 组件描述
+
+  // 草稿状态字段
+  bool hasPendingChanges = 20;                  // 是否有待部署变更
+  string pendingChangeType = 21;                // 变更类型：config_update/add/remove
+  google.protobuf.Timestamp lastEditedAt = 22;  // 最后编辑时间
+  string lastEditedBy = 23;                     // 最后编辑人
+}
+
+// 环境统计
+message EnvironmentStatistics {
+  int32 totalComponents = 1;    // 组件总数
+  int32 runningComponents = 2;  // 运行中组件数
+  int32 failedComponents = 3;   // 失败组件数
+  int32 healthScore = 4;        // 健康评分
+}
+
+// 环境元数据
+message EnvironmentMetadata {
+  google.protobuf.Timestamp lastDeployedAt = 1;  // 上次部署时间
+  string lastDeployedBy = 2;                     // 上次部署者
+  int32 deployCount = 3;                          // 部署次数
+}
+
+// 环境模板
+message EnvironmentTemplate {
+  string id = 1;                               // 模板ID
+  string templateId = 2;                      // 模板业务ID
+  string spaceId = 3;                         // 空间ID
+  string name = 4;                             // 模板名称
+  string displayName = 5;                     // 显示名称
+  string description = 6;                      // 描述
+  string version = 7;                          // 版本号
+  string category = 8;                         // 分类
+  string icon = 9;                             // 图标URL
+  string status = 10;                          // 模板状态
+  bool enabled = 11;                           // 是否启用
+  google.protobuf.Struct configSchema = 12;   // 配置Schema
+  google.protobuf.Struct defaultConfig = 13;  // 默认配置
+  repeated TemplateComponent components = 14;  // 组件定义
+  repeated TemplateVariable variables = 15;    // 变量定义
+  repeated string tags = 16;                   // 标签列表
+  TemplateMetadata metadata = 17;              // 元数据
+  int32 usageCount = 18;                      // 使用次数
+  string createdBy = 19;                      // 创建者
+  google.protobuf.Timestamp createdAt = 20;   // 创建时间
+  google.protobuf.Timestamp updatedAt = 21;   // 更新时间
+}
+
+// 模板组件定义
+message TemplateComponent {
+  string refName = 1;                             // 引用名
+  string templateId = 2;                          // 组件模板ID
+  string templateVersion = 3;                     // 组件模板版本
+  string displayName = 4;                         // 显示名称
+  string description = 5;                          // 描述
+  string category = 6;                             // 分类
+  bool required = 7;                               // 是否必需
+  google.protobuf.Struct defaultValues = 8;       // 默认值
+  google.protobuf.Struct valueOverrides = 9;      // 可覆盖参数
+  repeated ComponentDependency dependencies = 10;  // 依赖关系
+}
+
+// 组件依赖定义
+message ComponentDependency {
+  string refName = 1;              // 依赖的组件引用名
+  map<string, string> mapping = 2;  // 输出到输入映射
+  bool required = 3;                // 是否必需依赖
+}
+
+// 模板变量定义
+message TemplateVariable {
+  string name = 1;           // 变量名
+  string description = 2;    // 描述
+  string type = 3;           // 类型
+  string defaultValue = 4;  // 默认值
+  bool required = 5;         // 是否必填
+  bool sensitive = 6;        // 是否敏感
+}
+
+// 模板元数据
+message TemplateMetadata {
+  string author = 1;         // 作者
+  string repository = 2;     // 仓库地址
+  string documentation = 3;  // 文档地址
+}
+
+// 环境拓扑
+message EnvironmentTopology {
+  string environmentId = 1;          // 环境ID
+  repeated TopologyNode nodes = 2;    // 拓扑节点
+  repeated TopologyEdge edges = 3;    // 拓扑边
+  repeated TopologyLevel levels = 4;  // 拓扑层级
+}
+
+// 拓扑节点
+message TopologyNode {
+  string componentId = 1;   // 组件ID
+  string name = 2;           // 组件名称
+  string category = 3;       // 分类
+  string status = 4;         // 状态
+  string healthStatus = 5;  // 健康状态
+  int32 level = 6;           // 层级
+}
+
+// 拓扑边
+message TopologyEdge {
+  string fromComponentId = 1;  // 源组件ID
+  string toComponentId = 2;    // 目标组件ID
+  bool required = 3;             // 是否必需依赖
+}
+
+// 拓扑层级
+message TopologyLevel {
+  int32 level = 1;                    // 层级
+  repeated string componentIds = 2;  // 该层级的组件ID列表
+}
+
+// ==================== 环境管理请求/响应 ====================
+
+// 创建环境请求
+message CreateEnvironmentRequest {
+  string spaceId = 1;             // 空间ID（必填）
+  string name = 2;                 // 环境名称（必填）
+  string displayName = 3;         // 显示名称（必填）
+  string description = 4;          // 描述（可选）
+  EnvironmentConfig config = 5;    // 环境配置（可选）
+  map<string, string> labels = 6;  // 标签（可选）
+}
+
+// 创建环境响应
+message CreateEnvironmentResponse {
+  Environment environment = 1;  // 创建的环境
+  string taskId = 2;           // 关联任务ID
+}
+
+// 基于模板创建环境请求
+message CreateEnvironmentFromTemplateRequest {
+  string spaceId = 1;                // 空间ID（必填）
+  string name = 2;                    // 环境名称（必填）
+  string displayName = 3;            // 显示名称（必填）
+  string description = 4;             // 描述（可选）
+  string templateId = 5;             // 模板ID（必填）
+  string templateVersion = 6;        // 模板版本（可选）
+  EnvironmentConfig config = 7;       // 环境配置覆盖（可选）
+  map<string, string> variables = 8;  // 变量值（可选）
+  map<string, google.protobuf.Struct> componentOverrides = 9;  // 组件配置覆盖
+  map<string, string> labels = 10;  // 标签（可选）
+  bool autoDeploy = 11;            // 是否自动部署
+}
+
+// 克隆环境请求
+message CloneEnvironmentRequest {
+  string spaceId = 1;             // 空间ID（必填）
+  string sourceEnvId = 2;        // 源环境ID（必填）
+  string name = 3;                 // 新环境名称（必填）
+  string displayName = 4;         // 显示名称（必填）
+  string description = 5;          // 描述（可选）
+  EnvironmentConfig config = 6;    // 环境配置覆盖（可选）
+  map<string, string> labels = 7;  // 标签（可选）
+  bool cloneData = 8;             // 是否克隆数据
+  bool autoDeploy = 9;            // 是否自动部署
+}
+
+// 获取环境请求
+message GetEnvironmentRequest {
+  string spaceId = 1;          // 空间ID（必填）
+  string environmentId = 2;    // 环境ID（必填）
+  bool includeComponents = 3;  // 是否包含组件详情
+  bool includeTopology = 4;    // 是否包含拓扑信息
+}
+
+// 获取环境响应
+message GetEnvironmentResponse {
+  Environment environment = 1;       // 环境信息
+  EnvironmentTopology topology = 2;  // 拓扑信息（可选）
+}
+
+// 更新环境请求
+message UpdateEnvironmentRequest {
+  string spaceId = 1;                  // 空间ID（必填）
+  string environmentId = 2;            // 环境ID（必填）
+  string displayName = 3;              // 显示名称（可选）
+  string description = 4;               // 描述（可选）
+  EnvironmentConfig config = 5;         // 环境配置（可选）
+  map<string, string> labels = 6;       // 标签（可选）
+  map<string, string> annotations = 7;  // 注解（可选）
+}
+
+// 更新环境响应
+message UpdateEnvironmentResponse {
+  Environment environment = 1;  // 更新后的环境
+}
+
+// 删除环境请求
+message DeleteEnvironmentRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+  bool force = 3;             // 是否强制删除
+}
+
+// 查询环境列表请求
+message ListEnvironmentsRequest {
+  string spaceId = 1;             // 空间ID（必填）
+  string status = 2;               // 状态过滤
+  string type = 3;                 // 类型过滤
+  string templateId = 4;          // 模板ID过滤
+  map<string, string> labels = 5;  // 标签过滤
+  string keyword = 6;              // 关键词搜索
+  int32 page = 7;                  // 页码
+  int32 pageSize = 8;             // 每页数量
+  string sortBy = 9;              // 排序字段
+  string sortOrder = 10;          // 排序方向
+}
+
+// 查询环境列表响应
+message ListEnvironmentsResponse {
+  repeated Environment environments = 1;  // 环境列表
+  int32 total = 2;                        // 总数
+  int32 page = 3;                         // 当前页码
+  int32 pageSize = 4;                    // 每页数量
+}
+
+// ==================== 生命周期管理请求/响应 ====================
+
+// 组件配置变更
+message ComponentChange {
+  string componentId = 1;                  // 组件ID（必填）
+  google.protobuf.Struct inputConfig = 2;  // 新的输入配置（必填）
+}
+
+// 配置差异项
+message ConfigDiffItem {
+  string field = 1;      // 字段路径（如 resources.cpu）
+  string oldValue = 2;  // 原值
+  string newValue = 3;  // 新值
+  string changeType = 4; // 变更类型：added/removed/modified
+}
+
+// ==================== 配置草稿管理请求/响应 ====================
+
+// 获取环境待部署变更请求
+message GetPendingChangesRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// 获取环境待部署变更响应
+message GetPendingChangesResponse {
+  bool hasPendingChanges = 1;                    // 是否有待部署变更
+  int32 pendingCount = 2;                         // 待部署变更数量
+  repeated ComponentPendingChange changes = 3;    // 变更列表
+}
+
+// 组件待部署变更详情
+message ComponentPendingChange {
+  string componentId = 1;                         // 组件ID
+  string name = 2;                                 // 组件名称
+  string displayName = 3;                         // 显示名称
+  string category = 4;                             // 组件分类
+  string pendingChangeType = 5;                  // 变更类型：config_update/add/remove
+  google.protobuf.Struct currentConfig = 6;      // 当前配置（已部署）
+  google.protobuf.Struct desiredConfig = 7;      // 期望配置（草稿）
+  repeated ConfigDiffItem diff = 8;               // 配置差异列表
+  string lastEditedBy = 9;                       // 最后编辑人
+  google.protobuf.Timestamp lastEditedAt = 10;  // 最后编辑时间
+}
+
+// 丢弃配置草稿请求
+message DiscardConfigDraftRequest {
+  string spaceId = 1;                   // 空间ID（必填）
+  string environmentId = 2;             // 环境ID（必填）
+  repeated string componentIds = 3;     // 组件ID列表（可选，为空则丢弃全部）
+}
+
+// 丢弃配置草稿响应
+message DiscardConfigDraftResponse {
+  repeated string discardedComponentIds = 1;  // 已丢弃的组件ID列表
+  int32 discardedCount = 2;                    // 丢弃数量
+}
+
+// 组件变更预览
+message ComponentChangePreview {
+  string componentId = 1;             // 组件ID
+  string name = 2;                     // 组件名称
+  string displayName = 3;             // 显示名称
+  string category = 4;                 // 组件分类
+  repeated ConfigDiffItem diff = 5;    // 配置差异列表
+}
+
+// 部署层级
+message DeployLevel {
+  int32 level = 1;                    // 层级编号
+  repeated string componentIds = 2;  // 该层级的组件ID列表
+}
+
+// 预览部署请求
+message PreviewDeployRequest {
+  string spaceId = 1;                   // 空间ID（必填）
+  string environmentId = 2;             // 环境ID（必填）
+  repeated ComponentChange changes = 3;  // 组件配置变更列表（必填）
+}
+
+// 预览部署响应
+message PreviewDeployResponse {
+  repeated ComponentChangePreview changes = 1;  // 变更预览列表
+  repeated DeployLevel deployOrder = 2;        // 部署顺序
+  repeated string affectedDependents = 3;      // 受影响的依赖组件ID列表
+}
+
+// 部署环境请求
+message DeployEnvironmentRequest {
+  string spaceId = 1;                   // 空间ID（必填）
+  string environmentId = 2;             // 环境ID（必填）
+  // 方式1：配置变更部署
+  repeated ComponentChange changes = 3;  // 组件配置变更列表（可选）
+  string deployMessage = 4;             // 部署说明（可选）
+  // 方式2：重新部署（使用当前配置）
+  repeated string componentIds = 5;     // 组件ID列表（可选，为空则部署全部）
+  bool includeDependencies = 6;         // 是否包含依赖（默认true）
+  bool force = 7;                        // 是否强制部署（默认false）
+}
+
+// 部署环境响应
+message DeployEnvironmentResponse {
+  string taskId = 1;              // DAG 任务ID
+  Environment environment = 2;    // 环境信息
+  string deleteTaskId = 3;      // 删除任务ID（可选，无删除时为空）
+}
+
+// 停止环境请求
+message StopEnvironmentRequest {
+  string spaceId = 1;                // 空间ID（必填）
+  string environmentId = 2;          // 环境ID（必填）
+  repeated string componentIds = 3;  // 组件ID列表
+  bool graceful = 4;                  // 是否优雅停止
+}
+
+// 停止环境响应
+message StopEnvironmentResponse {
+  string taskId = 1;           // 关联的任务ID
+  Environment environment = 2;  // 环境信息
+}
+
+// 重启环境请求
+message RestartEnvironmentRequest {
+  string spaceId = 1;                // 空间ID（必填）
+  string environmentId = 2;          // 环境ID（必填）
+  repeated string componentIds = 3;  // 组件ID列表
+  bool rolling = 4;                   // 是否滚动重启
+}
+
+// 重启环境响应
+message RestartEnvironmentResponse {
+  string taskId = 1;           // 关联的任务ID
+  Environment environment = 2;  // 环境信息
+}
+
+// 销毁环境请求
+message DestroyEnvironmentRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+  bool force = 3;             // 是否强制销毁
+  bool keepData = 4;         // 是否保留数据
+}
+
+// 销毁环境响应
+message DestroyEnvironmentResponse {
+  string taskId = 1;  // 关联的任务ID
+}
+
+// 归档环境请求
+message ArchiveEnvironmentRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// 恢复归档环境请求
+message UnarchiveEnvironmentRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// ==================== 环境编排请求/响应 ====================
+
+// 获取环境组件列表请求
+message ListEnvironmentComponentsRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+  string category = 3;        // 分类过滤
+  string status = 4;          // 状态过滤
+}
+
+// 获取环境组件列表响应
+message ListEnvironmentComponentsResponse {
+  repeated EnvironmentComponentDetail components = 1;  // 组件列表
+  int32 total = 2;                                     // 总数
+}
+
+// 环境组件详情
+message EnvironmentComponentDetail {
+  string componentId = 1;                    // 组件ID
+  string name = 2;                            // 组件名称
+  string displayName = 3;                    // 显示名称
+  string category = 4;                        // 分类
+  string templateId = 5;                     // 模板ID
+  string status = 6;                          // 状态
+  string healthStatus = 7;                   // 健康状态
+  google.protobuf.Struct outputValues = 8;   // 输出值
+  repeated string dependencies = 9;           // 依赖组件ID列表
+  google.protobuf.Timestamp createdAt = 10;  // 创建时间
+  google.protobuf.Timestamp updatedAt = 11;  // 更新时间
+}
+
+// 获取环境拓扑请求
+message GetEnvironmentTopologyRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// 获取环境拓扑响应
+message GetEnvironmentTopologyResponse {
+  EnvironmentTopology topology = 1;  // 拓扑信息
+}
+
+// ==================== 状态同步请求/响应 ====================
+
+// 同步环境状态请求
+message SyncEnvironmentStatusRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+}
+
+// 同步环境状态响应
+message SyncEnvironmentStatusResponse {
+  Environment environment = 1;   // 同步后的环境
+  int32 updatedComponents = 2;  // 更新的组件数
+}
+
+// 获取环境统计请求
+message GetEnvironmentStatisticsRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（可选）
+}
+
+// 获取环境统计响应
+message GetEnvironmentStatisticsResponse {
+  int32 totalEnvironments = 1;                   // 环境总数
+  int32 runningEnvironments = 2;                 // 运行中环境数
+  int32 stoppedEnvironments = 3;                 // 已停止环境数
+  int32 failedEnvironments = 4;                  // 失败环境数
+  map<string, int32> environmentsByType = 5;    // 按类型统计
+  map<string, int32> environmentsByStatus = 6;  // 按状态统计
+  EnvironmentStatistics envStatistics = 7;       // 单个环境统计
+}
+
+// ==================== 环境模板管理请求/响应 ====================
+
+// 注册模板请求
+message RegisterTemplateRequest {
+  string spaceId = 1;                         // 空间ID（必填）
+  string name = 2;                             // 模板名称（必填）
+  string displayName = 3;                     // 显示名称（必填）
+  string description = 4;                      // 描述
+  string version = 5;                          // 版本号（必填）
+  string category = 6;                         // 分类
+  string icon = 7;                             // 图标URL
+  google.protobuf.Struct configSchema = 8;    // 配置Schema
+  google.protobuf.Struct defaultConfig = 9;   // 默认配置
+  repeated TemplateComponent components = 10;  // 组件定义（必填）
+  repeated TemplateVariable variables = 11;    // 变量定义
+  repeated string tags = 12;                   // 标签列表
+  TemplateMetadata metadata = 13;              // 元数据
+}
+
+// 注册模板响应
+message RegisterTemplateResponse {
+  EnvironmentTemplate template = 1;  // 注册的模板
+}
+
+// 更新模板请求
+message UpdateTemplateRequest {
+  string spaceId = 1;                        // 空间ID（必填）
+  string templateId = 2;                     // 模板ID（必填）
+  string displayName = 3;                    // 显示名称
+  string description = 4;                     // 描述
+  string category = 5;                        // 分类
+  string icon = 6;                            // 图标URL
+  google.protobuf.Struct configSchema = 7;   // 配置Schema
+  google.protobuf.Struct defaultConfig = 8;  // 默认配置
+  repeated TemplateComponent components = 9;  // 组件定义
+  repeated TemplateVariable variables = 10;   // 变量定义
+  repeated string tags = 11;                  // 标签列表
+  TemplateMetadata metadata = 12;             // 元数据
+}
+
+// 更新模板响应
+message UpdateTemplateResponse {
+  EnvironmentTemplate template = 1;  // 更新后的模板
+}
+
+// 获取模板请求
+message GetTemplateRequest {
+  string spaceId = 1;     // 空间ID（必填）
+  string templateId = 2;  // 模板ID（必填）
+}
+
+// 获取模板响应
+message GetTemplateResponse {
+  EnvironmentTemplate template = 1;  // 模板信息
+}
+
+// 查询模板列表请求
+message ListTemplatesRequest {
+  string spaceId = 1;       // 空间ID（必填）
+  string status = 2;         // 状态过滤
+  string category = 3;       // 分类过滤
+  bool enabled = 4;          // 启用状态过滤
+  repeated string tags = 5;  // 标签过滤
+  string keyword = 6;        // 关键词搜索
+  int32 page = 7;            // 页码
+  int32 pageSize = 8;       // 每页数量
+}
+
+// 查询模板列表响应
+message ListTemplatesResponse {
+  repeated EnvironmentTemplate templates = 1;  // 模板列表
+  int32 total = 2;                             // 总数
+  int32 page = 3;                              // 当前页码
+  int32 pageSize = 4;                         // 每页数量
+}
+
+// 发布模板请求
+message PublishTemplateRequest {
+  string spaceId = 1;     // 空间ID（必填）
+  string templateId = 2;  // 模板ID（必填）
+}
+
+// 废弃模板请求
+message DeprecateTemplateRequest {
+  string spaceId = 1;     // 空间ID（必填）
+  string templateId = 2;  // 模板ID（必填）
+  string reason = 3;       // 废弃原因
+}
+
+// 删除模板请求
+message DeleteTemplateRequest {
+  string spaceId = 1;     // 空间ID（必填）
+  string templateId = 2;  // 模板ID（必填）
+  bool force = 3;          // 是否强制删除
+}
+
+// 设置模板启用状态请求
+message SetTemplateEnabledRequest {
+  string spaceId = 1;     // 空间ID（必填）
+  string templateId = 2;  // 模板ID（必填）
+  bool enabled = 3;        // 是否启用（必填）
+}
+
+// 将环境保存为模板请求
+message SaveEnvironmentAsTemplateRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境ID（必填）
+  string name = 3;            // 模板名称（必填）
+  string displayName = 4;    // 显示名称（必填）
+  string description = 5;     // 描述
+  string version = 6;         // 版本号（必填）
+  string category = 7;        // 分类
+  repeated string tags = 8;   // 标签列表
+}
+
+// 将环境保存为模板响应
+message SaveEnvironmentAsTemplateResponse {
+  EnvironmentTemplate template = 1;  // 保存的模板
+}
+
+// ==================== 画布保存 ====================
+
+// 画布保存请求 - 全量提交模式
+message SaveCanvasRequest {
+  string spaceId = 1;                              // 空间ID（必填）
+  string environmentId = 2;                        // 环境ID（必填）
+  repeated CanvasComponentSpec components = 3;     // 画布上的所有组件（全量）
+}
+
+// 画布组件规格（用于提交）
+message CanvasComponentSpec {
+  string componentId = 1;                          // 组件ID（新增时为空，更新时必填）
+  string templateId = 2;                           // 模板ID（必填）
+  string name = 3;                                  // 实例名称（必填）
+  string componentRef = 4;                         // 组件引用别名（用于变量引用）
+  string displayName = 5;                          // 显示名称
+  string description = 6;                           // 描述
+  google.protobuf.Struct inputConfig = 7;          // 输入配置
+  repeated CanvasDependency dependencies = 8;       // 依赖列表
+  string provider = 9;                              // 提供方（如 system/DBM 等），前端选择后透传
+  string instanceType = 10;                        // 实例类型（如 managed/imported/derived）
+}
+
+// 画布依赖定义（简化版，支持通过 ref 引用）
+message CanvasDependency {
+  string componentId = 1;                          // 依赖的组件ID（可选，已有组件）
+  string componentRef = 2;                         // 依赖的组件引用别名（可选，新增组件用）
+  bool isRequired = 3;                             // 是否必需
+}
+
+// 画布保存响应
+message SaveCanvasResponse {
+  repeated EnvironmentComponent components = 1;    // 保存后的完整组件列表
+  repeated CanvasSaveResult results = 2;           // 每个组件的操作结果
+  CanvasSaveSummary summary = 3;                   // 保存汇总
+  
+  // 待部署状态
+  bool hasPendingChanges = 4;                    // 环境是否有待部署变更
+  int32 pendingChangesCount = 5;                 // 待部署变更数量
+}
+
+// 导出环境为 YAML 请求
+message ExportEnvironmentRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string environmentId = 2;  // 环境业务 ID（必填）
+}
+
+// 导出环境为 YAML 响应
+message ExportEnvironmentResponse {
+  string yamlContent = 1;  // manifest YAML 文本
+}
+
+// 从 YAML 导入创建环境请求
+message ImportEnvironmentRequest {
+  string spaceId = 1;         // 目标空间 ID（必填）
+  string yamlContent = 2;     // manifest YAML 文本（必填）
+  string name = 3;             // 可选：覆盖 manifest 中的环境名称
+  string displayName = 4;     // 可选：覆盖 manifest 中的显示名称
+}
+
+// 从 YAML 导入创建环境响应
+message ImportEnvironmentResponse {
+  Environment environment = 1;  // 创建的环境
+}
+
+// 画布保存汇总
+message CanvasSaveSummary {
+  int32 createdCount = 1;                          // 新增数量
+  int32 updatedCount = 2;                          // 更新数量
+  int32 deletedCount = 3;                          // 删除数量
+  int32 unchangedCount = 4;                        // 未变更数量
+  int32 totalCount = 5;                            // 总组件数量
+}
+
+// 单个组件的保存结果
+message CanvasSaveResult {
+  string componentId = 1;                          // 组件ID（新增的会返回生成的ID）
+  string componentRef = 2;                         // 组件引用
+  string name = 3;                                  // 组件名称
+  CanvasOperation operation = 4;                    // 执行的操作
+  bool success = 5;                                 // 是否成功
+  string error = 6;                                 // 错误信息（失败时）
+}
+
+// 画布操作类型
+enum CanvasOperation {
+  CANVAS_OPERATION_UNSPECIFIED = 0;
+  CANVAS_OPERATION_CREATE = 1;                      // 新增
+  CANVAS_OPERATION_UPDATE = 2;                      // 更新
+  CANVAS_OPERATION_DELETE = 3;                      // 删除
+  CANVAS_OPERATION_UNCHANGED = 4;                   // 未变更
+}

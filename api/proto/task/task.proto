@@ -1,0 +1,322 @@
+syntax = "proto3";
+
+package task;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/task;task";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+import "google/api/annotations.proto";
+
+// ==================== 服务定义 ====================
+
+// TaskService 任务服务
+service TaskService {
+  // 创建任务并注册工作流（通常随后需 StartTask 启动执行）
+  rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks"
+      body: "*"
+    };
+  }
+  // 按 task_id 查询单个任务；可选是否附带步骤列表
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/tasks/{taskId}"
+    };
+  }
+  // 按环境、类型、状态等条件分页筛选任务列表
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/tasks"
+    };
+  }
+  // 启动待执行任务（触发工作流调度）
+  rpc StartTask(StartTaskRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{taskId}/start"
+    };
+  }
+  // 取消任务（需当前状态允许取消，否则可能返回业务错误）
+  rpc CancelTask(CancelTaskRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{taskId}/cancel"
+      body: "*"
+    };
+  }
+  // 暂停运行中任务（工作流支持暂停时生效）
+  rpc PauseTask(PauseTaskRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{taskId}/pause"
+      body: "*"
+    };
+  }
+  // 恢复已暂停任务
+  rpc ResumeTask(ResumeTaskRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{taskId}/resume"
+    };
+  }
+  // 重试失败或中断的步骤；可仅重试失败步骤或从指定 step 起重试
+  rpc RetryTask(RetryTaskRequest) returns (RetryTaskResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{taskId}/retry"
+      body: "*"
+    };
+  }
+  // 触发回滚流程；返回新建的 rollback 任务实体
+  rpc RollbackTask(RollbackTaskRequest) returns (RollbackTaskResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{taskId}/rollback"
+      body: "*"
+    };
+  }
+}
+
+// ==================== 任务领域模型 ====================
+
+// Task 任务聚合信息（元数据、DAG、进度、错误与时间戳）
+message Task {
+  string id = 1;                                    // 存储层主键 ID（与 task_id 可能不同）
+  string taskId = 2;                               // 业务任务 ID，路径参数与 FastFlow 实例标识
+  string spaceId = 3;                              // 所属空间 ID
+  string name = 5;                                  // 任务显示名称
+  string description = 6;                           // 任务说明
+  string type = 7;                                  // 类型: environment_deploy | component_action | custom 等
+  string status = 8;                                // 状态，常见: pending/running/success/failed/cancelled/paused（以服务端为准）
+  string priority = 9;                              // 优先级标识（字符串枚举，由服务端约定）
+  TaskTrigger trigger = 10;                         // 触发来源与时间
+  google.protobuf.Struct inputParams = 11;         // 创建时的输入参数快照
+  google.protobuf.Struct outputResult = 12;        // 完成后的输出摘要（结构化）
+  DAGConfig dagConfig = 13;                        // DAG 定义与拓扑、并行组
+  TaskProgress progress = 14;                       // 步骤级进度汇总
+  RetryConfig retryConfig = 15;                    // 任务级重试策略与计数
+  RollbackConfig rollbackConfig = 16;              // 是否允许回滚及关联回滚任务
+  int32 timeoutSeconds = 18;                       // 整任务超时（秒）；0 或未设表示使用默认
+  TaskError error = 19;                             // 终态失败时的错误信息（成功时通常为空）
+  map<string, string> labels = 20;                  // 自定义标签，用于筛选与展示
+  string createdBy = 21;                           // 创建人用户标识
+  google.protobuf.Timestamp createdAt = 22;        // 创建时间
+  google.protobuf.Timestamp updatedAt = 23;        // 最近更新时间
+  google.protobuf.Timestamp startedAt = 24;        // 首次开始执行时间
+  google.protobuf.Timestamp finishedAt = 25;       // 结束时间（成功/失败/取消等终态）
+}
+
+// TaskTrigger 任务触发上下文
+message TaskTrigger {
+  string type = 1;                                  // 触发类型，如 manual/api/schedule
+  string source = 2;                                // 触发来源系统或入口标识
+  string triggeredBy = 3;                          // 触发者用户或主体 ID
+  google.protobuf.Timestamp triggeredAt = 4;       // 触发时间
+}
+
+// DAGConfig DAG 拓扑与 FastFlow 实例关联
+message DAGConfig {
+  string dagId = 1;                                // DAG 模板或定义 ID
+  string dagInstanceId = 2;                       // 工作流实例 ID（常与 task_id 对齐）
+  repeated string topologyOrder = 3;               // 拓扑顺序中的步骤/节点标识列表
+  repeated ParallelGroup parallelGroups = 4;       // 按 level 分组的可并行执行集合
+}
+
+// ParallelGroup 同一拓扑层内可并行的组件步骤
+message ParallelGroup {
+  int32 level = 1;                                  // DAG 层级，从 0 或 1 递增（与拓扑一致）
+  repeated string componentIds = 2;                // 该层并行的组件/步骤关联 ID 列表
+}
+
+// TaskProgress 任务步骤执行进度统计
+message TaskProgress {
+  int32 totalSteps = 1;                            // 总步骤数，≥0
+  int32 completedSteps = 2;                        // 已完成步骤数，0..total_steps
+  int32 failedSteps = 3;                           // 已失败步骤数
+  int32 percentage = 4;                             // 完成百分比 0-100
+}
+
+// RetryConfig 任务级重试配置
+message RetryConfig {
+  int32 maxRetries = 1;                            // 最大重试次数，≥0
+  int32 retryCount = 2;                            // 已发生重试次数
+  int32 retryDelaySeconds = 3;                    // 重试间隔（秒），≥0
+  google.protobuf.Timestamp lastRetryAt = 4;      // 最近一次重试时间
+}
+
+// RollbackConfig 回滚策略与关联任务
+message RollbackConfig {
+  bool enabled = 1;                                 // 是否启用回滚能力
+  bool rollbackOnFailure = 2;                     // 失败时是否自动触发回滚（由策略决定）
+  string rollbackTaskId = 3;                      // 已生成或关联的回滚任务 ID，无则为空
+}
+
+// TaskError 任务级错误摘要
+message TaskError {
+  string code = 1;                                  // 机器可读错误码
+  string message = 2;                               // 人类可读错误说明
+  google.protobuf.Struct details = 3;               // 扩展详情（字段随错误类型变化）
+  string failedStepId = 4;                        // 首个或主要失败步骤 ID
+}
+
+// TaskStep 单个执行步骤的运行时状态
+message TaskStep {
+  string id = 1;                                    // 存储层步骤记录主键
+  string stepId = 2;                               // 步骤业务 ID（工作流内唯一）
+  string taskId = 3;                               // 所属任务 ID
+  string name = 4;                                  // 步骤显示名
+  string description = 5;                           // 步骤说明
+  int32 sequence = 6;                               // 顺序号，用于展示排序
+  int32 level = 7;                                  // DAG 层号，与并行调度一致
+  string action = 8;                                // 操作: create | update | delete 等
+  StepTarget target = 9;                            // 步骤作用的目标资源
+  google.protobuf.Struct inputParams = 10;         // 本步输入参数
+  google.protobuf.Struct outputResult = 11;        // 本步输出结果
+  string status = 12;                               // 步骤状态: pending/running/success/failed/skipped 等
+  StepRetryConfig retryConfig = 13;                // 步骤级重试配置
+  StepError error = 14;                             // 本步失败时的错误
+  repeated StepLog logs = 15;                       // 执行过程日志条目
+  int32 timeoutSeconds = 16;                       // 本步超时（秒）
+  google.protobuf.Timestamp startedAt = 17;       // 本步开始时间
+  google.protobuf.Timestamp finishedAt = 18;       // 本步结束时间
+  int64 durationMs = 19;                           // 耗时（毫秒），未完成时可能为 0
+}
+
+// StepTarget 步骤目标资源描述
+message StepTarget {
+  string type = 1;                                  // 资源类型: component | script | config 等
+  string id = 2;                                    // 目标资源 ID
+  string name = 3;                                  // 目标显示名称
+  string provider = 4;                              // 插件或云厂商等提供者标识
+}
+
+// StepRetryConfig 单步重试上限与已重试次数
+message StepRetryConfig {
+  int32 maxRetries = 1;                            // 本步最大重试次数，≥0
+  int32 retryCount = 2;                            // 本步已重试次数
+}
+
+// StepError 单步执行错误
+message StepError {
+  string code = 1;                                  // 错误码
+  string message = 2;                               // 错误描述
+  string stackTrace = 3;                           // 可选堆栈文本（调试）
+}
+
+// StepLog 步骤执行日志一行
+message StepLog {
+  google.protobuf.Timestamp timestamp = 1;          // 日志时间
+  string level = 2;                                 // 级别: info/warn/error/debug 等
+  string message = 3;                               // 日志正文
+}
+
+// ==================== 步骤规格（创建任务） ====================
+
+// TaskStepSpec 步骤规格定义 — 精简版，服务端根据 action_type + resource_id
+// 自动填充完整信息
+message TaskStepSpec {
+  string actionType = 1;  // FastFlow Action 类型: "component_instance" | "script" | ...
+  string resourceId = 2;  // 资源 ID（如 component_id），服务端据此查询完整信息
+  google.protobuf.Struct overrideParams = 3;  // 可选：覆盖参数（优先级高于 DB 中的值）
+  int32 timeoutSeconds = 4;  // 可选：覆盖超时（0 = 使用默认）
+  StepRetryConfig retryConfig = 5;  // 可选：覆盖重试配置
+}
+
+// ==================== API 请求与响应 ====================
+
+// CreateTaskRequest 创建任务请求体
+message CreateTaskRequest {
+  string name = 2;                                  // 任务名称，必填
+  string description = 3;                           // 任务描述，可选
+  string type = 4;                                  // 类型: environment_deploy | component_action | custom
+  string priority = 5;                              // 优先级，由服务端约定取值
+  repeated TaskStepSpec steps = 6;                  // 步骤规格列表；仅需 action_type+resource_id，服务端补全
+  google.protobuf.Struct variables = 7;             // 全局变量/上下文，写入工作流 Vars
+  RetryConfig retryConfig = 8;                     // 任务级重试策略，可选
+  RollbackConfig rollbackConfig = 9;               // 回滚策略，可选
+  int32 timeoutSeconds = 10;                       // 整任务超时（秒）；0 表示默认
+}
+
+// CreateTaskResponse 创建任务结果
+message CreateTaskResponse {
+  Task task = 1;                                    // 新建任务实体（含初始状态）
+}
+
+// GetTaskRequest 查询单个任务
+message GetTaskRequest {
+  string taskId = 1;                               // 任务 ID，路径与查询一致
+  bool includeSteps = 2;                           // 是否同时返回步骤列表
+}
+
+// GetTaskResponse 查询单个任务结果
+message GetTaskResponse {
+  Task task = 1;                                    // 任务详情
+  repeated TaskStep steps = 2;                      // 当 include_steps 为 true 时填充
+}
+
+// ListTasksRequest 任务列表筛选与分页
+message ListTasksRequest {
+  string environmentId = 2;                        // 按环境 ID 过滤（与任务上下文关联）
+  string type = 3;                                  // 按任务类型过滤，空表示不限
+  string status = 4;                                // 按状态过滤，空表示不限
+  string priority = 5;                              // 按优先级过滤，空表示不限
+  string triggeredBy = 6;                          // 按触发者过滤，空表示不限
+  google.protobuf.Timestamp startTime = 7;         // 创建/开始时间范围下限（含）
+  google.protobuf.Timestamp endTime = 8;           // 时间范围上限（含）
+  string keyword = 9;                               // 名称等关键词模糊搜索，空表示不限
+  int32 page = 10;                                  // 页码，从 1 开始
+  int32 pageSize = 11;                             // 每页条数，≥1，上限由服务端约束
+  string sortBy = 12;                              // 排序字段，如 created_at
+  string sortOrder = 13;                           // 排序方向: asc | desc
+}
+
+// ListTasksResponse 任务列表分页结果
+message ListTasksResponse {
+  repeated Task tasks = 1;                          // 当前页任务列表
+  int32 total = 2;                                  // 命中总数
+  int32 page = 3;                                   // 当前页码
+  int32 pageSize = 4;                              // 每页大小
+}
+
+// StartTaskRequest 启动任务
+message StartTaskRequest {
+  string taskId = 1;                               // 待启动的任务 ID
+}
+
+// CancelTaskRequest 取消任务
+message CancelTaskRequest {
+  string taskId = 1;                               // 要取消的任务 ID
+  string reason = 2;                                // 取消原因，可选，供审计展示
+}
+
+// PauseTaskRequest 暂停任务
+message PauseTaskRequest {
+  string taskId = 1;                               // 要暂停的任务 ID
+  string reason = 2;                                // 暂停原因，可选
+}
+
+// ResumeTaskRequest 恢复任务
+message ResumeTaskRequest {
+  string taskId = 1;                               // 要恢复的任务 ID
+}
+
+// RetryTaskRequest 重试任务
+message RetryTaskRequest {
+  string taskId = 1;                               // 原任务 ID
+  bool retryFailedOnly = 2;                       // true 仅重试失败步骤；false 按 from_step_id 或全量策略
+  string fromStepId = 3;                          // 从指定步骤 ID 起重试，空则按服务端默认
+}
+
+// RetryTaskResponse 重试任务结果
+message RetryTaskResponse {
+  Task task = 1;                                    // 更新后的任务视图
+  string newTaskId = 2;                           // 若产生新任务实例则返回其 ID，否则可与原 task_id 相同或空
+}
+
+// RollbackTaskRequest 回滚任务
+message RollbackTaskRequest {
+  string taskId = 1;                               // 要回滚的源任务 ID
+  string reason = 2;                                // 回滚原因，可选
+}
+
+// RollbackTaskResponse 回滚任务结果
+message RollbackTaskResponse {
+  Task rollbackTask = 1;                           // 新建的回滚任务实体
+}

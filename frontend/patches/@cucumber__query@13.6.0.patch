@@ -1,0 +1,75 @@
+diff --git a/dist/src/Query.js b/dist/src/Query.js
+index 2f0a3cd0507a881ab8df06e47dc074bd99f2f364..5b46997788d19397aba469ef9a662a32b1bcf9ad 100644
+--- a/dist/src/Query.js
++++ b/dist/src/Query.js
+@@ -39,7 +39,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
+ const messages = __importStar(require("@cucumber/messages"));
+ const messages_1 = require("@cucumber/messages");
+ const multimaps_1 = require("@teppeis/multimaps");
+-const lodash_sortby_1 = __importDefault(require("lodash.sortby"));
++const sortBy_1 = __importDefault(require("lodash/sortBy"));
+ const helpers_1 = require("./helpers");
+ class Query {
+     constructor() {
+@@ -322,7 +322,7 @@ class Query {
+             [messages_1.TestStepResultStatus.UNKNOWN]: 0,
+         };
+         for (const testCaseStarted of this.findAllTestCaseStarted()) {
+-            const mostSevereResult = (0, lodash_sortby_1.default)(this.findTestStepFinishedAndTestStepBy(testCaseStarted).map(([testStepFinished]) => testStepFinished.testStepResult), [(testStepResult) => (0, helpers_1.statusOrdinal)(testStepResult.status)]).at(-1);
++            const mostSevereResult = (0, sortBy_1.default)(this.findTestStepFinishedAndTestStepBy(testCaseStarted).map(([testStepFinished]) => testStepFinished.testStepResult), [(testStepResult) => (0, helpers_1.statusOrdinal)(testStepResult.status)]).at(-1);
+             if (mostSevereResult) {
+                 result[mostSevereResult.status]++;
+             }
+@@ -339,7 +339,7 @@ class Query {
+         return [...this.pickleStepById.values()];
+     }
+     findAllTestCaseStarted() {
+-        return (0, lodash_sortby_1.default)([...this.testCaseStartedById.values()].filter((testCaseStarted) => {
++        return (0, sortBy_1.default)([...this.testCaseStartedById.values()].filter((testCaseStarted) => {
+             const testCaseFinished = this.testCaseFinishedByTestCaseStartedId.get(testCaseStarted.id);
+             // only include if not yet finished OR won't be retried
+             return !(testCaseFinished === null || testCaseFinished === void 0 ? void 0 : testCaseFinished.willBeRetried);
+@@ -350,7 +350,7 @@ class Query {
+     }
+     findAllTestCaseStartedGroupedByFeature() {
+         const results = new Map();
+-        (0, lodash_sortby_1.default)(this.findAllTestCaseStarted().map((testCaseStarted) => [this.findLineageBy(testCaseStarted), testCaseStarted]), [([lineage]) => lineage.gherkinDocument.uri]).forEach(([{ feature }, testCaseStarted]) => {
++        (0, sortBy_1.default)(this.findAllTestCaseStarted().map((testCaseStarted) => [this.findLineageBy(testCaseStarted), testCaseStarted]), [([lineage]) => lineage.gherkinDocument.uri]).forEach(([{ feature }, testCaseStarted]) => {
+             var _a;
+             results.set(feature, [...((_a = results.get(feature)) !== null && _a !== void 0 ? _a : []), testCaseStarted]);
+         });
+@@ -378,7 +378,7 @@ class Query {
+         return this.meta;
+     }
+     findMostSevereTestStepResultBy(testCaseStarted) {
+-        return (0, lodash_sortby_1.default)(this.findTestStepFinishedAndTestStepBy(testCaseStarted).map(([testStepFinished]) => testStepFinished.testStepResult), [(testStepResult) => (0, helpers_1.statusOrdinal)(testStepResult.status)]).at(-1);
++        return (0, sortBy_1.default)(this.findTestStepFinishedAndTestStepBy(testCaseStarted).map(([testStepFinished]) => testStepFinished.testStepResult), [(testStepResult) => (0, helpers_1.statusOrdinal)(testStepResult.status)]).at(-1);
+     }
+     findNameOf(pickle, namingStrategy) {
+         const lineage = this.findLineageBy(pickle);
+diff --git a/package.json b/package.json
+index a6621e1fc0317c6166945df52dbf14427ff97d10..0160c9f70fb7a4539b48e9796f123b64cd39319e 100644
+--- a/package.json
++++ b/package.json
+@@ -61,7 +61,7 @@
+   },
+   "dependencies": {
+     "@teppeis/multimaps": "3.0.0",
+-    "lodash.sortby": "^4.7.0"
++    "lodash": "^4.17.21"
+   },
+   "overrides": {
+     "@cucumber/messages": "28.1.0"
+diff --git a/src/Query.ts b/src/Query.ts
+index 706380cee4b97def789c6df729409b6c10eb87ec..34ad007a086111e1b61fd52a292628c01d9ba930 100644
+--- a/src/Query.ts
++++ b/src/Query.ts
+@@ -27,7 +27,7 @@ import {
+   TimeConversion,
+ } from '@cucumber/messages'
+ import { ArrayMultimap } from '@teppeis/multimaps'
+-import sortBy from 'lodash.sortby'
++import sortBy from 'lodash/sortBy'
+ 
+ import { assert, statusOrdinal } from './helpers'
+ import { Lineage, NamingStrategy } from './Lineage'

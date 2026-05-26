@@ -1,0 +1,99 @@
+# Platform Plugin Server Configuration
+
+service:
+  name: bk-env-governance.platform-plugin
+  version: v1.0.0
+
+server:
+  grpc:
+    address: 0.0.0.0
+    port: 8081
+    client_dial_timeout: 5s
+    client_timeout: 30s
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+  http:
+    address: 0.0.0.0
+    port: 8080
+    metric_port: 8082
+    server_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+    client_tls:
+      cert_file: ""
+      key_file: ""
+      ca_file: ""
+
+# BCS API 配置
+bcs:
+  # BCS Gateway 地址，用于直连 K8s API
+  gateway_host: https://kubernetes.example.com
+  # BCS API 地址，用于获取集群信息等
+  api_url: https://kubernetes.example.com
+  # 是否跳过 TLS 证书校验（仅建议开发/排障场景使用）
+  insecure_skip_verify: false
+  # 敏感配置：仅通过环境变量或 Helm Secret 注入，勿在配置文件中填写
+  token: ""
+  timeout: 30s
+  # K8s 客户端限流配置
+  qps: 100
+  burst: 100
+
+# 插件管理器配置（用于注册和心跳）
+plugin_manager:
+  address: plugin-server:8081
+  heartbeat_interval: 30s
+  register_on_start: true
+
+# 组件服务配置（用于模版自注册）
+component_service:
+  # component-service 的 gRPC 地址
+  address: environment-server:8081
+  # 系统级公共空间 ID，模版注册到该空间
+  system_space_id: "-"
+  # 是否在启动时自动注册组件模版
+  register_on_start: true
+  # 单次请求超时时间
+  timeout: 30s
+
+# 组件模板暴露开关（按 provider + component_type 粒度控制）
+# 未配置的组件默认视为 disabled
+components:
+  system:
+    cluster:
+      enabled: true
+    namespace:
+      enabled: true
+    etcd:
+      enabled: true
+    mysql:
+      enabled: true
+    helm_release:
+      enabled: true
+
+# 插件信息
+plugin:
+  name: platform-plugin
+  display_name: Platform Plugin
+  description: Platform 类型插件，管理开源版 K8S 资源（Cluster/Namespace/Etcd/MySQL/Helm Release）
+  type: platform
+  version: v1.0.0
+
+log:
+  level: debug
+  format: json
+  output: stdout
+  enable_caller: true
+  enable_stacktrace: false
+
+trace:
+  enabled: false
+  endpoint: ""
+  token: ""

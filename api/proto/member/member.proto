@@ -1,0 +1,412 @@
+syntax = "proto3";
+
+package member;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/member;member";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/api/annotations.proto";
+
+// MemberService 成员服务
+service MemberService {
+  // ==================== 成员管理 ====================
+
+  // 添加成员
+  rpc AddMember(AddMemberRequest) returns (AddMemberResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/members"
+      body: "*"
+    };
+  }
+
+  // 移除成员
+  rpc RemoveMember(RemoveMemberRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/members/{userId}"
+    };
+  }
+
+  // 获取成员详情
+  rpc GetMember(GetMemberRequest) returns (GetMemberResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/members/{userId}"
+    };
+  }
+
+  // 更新成员信息（角色/权限范围）
+  rpc UpdateMember(UpdateMemberRequest) returns (UpdateMemberResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/members/{userId}"
+      body: "*"
+    };
+  }
+
+  // 查询空间成员列表
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/members"
+    };
+  }
+
+  // 批量添加成员
+  rpc BatchAddMembers(BatchAddMembersRequest)
+      returns (BatchAddMembersResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/members/batch"
+      body: "*"
+    };
+  }
+
+  // 批量移除成员
+  rpc BatchRemoveMembers(BatchRemoveMembersRequest)
+      returns (BatchRemoveMembersResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/members/batch"
+      body: "*"
+    };
+  }
+
+  // ==================== 角色管理 ====================
+
+  // 获取角色列表
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/roles"
+    };
+  }
+
+  // 获取角色详情
+  rpc GetRole(GetRoleRequest) returns (GetRoleResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/roles/{roleCode}"
+    };
+  }
+
+  // ==================== 权限校验 ====================
+
+  // 校验权限
+  rpc CheckPermission(CheckPermissionRequest)
+      returns (CheckPermissionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/permissions/check"
+      body: "*"
+    };
+  }
+
+  // 批量校验权限
+  rpc BatchCheckPermissions(BatchCheckPermissionsRequest)
+      returns (BatchCheckPermissionsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/permissions/batch-check"
+      body: "*"
+    };
+  }
+
+  // 获取用户在空间内的权限列表
+  rpc GetUserPermissions(GetUserPermissionsRequest)
+      returns (GetUserPermissionsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/users/{userId}/permissions"
+    };
+  }
+
+  // ==================== 用户空间查询 ====================
+
+  // 获取用户所属空间列表
+  rpc ListUserSpaces(ListUserSpacesRequest) returns (ListUserSpacesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/users/{userId}/spaces"
+    };
+  }
+
+  // 获取用户可访问的环境列表
+  rpc ListUserEnvironments(ListUserEnvironmentsRequest)
+      returns (ListUserEnvironmentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/users/{userId}/environments"
+    };
+  }
+}
+
+// ==================== 数据结构定义 ====================
+
+// 成员信息
+message Member {
+  string id = 1;                              // 成员记录ID
+  string spaceId = 2;                        // 空间ID
+  string userId = 3;                         // 用户ID
+  string userName = 4;                       // 用户名称
+  string userEmail = 5;                      // 用户邮箱
+  string role = 6;                            // 角色代码
+  MemberScope scope = 7;                      // 权限范围
+  string status = 8;                          // 成员状态
+  string invitedBy = 9;                      // 邀请人
+  google.protobuf.Timestamp joinedAt = 10;   // 加入时间
+  google.protobuf.Timestamp expiresAt = 11;  // 过期时间
+  google.protobuf.Timestamp createdAt = 12;  // 创建时间
+  google.protobuf.Timestamp updatedAt = 13;  // 更新时间
+}
+
+// 成员权限范围
+message MemberScope {
+  string type = 1;                      // 范围类型：space/environment
+  repeated string environmentIds = 2;  // 授权的环境ID列表
+}
+
+// 角色信息
+message Role {
+  string id = 1;                    // 角色ID
+  string code = 2;                  // 角色代码
+  string name = 3;                  // 角色名称
+  string description = 4;           // 角色描述
+  string scopeType = 5;            // 适用范围类型
+  repeated string permissions = 6;  // 权限列表
+  bool isSystem = 7;               // 是否系统角色
+}
+
+// ==================== 成员管理请求/响应 ====================
+
+// 添加成员请求
+message AddMemberRequest {
+  string spaceId = 1;                       // 空间ID（必填）
+  string userId = 2;                        // 用户ID（必填）
+  string userName = 3;                      // 用户名称（必填）
+  string userEmail = 4;                     // 用户邮箱（可选）
+  string role = 5;                           // 角色代码（必填）
+  MemberScope scope = 6;                     // 权限范围（必填）
+  google.protobuf.Timestamp expiresAt = 7;  // 过期时间（可选，用于临时授权）
+}
+
+// 添加成员响应
+message AddMemberResponse {
+  Member member = 1;  // 添加的成员信息
+}
+
+// 移除成员请求
+message RemoveMemberRequest {
+  string spaceId = 1;  // 空间ID（必填）
+  string userId = 2;   // 用户ID（必填）
+}
+
+// 获取成员请求
+message GetMemberRequest {
+  string spaceId = 1;  // 空间ID（必填）
+  string userId = 2;   // 用户ID（必填）
+}
+
+// 获取成员响应
+message GetMemberResponse {
+  Member member = 1;  // 成员信息
+}
+
+// 更新成员请求
+message UpdateMemberRequest {
+  string spaceId = 1;                       // 空间ID（必填）
+  string userId = 2;                        // 用户ID（必填）
+  string role = 3;                           // 新角色代码（可选）
+  MemberScope scope = 4;                     // 新权限范围（可选）
+  google.protobuf.Timestamp expiresAt = 5;  // 新过期时间（可选）
+}
+
+// 更新成员响应
+message UpdateMemberResponse {
+  Member member = 1;  // 更新后的成员信息
+}
+
+// 查询成员列表请求
+message ListMembersRequest {
+  string spaceId = 1;  // 空间ID（必填）
+  string role = 2;      // 角色过滤（可选）
+  string status = 3;    // 状态过滤（可选）
+  string environmentId = 4;  // 环境ID过滤（可选，查询有权访问该环境的成员）
+  string keyword = 5;   // 关键字搜索（用户名/邮箱）
+  int32 page = 6;       // 页码
+  int32 pageSize = 7;  // 每页数量
+}
+
+// 查询成员列表响应
+message ListMembersResponse {
+  repeated Member members = 1;  // 成员列表
+  int32 total = 2;              // 总数
+  int32 page = 3;               // 当前页码
+  int32 pageSize = 4;          // 每页数量
+}
+
+// 批量添加成员请求
+message BatchAddMembersRequest {
+  string spaceId = 1;                 // 空间ID（必填）
+  repeated AddMemberItem members = 2;  // 待添加的成员列表
+}
+
+// 批量添加成员项
+message AddMemberItem {
+  string userId = 1;     // 用户ID
+  string userName = 2;   // 用户名称
+  string userEmail = 3;  // 用户邮箱
+  string role = 4;        // 角色代码
+  MemberScope scope = 5;  // 权限范围
+}
+
+// 批量添加成员响应
+message BatchAddMembersResponse {
+  int32 successCount = 1;                    // 成功数量
+  int32 failedCount = 2;                     // 失败数量
+  repeated BatchAddMemberResult results = 3;  // 详细结果
+}
+
+// 批量添加结果项
+message BatchAddMemberResult {
+  string userId = 1;        // 用户ID
+  bool success = 2;          // 是否成功
+  string errorCode = 3;     // 错误码（失败时）
+  string errorMessage = 4;  // 错误信息（失败时）
+  Member member = 5;         // 成员信息（成功时）
+}
+
+// 批量移除成员请求
+message BatchRemoveMembersRequest {
+  string spaceId = 1;           // 空间ID（必填）
+  repeated string userIds = 2;  // 用户ID列表
+}
+
+// 批量移除成员响应
+message BatchRemoveMembersResponse {
+  int32 successCount = 1;                       // 成功数量
+  int32 failedCount = 2;                        // 失败数量
+  repeated BatchRemoveMemberResult results = 3;  // 详细结果
+}
+
+// 批量移除结果项
+message BatchRemoveMemberResult {
+  string userId = 1;        // 用户ID
+  bool success = 2;          // 是否成功
+  string errorCode = 3;     // 错误码（失败时）
+  string errorMessage = 4;  // 错误信息（失败时）
+}
+
+// ==================== 角色管理请求/响应 ====================
+
+// 获取角色列表请求
+message ListRolesRequest {
+  string scopeType = 1;  // 范围类型过滤（可选）：space/environment
+}
+
+// 获取角色列表响应
+message ListRolesResponse {
+  repeated Role roles = 1;  // 角色列表
+}
+
+// 获取角色详情请求
+message GetRoleRequest {
+  string roleCode = 1;  // 角色代码（必填）
+}
+
+// 获取角色详情响应
+message GetRoleResponse {
+  Role role = 1;  // 角色信息
+}
+
+// ==================== 权限校验请求/响应 ====================
+
+// 权限校验请求
+message CheckPermissionRequest {
+  string spaceId = 1;    // 空间ID（必填）
+  string userId = 2;     // 用户ID（必填）
+  string permission = 3;  // 权限代码（必填）
+  string resourceType = 4;  // 资源类型（可选）：space/environment/component
+  string resourceId = 5;  // 资源ID（可选）
+}
+
+// 权限校验响应
+message CheckPermissionResponse {
+  bool allowed = 1;          // 是否允许
+  string role = 2;           // 用户角色
+  string deniedReason = 3;  // 拒绝原因（不允许时）
+}
+
+// 批量权限校验请求
+message BatchCheckPermissionsRequest {
+  string spaceId = 1;                      // 空间ID（必填）
+  string userId = 2;                       // 用户ID（必填）
+  repeated PermissionCheckItem checks = 3;  // 待检查的权限列表
+}
+
+// 权限检查项
+message PermissionCheckItem {
+  string permission = 1;     // 权限代码
+  string resourceType = 2;  // 资源类型
+  string resourceId = 3;    // 资源ID
+}
+
+// 批量权限校验响应
+message BatchCheckPermissionsResponse {
+  repeated PermissionCheckResult results = 1;  // 检查结果列表
+}
+
+// 权限检查结果
+message PermissionCheckResult {
+  string permission = 1;     // 权限代码
+  string resourceType = 2;  // 资源类型
+  string resourceId = 3;    // 资源ID
+  bool allowed = 4;          // 是否允许
+}
+
+// 获取用户权限列表请求
+message GetUserPermissionsRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string userId = 2;         // 用户ID（必填）
+  string environmentId = 3;  // 环境ID（可选，获取特定环境的权限）
+}
+
+// 获取用户权限列表响应
+message GetUserPermissionsResponse {
+  string role = 1;                  // 用户角色
+  MemberScope scope = 2;            // 权限范围
+  repeated string permissions = 3;  // 权限列表
+}
+
+// ==================== 用户空间查询请求/响应 ====================
+
+// 获取用户所属空间列表请求
+message ListUserSpacesRequest {
+  string userId = 1;   // 用户ID（必填）
+  string role = 2;      // 角色过滤（可选）
+  int32 page = 3;       // 页码
+  int32 pageSize = 4;  // 每页数量
+}
+
+// 获取用户所属空间列表响应
+message ListUserSpacesResponse {
+  repeated UserSpaceInfo spaces = 1;  // 空间列表
+  int32 total = 2;                    // 总数
+  int32 page = 3;                     // 当前页码
+  int32 pageSize = 4;                // 每页数量
+}
+
+// 用户空间信息
+message UserSpaceInfo {
+  string spaceId = 1;                      // 空间ID
+  string spaceName = 2;                    // 空间名称
+  string role = 3;                          // 用户角色
+  MemberScope scope = 4;                    // 权限范围
+  google.protobuf.Timestamp joinedAt = 5;  // 加入时间
+}
+
+// 获取用户可访问环境列表请求
+message ListUserEnvironmentsRequest {
+  string spaceId = 1;  // 空间ID（必填）
+  string userId = 2;   // 用户ID（必填）
+}
+
+// 获取用户可访问环境列表响应
+message ListUserEnvironmentsResponse {
+  repeated UserEnvironmentInfo environments = 1;  // 环境列表
+}
+
+// 用户环境信息
+message UserEnvironmentInfo {
+  string environmentId = 1;        // 环境ID
+  string environmentName = 2;      // 环境名称
+  repeated string permissions = 3;  // 该环境的权限列表
+}

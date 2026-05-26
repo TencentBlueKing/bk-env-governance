@@ -1,0 +1,30 @@
+# Migration Configuration (Local with K8s port-forward)
+
+service:
+  name: bk-env-governance.environment
+  version: v1.0.0
+
+server:
+  grpc:
+    address: 0.0.0.0
+    port: 8081
+  http:
+    address: 0.0.0.0
+    port: 8080
+
+database:
+  driver: mysql
+  host: 127.0.0.1
+  port: 33306
+  username: bk_env_user
+  password: bk_env_password
+  database: bk_env_governance
+  charset: utf8mb4
+  max_idle_conns: 10
+  max_open_conns: 100
+  conn_max_lifetime: 1h
+
+log:
+  level: info
+  format: json
+  output: stdout

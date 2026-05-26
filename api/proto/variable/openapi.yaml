@@ -1,0 +1,1152 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: VariableService API
+    description: VariableService 变量服务
+    version: 0.0.1
+paths:
+    /api/v1/spaces/{spaceId}/encryption-keys/rotate:
+        post:
+            tags:
+                - VariableService
+            description: 轮转加密密钥
+            operationId: VariableService_RotateEncryptionKey
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RotateEncryptionKeyRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RotateEncryptionKeyResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables:
+        get:
+            tags:
+                - VariableService
+            description: 查询变量列表
+            operationId: VariableService_ListVariables
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: scope
+                  in: query
+                  schema:
+                    type: string
+                - name: scopeId
+                  in: query
+                  schema:
+                    type: string
+                - name: type
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: sortBy
+                  in: query
+                  schema:
+                    type: string
+                - name: sortOrder
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListVariablesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - VariableService
+            description: 创建变量
+            operationId: VariableService_CreateVariable
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateVariableRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateVariableResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/batch:
+        put:
+            tags:
+                - VariableService
+            description: 批量更新变量
+            operationId: VariableService_BatchUpdateVariables
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchUpdateVariablesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchUpdateVariablesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - VariableService
+            description: 批量创建变量
+            operationId: VariableService_BatchCreateVariables
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchCreateVariablesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchCreateVariablesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - VariableService
+            description: 批量删除变量
+            operationId: VariableService_BatchDeleteVariables
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BatchDeleteVariablesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BatchDeleteVariablesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/export:
+        post:
+            tags:
+                - VariableService
+            description: 导出变量
+            operationId: VariableService_ExportVariables
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ExportVariablesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ExportVariablesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/import:
+        post:
+            tags:
+                - VariableService
+            description: 导入变量
+            operationId: VariableService_ImportVariables
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ImportVariablesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ImportVariablesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/render:
+        post:
+            tags:
+                - VariableService
+            description: 渲染模板
+            operationId: VariableService_RenderTemplate
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RenderTemplateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RenderTemplateResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/resolve:
+        post:
+            tags:
+                - VariableService
+            description: 解析变量（获取继承合并后的变量集）
+            operationId: VariableService_ResolveVariables
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ResolveVariablesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ResolveVariablesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/validate:
+        post:
+            tags:
+                - VariableService
+            description: 校验变量值
+            operationId: VariableService_ValidateVariable
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ValidateVariableRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ValidateVariableResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/{variableId}:
+        get:
+            tags:
+                - VariableService
+            description: 获取变量
+            operationId: VariableService_GetVariable
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: variableId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: scope
+                  in: query
+                  schema:
+                    type: string
+                - name: scopeId
+                  in: query
+                  schema:
+                    type: string
+                - name: key
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetVariableResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - VariableService
+            description: 更新变量
+            operationId: VariableService_UpdateVariable
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: variableId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateVariableRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateVariableResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - VariableService
+            description: 删除变量
+            operationId: VariableService_DeleteVariable
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: variableId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: changeReason
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/{variableId}/history:
+        get:
+            tags:
+                - VariableService
+            description: 获取变量历史
+            operationId: VariableService_GetVariableHistory
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: variableId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetVariableHistoryResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/{variableId}/rollback:
+        post:
+            tags:
+                - VariableService
+            description: 回滚变量
+            operationId: VariableService_RollbackVariable
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: variableId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RollbackVariableRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RollbackVariableResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/variables/{variableId}/secret:
+        post:
+            tags:
+                - VariableService
+            description: 获取解密后的敏感变量值（需要特殊权限）
+            operationId: VariableService_GetSecretValue
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: variableId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/GetSecretValueRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetSecretValueResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        BatchCreateVariablesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                scope:
+                    type: string
+                scopeId:
+                    type: string
+                variables:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CreateVariableItem'
+            description: 批量创建变量请求
+        BatchCreateVariablesResponse:
+            type: object
+            properties:
+                successCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BatchVariableResult'
+            description: 批量创建变量响应
+        BatchDeleteResult:
+            type: object
+            properties:
+                variableId:
+                    type: string
+                success:
+                    type: boolean
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+            description: 批量删除结果
+        BatchDeleteVariablesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                variableIds:
+                    type: array
+                    items:
+                        type: string
+                changeReason:
+                    type: string
+            description: 批量删除变量请求
+        BatchDeleteVariablesResponse:
+            type: object
+            properties:
+                successCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BatchDeleteResult'
+            description: 批量删除变量响应
+        BatchUpdateVariablesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                variables:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/UpdateVariableItem'
+                changeReason:
+                    type: string
+            description: 批量更新变量请求
+        BatchUpdateVariablesResponse:
+            type: object
+            properties:
+                successCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BatchVariableResult'
+            description: 批量更新变量响应
+        BatchVariableResult:
+            type: object
+            properties:
+                key:
+                    type: string
+                success:
+                    type: boolean
+                errorCode:
+                    type: string
+                errorMessage:
+                    type: string
+                variable:
+                    $ref: '#/components/schemas/Variable'
+            description: 批量变量操作结果
+        CreateVariableItem:
+            type: object
+            properties:
+                key:
+                    type: string
+                value:
+                    type: string
+                type:
+                    type: string
+                description:
+                    type: string
+            description: 创建变量项
+        CreateVariableRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                scope:
+                    type: string
+                scopeId:
+                    type: string
+                key:
+                    type: string
+                value:
+                    type: string
+                type:
+                    type: string
+                description:
+                    type: string
+                defaultValue:
+                    type: string
+                validation:
+                    $ref: '#/components/schemas/VariableValidation'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 创建变量请求
+        CreateVariableResponse:
+            type: object
+            properties:
+                variable:
+                    $ref: '#/components/schemas/Variable'
+            description: 创建变量响应
+        ExportVariablesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                scope:
+                    type: string
+                scopeId:
+                    type: string
+                format:
+                    type: string
+                includeSecrets:
+                    type: boolean
+            description: 导出变量请求
+        ExportVariablesResponse:
+            type: object
+            properties:
+                content:
+                    type: string
+                format:
+                    type: string
+                variableCount:
+                    type: integer
+                    format: int32
+            description: 导出变量响应
+        GetSecretValueRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                variableId:
+                    type: string
+                purpose:
+                    type: string
+            description: 获取解密值请求
+        GetSecretValueResponse:
+            type: object
+            properties:
+                value:
+                    type: string
+            description: 获取解密值响应
+        GetVariableHistoryResponse:
+            type: object
+            properties:
+                records:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/VariableHistoryRecord'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 获取变量历史响应
+        GetVariableResponse:
+            type: object
+            properties:
+                variable:
+                    $ref: '#/components/schemas/Variable'
+            description: 获取变量响应
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        ImportVariableResult:
+            type: object
+            properties:
+                key:
+                    type: string
+                action:
+                    type: string
+                errorMessage:
+                    type: string
+            description: 导入变量结果
+        ImportVariablesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                scope:
+                    type: string
+                scopeId:
+                    type: string
+                content:
+                    type: string
+                format:
+                    type: string
+                conflictStrategy:
+                    type: string
+            description: 导入变量请求
+        ImportVariablesResponse:
+            type: object
+            properties:
+                createdCount:
+                    type: integer
+                    format: int32
+                updatedCount:
+                    type: integer
+                    format: int32
+                skippedCount:
+                    type: integer
+                    format: int32
+                failedCount:
+                    type: integer
+                    format: int32
+                results:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ImportVariableResult'
+            description: 导入变量响应
+        ListVariablesResponse:
+            type: object
+            properties:
+                variables:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Variable'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询变量列表响应
+        RenderTemplateRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                componentId:
+                    type: string
+                template:
+                    type: string
+                extraVars:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 渲染模板请求
+        RenderTemplateResponse:
+            type: object
+            properties:
+                rendered:
+                    type: string
+                missingVars:
+                    type: array
+                    items:
+                        type: string
+                usedVars:
+                    type: array
+                    items:
+                        type: string
+            description: 渲染模板响应
+        ResolveVariablesRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                environmentId:
+                    type: string
+                componentId:
+                    type: string
+                keys:
+                    type: array
+                    items:
+                        type: string
+                includeSecrets:
+                    type: boolean
+            description: 解析变量请求
+        ResolveVariablesResponse:
+            type: object
+            properties:
+                variables:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ResolvedVariable'
+            description: 解析变量响应
+        ResolvedVariable:
+            type: object
+            properties:
+                key:
+                    type: string
+                value:
+                    type: string
+                type:
+                    type: string
+                sourceScope:
+                    type: string
+                sourceScopeId:
+                    type: string
+                isOverridden:
+                    type: boolean
+                isEncrypted:
+                    type: boolean
+            description: 解析后的变量（含来源信息）
+        RollbackVariableRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                variableId:
+                    type: string
+                targetVersion:
+                    type: integer
+                    format: int32
+                changeReason:
+                    type: string
+            description: 回滚变量请求
+        RollbackVariableResponse:
+            type: object
+            properties:
+                variable:
+                    $ref: '#/components/schemas/Variable'
+            description: 回滚变量响应
+        RotateEncryptionKeyRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                newKeyId:
+                    type: string
+            description: 轮转加密密钥请求
+        RotateEncryptionKeyResponse:
+            type: object
+            properties:
+                newKeyId:
+                    type: string
+                rotatedCount:
+                    type: integer
+                    format: int32
+            description: 轮转加密密钥响应
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        UpdateVariableItem:
+            type: object
+            properties:
+                variableId:
+                    type: string
+                value:
+                    type: string
+            description: 更新变量项
+        UpdateVariableRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                variableId:
+                    type: string
+                value:
+                    type: string
+                description:
+                    type: string
+                defaultValue:
+                    type: string
+                validation:
+                    $ref: '#/components/schemas/VariableValidation'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                changeReason:
+                    type: string
+            description: 更新变量请求
+        UpdateVariableResponse:
+            type: object
+            properties:
+                variable:
+                    $ref: '#/components/schemas/Variable'
+            description: 更新变量响应
+        ValidateVariableRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                variableId:
+                    type: string
+                validation:
+                    $ref: '#/components/schemas/VariableValidation'
+                value:
+                    type: string
+            description: 校验变量值请求
+        ValidateVariableResponse:
+            type: object
+            properties:
+                valid:
+                    type: boolean
+                errors:
+                    type: array
+                    items:
+                        type: string
+            description: 校验变量值响应
+        Variable:
+            type: object
+            properties:
+                id:
+                    type: string
+                spaceId:
+                    type: string
+                scope:
+                    type: string
+                scopeId:
+                    type: string
+                key:
+                    type: string
+                value:
+                    type: string
+                type:
+                    type: string
+                description:
+                    type: string
+                isEncrypted:
+                    type: boolean
+                defaultValue:
+                    type: string
+                validation:
+                    $ref: '#/components/schemas/VariableValidation'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                version:
+                    type: integer
+                    format: int32
+                createdBy:
+                    type: string
+                updatedBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+            description: 变量信息
+        VariableHistoryRecord:
+            type: object
+            properties:
+                id:
+                    type: string
+                variableId:
+                    type: string
+                version:
+                    type: integer
+                    format: int32
+                key:
+                    type: string
+                value:
+                    type: string
+                type:
+                    type: string
+                changeType:
+                    type: string
+                changedBy:
+                    type: string
+                changedAt:
+                    type: string
+                    format: date-time
+                changeReason:
+                    type: string
+            description: 变量历史记录
+        VariableValidation:
+            type: object
+            properties:
+                required:
+                    type: boolean
+                pattern:
+                    type: string
+                minLength:
+                    type: integer
+                    format: int32
+                maxLength:
+                    type: integer
+                    format: int32
+                enumValues:
+                    type: array
+                    items:
+                        type: string
+            description: 变量校验规则
+tags:
+    - name: VariableService
