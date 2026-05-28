@@ -102,3 +102,6 @@ pre-*-bkcodeai
 .worktrees/
 
 user-config.json
+
+### PreCI ###
+.codecc
