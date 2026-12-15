@@ -141,7 +141,8 @@ service DependencyService {
     };
   }
 
-  // 更新依赖映射
+  // 更新依赖映射。
+  // 曾设计为边级映射 API；主路径未接入。倾向删除（避免与 input_config 双真相源）。
   rpc UpdateDependencyMappings(UpdateDependencyMappingsRequest)
       returns (google.protobuf.Empty) {
     option (google.api.http) = {
@@ -197,17 +198,21 @@ service DependencyService {
 
 // 依赖关系
 message Dependency {
-  string componentId = 1;                  // 依赖的组件ID
-  string componentRef = 2;                 // 组件引用名（用于渲染）
-  bool isRequired = 3;                     // 是否必需依赖
-  repeated DependencyMapping mappings = 4;  // 输出映射列表
+  string componentId = 1;   // 依赖的组件ID
+  string componentRef = 2;  // 组件引用名（用于渲染）
+  bool isRequired = 3;      // 是否必需依赖
+  // 曾设计为边级 output→input 映射（05-dependency-service / DAG FR-011）。
+  // 未落地：CanvasDependency 无此字段，转换层丢弃；真传值靠 input_config
+  // 的 {{ .ref.field }}。倾向删除（含 DependencyMapping / 相关 RPC），
+  // 避免与 input_config 模板双真相源。
+  repeated DependencyMapping mappings = 4;
 }
 
-// 依赖映射
+// 依赖映射（曾设计；未接入主路径）。倾向随 mappings 删除，勿当作现行 SSOT。
 message DependencyMapping {
-  string targetField = 1;                  // 目标字段路径
-  string sourceExpression = 2;             // 源表达式
-  google.protobuf.Value defaultValue = 3;  // 默认值
+  string targetField = 1;                   // 目标字段路径（下游 input）
+  string sourceExpression = 2;              // 源表达式（如 {{ .mysql.host }}）
+  google.protobuf.Value defaultValue = 3;   // 上游缺失时的默认值
 }
 
 // 依赖图节点
@@ -223,10 +228,11 @@ message DependencyGraphNode {
 
 // 依赖图边
 message DependencyGraphEdge {
-  string fromComponentId = 1;             // 源组件ID（被依赖方）
-  string toComponentId = 2;               // 目标组件ID（依赖方）
-  bool isRequired = 3;                     // 是否必需依赖
-  repeated DependencyMapping mappings = 4;  // 映射配置
+  string fromComponentId = 1;  // 源组件ID（被依赖方）
+  string toComponentId = 2;    // 目标组件ID（依赖方）
+  bool isRequired = 3;         // 是否必需依赖
+  // 同 Dependency.mappings（倾向删除）
+  repeated DependencyMapping mappings = 4;
 }
 
 // 依赖图
@@ -268,8 +274,9 @@ message DependencyChainNode {
   string status = 4;                        // 组件状态
   string healthStatus = 5;                 // 健康状态
   int32 depth = 6;                          // 深度
-  bool isRequired = 7;                     // 是否必需依赖
-  repeated DependencyMapping mappings = 8;  // 映射配置
+  bool isRequired = 7;                      // 是否必需依赖
+  // 同 Dependency.mappings（倾向删除）
+  repeated DependencyMapping mappings = 8;
 }
 
 // 渲染警告
@@ -465,10 +472,10 @@ message RemoveDependencyRequest {
   string dependencyComponentId = 2;  // 依赖的组件ID（必填）
 }
 
-// 更新依赖映射请求
+// 更新依赖映射请求（倾向随 mappings 删除）
 message UpdateDependencyMappingsRequest {
-  string componentId = 1;                  // 组件ID（必填）
-  string dependencyComponentId = 2;       // 依赖的组件ID（必填）
+  string componentId = 1;                   // 组件ID（必填）
+  string dependencyComponentId = 2;         // 依赖的组件ID（必填）
   repeated DependencyMapping mappings = 3;  // 新映射配置（必填）
 }
 

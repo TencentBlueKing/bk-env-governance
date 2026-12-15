@@ -233,6 +233,37 @@ func TestReadFileOrFlags_WithFileAndConflict(t *testing.T) {
 	assert.Contains(t, err.Error(), "--name")
 }
 
+func TestValidateNoFieldFlags_SpaceScopedAllowed(t *testing.T) {
+	// 测试场景：-f 与 --space-scoped 同时设置不应报错（路由类 flag）
+	cmd := &cobra.Command{Use: "test"}
+	cmd.Flags().StringP("file", "f", "", "resource file")
+	cmd.Flags().String("space", "", "space")
+	cmd.Flags().Bool("space-scoped", false, "space scoped")
+
+	require.NoError(t, cmd.Flags().Set("file", "test.yaml"))
+	require.NoError(t, cmd.Flags().Set("space", "my-space"))
+	require.NoError(t, cmd.Flags().Set("space-scoped", "true"))
+
+	err := ValidateNoFieldFlags(cmd)
+
+	assert.NoError(t, err)
+}
+
+func TestValidateNoFieldFlags_SpaceScopedWithFieldFlagStillConflicts(t *testing.T) {
+	// 测试场景：-f + --space-scoped 合法，但字段 flag 仍应报冲突
+	cmd := newTestCmd()
+	cmd.Flags().Bool("space-scoped", false, "space scoped")
+
+	require.NoError(t, cmd.Flags().Set("file", "test.yaml"))
+	require.NoError(t, cmd.Flags().Set("space-scoped", "true"))
+	require.NoError(t, cmd.Flags().Set("name", "conflict"))
+
+	err := ValidateNoFieldFlags(cmd)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--name")
+}
+
 // --- Additional coverage: multiple conflicting field flags ---
 
 func TestValidateNoFieldFlags_MultipleConflicts_ReportsFirst(t *testing.T) {

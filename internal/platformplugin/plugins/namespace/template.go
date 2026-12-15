@@ -2,6 +2,8 @@
 package namespace
 
 import (
+	"fmt"
+
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/plugin"
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/types"
 )
@@ -11,10 +13,20 @@ var NamespaceTemplateMeta = plugin.ComponentTemplateMeta{
 	Name:          "namespace",
 	DisplayName:   "Kubernetes 命名空间",
 	Description:   "K8S 原生 Namespace 资源，提供工作负载的逻辑隔离空间。支持创建新命名空间或导入已有命名空间。",
-	Version:       "v1.0.1",
+	Version:       "v1.0.3",
 	Category:      plugin.CategoryBase,
 	ComponentType: types.ComponentTypeNamespace,
+	Layer:         "resource",
 	Tags:          []string{"namespace", "kubernetes", "infrastructure"},
+}
+
+// BcsProjectCodePlaceholder 前缀模板中代表环境 BCS 项目 code 的占位符，由画布替换成真实值。
+const BcsProjectCodePlaceholder = "{bcs_project_code}"
+
+// sharedNamePrefix 共享集群实际 Namespace 名的前缀。
+// 插件拼真实名与画布预览共用此处，避免两端各写一份前缀规则。
+func sharedNamePrefix(bcsProjectCode string) string {
+	return fmt.Sprintf("ieg-%s-", bcsProjectCode)
 }
 
 // clusterIDRules 集群 ID 校验规则（各 Schema 共用）
@@ -116,8 +128,21 @@ func namespaceManagedCreateInputSchema() map[string]interface{} {
 	return map[string]interface{}{
 		"type":     "object",
 		"required": []string{"cluster_id", "name"},
-		"ui:order": []string{"cluster_id", "name", "labels", "annotations"},
+		"ui:order": []string{"cluster_mode", "cluster_id", "name", "labels", "annotations"},
 		"properties": map[string]interface{}{
+			"cluster_mode": map[string]interface{}{
+				"type":    "string",
+				"title":   "集群模式",
+				"default": types.ClusterModeIndependent,
+				"ui:component": map[string]interface{}{
+					"name": "select",
+					"datasource": []map[string]interface{}{
+						{"label": "独立集群", "value": types.ClusterModeIndependent},
+						{"label": "共享集群", "value": types.ClusterModeShared},
+					},
+				},
+			},
+			// TODO: 按环境绑定的 BCS 项目与 cluster_mode（共享/独立）拉取可选集群，改为下拉，不再手填。
 			"cluster_id": map[string]interface{}{
 				"type":     "string",
 				"title":    "BCS 集群 ID",
@@ -127,11 +152,14 @@ func namespaceManagedCreateInputSchema() map[string]interface{} {
 				},
 			},
 			"name": map[string]interface{}{
-				"type":     "string",
-				"title":    "命名空间名称",
-				"ui:rules": dns1123Rules(),
+				"type":        "string",
+				"title":       "命名空间名称",
+				"description": "共享集群会自动加 ieg-{环境BCS项目}- 前缀。",
+				"ui:rules":    dns1123Rules(),
 				"ui:component": map[string]interface{}{
 					"placeholder": "须符合 DNS-1123 规范，如 my-namespace",
+					// 供画布在共享模式下回显实际名称，占位符由环境 BCS 项目 code 替换。
+					"sharedNamePrefixTemplate": sharedNamePrefix(BcsProjectCodePlaceholder),
 				},
 			},
 			"labels": map[string]interface{}{

@@ -75,7 +75,7 @@ async function ensureComponentTemplate(spaceId: string): Promise<void> {
 }
 
 /**
- * 导航到 DAG 编辑器（创建环境第二步）
+ * 创建测试环境后直接打开独立编辑器
  */
 async function navigateToDagEditor(page: any, spaceName: string, envName: string) {
   const space = await waitForReachableSpaceByName(spaceName);
@@ -84,57 +84,15 @@ async function navigateToDagEditor(page: any, spaceName: string, envName: string
   // 确保组件模板存在
   await ensureComponentTemplate(spaceId);
 
-  await page.goto(`/spaces/${spaceId}/create-env`);
-  await page.waitForLoadState('networkidle');
-
-  // 填写基本信息并进入第二步
-  const nameItem = page.locator('.bk-form-item').filter({ hasText: '环境名称' });
-  await nameItem.locator('input').fill(envName);
-  const displayItem = page.locator('.bk-form-item').filter({ hasText: '显示名称' });
-  await displayItem.locator('input').fill(`${envName}-display`);
-  const nextBtn = page.getByRole('button', { name: /保存并下一步|下一步/ }).first();
-  await expect(nextBtn).toBeVisible();
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    const createEnvRespPromise = page
-      .waitForResponse(
-        resp => {
-          const req = resp.request();
-          return req.method() === 'POST' && new RegExp(`/api/v1/spaces/${spaceId}/environments$`).test(resp.url());
-        },
-        { timeout: 10000 },
-      )
-      .catch(() => null);
-    await nextBtn.click();
-    const createEnvResp = await createEnvRespPromise;
-    if (!createEnvResp) {
-      throw new Error('进入 DAG 第二步时未捕获到创建环境接口请求');
-    }
-    if (createEnvResp.ok()) {
-      break;
-    }
-    const body = await createEnvResp.text();
-    const isSpaceNotReady = createEnvResp.status() === 404 && body.includes('ENV-NF-002');
-    const isServiceUnavailable = createEnvResp.status() >= 500 || body.includes('UNAVAILABLE');
-    if ((isSpaceNotReady || isServiceUnavailable) && attempt < 5) {
-      await page.waitForTimeout(800 * attempt);
-      continue;
-    }
-    throw new Error(`创建环境失败: ${createEnvResp.status()} ${body}`);
-  }
-  await expect
-    .poll(
-      async () => {
-        const hasDag = await page
-          .locator('.dag-editor-wrapper, .dag-canvas, .x6-graph')
-          .first()
-          .isVisible()
-          .catch(() => false);
-        const stepTwo = /[?&]step=2(?:&|$)/.test(page.url());
-        return hasDag || stepTwo;
-      },
-      { timeout: 12000 },
-    )
-    .toBeTruthy();
+  const response = await page.request.post(`${API_BASE}/api/v1/spaces/${spaceId}/environments`, {
+    data: { name: envName, displayName: envName },
+  });
+  expect(response.ok()).toBeTruthy();
+  const body = await response.json();
+  const env = body.data?.environment ?? body.environment;
+  const id = env?.environmentId ?? env?.environment_id;
+  expect(id).toBeTruthy();
+  await page.goto(`/spaces/${spaceId}/envs/${id}/edit`);
 }
 
 // ==================== DAG 编辑器导航步骤 ====================
@@ -228,87 +186,11 @@ Given('我进入包含可选依赖连线的 DAG 编辑器', async ({ page }) => 
 
 /**
  * 从组件面板拖拽第一个可用组件到画布指定位置
- * 使用手动事件分发确保 dataTransfer 数据正确传递
  */
 async function dragFirstComponentToCanvas(page: any, targetX: number, targetY: number) {
-  // 等待组件面板中出现可拖拽项（ComponentCategory 渲染为 .category-item）
-  const componentItem = page.locator('.component-panel .category-item, .side-panel .category-item').first();
-  await expect(componentItem).toBeVisible({ timeout: 10000 });
-
-  const canvasEl = page.locator('.dag-canvas .dag-container, .dag-canvas').first();
-  await expect(canvasEl).toBeVisible({ timeout: 5000 });
-
-  // 获取组件项的文本信息，用于在 evaluate 中构造 dataTransfer 数据
-  // ComponentCategory 的 dragstart 处理器会把 item 的 JSON 序列化到 dataTransfer
-  // 我们在 evaluate 中手动触发 dragstart → dragover → drop 事件链
-  const itemBox = await componentItem.boundingBox();
-  const canvasBox = await canvasEl.boundingBox();
-
-  if (!itemBox || !canvasBox) return;
-
-  // 方案：使用 Playwright 原生 dragTo 先尝试
-  // 如果组件面板的 dragstart handler 绑定到了 Vue 组件，Playwright 的 dragTo 应该能触发它
-  await componentItem.dragTo(canvasEl, {
-    targetPosition: { x: targetX, y: targetY },
-  });
-
-  // 等待 X6 节点渲染
-  await page.waitForTimeout(800);
-
-  // 检查是否有节点出现，如果没有，使用 evaluate 方式兜底
-  const nodeCount = await page.locator('.x6-node').count();
-  if (nodeCount === 0) {
-    // dragTo 未能正确传递 dataTransfer 数据，使用手动事件分发
-    await page.evaluate(
-      ({ itemRect, canvasRect, tx, ty }: any) => {
-        // 找到组件面板中第一个 category-item
-        const item = document.querySelector('.component-panel .category-item, .side-panel .category-item');
-        const canvas = document.querySelector('.dag-canvas .dag-container') || document.querySelector('.dag-canvas');
-        if (!item || !canvas) return;
-
-        // 从 item 的 dragstart handler 获取模板数据
-        // category-item 有 draggable="true"，Vue 绑定了 @dragstart
-        // 手动触发 dragstart 获取 dataTransfer 数据
-        const dt = new DataTransfer();
-        const dragStartEvent = new DragEvent('dragstart', {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer: dt,
-        });
-        item.dispatchEvent(dragStartEvent);
-
-        // 触发 dragover 和 drop
-        const dropX = canvasRect.x + tx;
-        const dropY = canvasRect.y + ty;
-
-        const dragOverEvent = new DragEvent('dragover', {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer: dt,
-          clientX: dropX,
-          clientY: dropY,
-        });
-        canvas.dispatchEvent(dragOverEvent);
-
-        const dropEvent = new DragEvent('drop', {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer: dt,
-          clientX: dropX,
-          clientY: dropY,
-        });
-        canvas.dispatchEvent(dropEvent);
-      },
-      {
-        itemRect: itemBox,
-        canvasRect: canvasBox,
-        tx: targetX,
-        ty: targetY,
-      },
-    );
-    // 等待 X6 节点渲染
-    await page.waitForTimeout(800);
-  }
+  const item = page.locator('.component-panel .category-item').first();
+  const canvas = page.locator('.x6-graph').first();
+  await item.dragTo(canvas, { targetPosition: { x: targetX, y: targetY } });
 }
 
 /**

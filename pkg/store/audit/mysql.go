@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -115,6 +116,15 @@ func (s *mysqlAuditLogStore) List(ctx context.Context, opts *AuditLogListOptions
 	}
 	if opts.Result != "" {
 		query = query.Where("result = ?", opts.Result)
+	}
+	if kw := strings.TrimSpace(opts.Keyword); kw != "" {
+		pattern := "%" + escapeLikePattern(kw) + "%"
+		query = query.Where(
+			`(resource_name LIKE ? ESCAPE '!' OR resource_id LIKE ? ESCAPE '!' `+
+				`OR operator_username LIKE ? ESCAPE '!' OR operator_display_name LIKE ? ESCAPE '!' `+
+				`OR error_message LIKE ? ESCAPE '!' OR request_id LIKE ? ESCAPE '!' OR trace_id LIKE ? ESCAPE '!')`,
+			pattern, pattern, pattern, pattern, pattern, pattern, pattern,
+		)
 	}
 	if opts.StartTime != nil {
 		query = query.Where("created_at >= ?", opts.StartTime)
@@ -620,6 +630,12 @@ func (s *mysqlAlertStore) CountByStatus(ctx context.Context, status string) (int
 		Where("status = ?", status).
 		Count(&count).Error
 	return count, err
+}
+
+// escapeLikePattern 转义 LIKE 通配符，配合 ESCAPE '!' 防止通配符注入并兼容 MySQL 与 SQLite。
+func escapeLikePattern(raw string) string {
+	r := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+	return r.Replace(raw)
 }
 
 // CountUnresolved counts unresolved alerts.

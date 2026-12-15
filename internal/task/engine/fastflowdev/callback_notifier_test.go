@@ -4,10 +4,12 @@ package fastflowdev
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
+	"github.com/Tencent/bk-env-governance/pkg/store/taskengine"
 )
 
 type notifierMetaMock struct {
@@ -28,6 +30,10 @@ func (m *notifierMetaMock) GetByEngineDagInsID(context.Context, string) (*model.
 	return nil, nil
 }
 
+func (m *notifierMetaMock) List(context.Context, *taskengine.ListFilter) ([]taskengine.TaskListItem, int64, error) {
+	return nil, 0, nil
+}
+
 func (m *notifierMetaMock) Update(context.Context, *model.TaskEngineMetadata) error { return nil }
 
 func (m *notifierMetaMock) TryTransitionStatus(context.Context, string, string, string, string) (bool, error) {
@@ -39,6 +45,14 @@ func (m *notifierMetaMock) TryClaimCallbackNotified(ctx context.Context, project
 		return m.tryClaim(ctx, projectID, taskID)
 	}
 	return false, nil
+}
+
+func (m *notifierMetaMock) TryResetForRetry(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (m *notifierMetaMock) RestoreAfterRetryError(context.Context, string, string, string, string, bool, *time.Time) error {
+	return nil
 }
 
 func TestNotifyWorkflowEndIfUnclaimed_InvokesOnEndOnlyWhenClaimed(t *testing.T) {

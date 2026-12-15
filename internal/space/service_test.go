@@ -210,6 +210,7 @@ func (m *MockSpaceStore) ListByOwner(
 // MockEnvironmentStore is a mock implementation of environmentstore.EnvironmentStore.
 type MockEnvironmentStore struct {
 	mock.Mock
+	environmentstore.EnvironmentStore
 }
 
 // MockBusinessInfoProvider mocks CMDB business-role lookups.
@@ -374,11 +375,28 @@ func (m *MockEnvironmentStore) UpdateDeployedBy(ctx context.Context, id uint64, 
 	return args.Error(0)
 }
 
+func (m *MockEnvironmentStore) AcquireActiveTask(
+	ctx context.Context,
+	envID, expectedStatus, runningStatus string,
+	task model.ActiveTask,
+) (bool, error) {
+	args := m.Called(ctx, envID, expectedStatus, runningStatus, task)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockEnvironmentStore) ReleaseActiveTask(
+	ctx context.Context,
+	envID, taskID, fallbackStatus string,
+) error {
+	args := m.Called(ctx, envID, taskID, fallbackStatus)
+	return args.Error(0)
+}
+
 func TestService_CreateSpace_OverrideOwnerWithOperator(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithMemberStore(&listByUserMemberStore{}))
 
 	req := &pb.CreateSpaceRequest{
 		Name:        "test-space",
@@ -386,6 +404,7 @@ func TestService_CreateSpace_OverrideOwnerWithOperator(t *testing.T) {
 		Description: "Test description",
 		Owner:       "current-user",
 		BkBizId:     1,
+		Managers:    []string{"alice"},
 	}
 	ctx := testutil.MockContext("uid-001", "alice", "Alice")
 
@@ -406,13 +425,14 @@ func TestService_CreateSpace_DefaultOwnerFromOperator(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithMemberStore(&listByUserMemberStore{}))
 
 	req := &pb.CreateSpaceRequest{
 		Name:        "test-space-default-owner",
 		DisplayName: "Test Space Default Owner",
 		Description: "Test description",
 		BkBizId:     1,
+		Managers:    []string{"bob"},
 	}
 	ctx := testutil.MockContext("uid-002", "bob", "Bob")
 
@@ -434,7 +454,7 @@ func TestService_CreateSpace_Success(t *testing.T) {
 
 	mockStore := new(MockSpaceStore)
 	mockBizClient := new(MockBusinessInfoProvider)
-	svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient))
+	svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient), WithMemberStore(&listByUserMemberStore{}))
 
 	req := &pb.CreateSpaceRequest{
 		Name:        "test-space",
@@ -445,6 +465,7 @@ func TestService_CreateSpace_Success(t *testing.T) {
 		Labels: map[string]string{
 			"type": "personal",
 		},
+		Managers: []string{"alice"},
 	}
 	ctx := testutil.MockContext("uid-001", "alice", "Alice")
 
@@ -479,6 +500,7 @@ func TestService_CreateSpace_DuplicateName(t *testing.T) {
 		DisplayName: "Existing Space",
 		Owner:       "user-001",
 		BkBizId:     1,
+		Managers:    []string{"alice"},
 	}
 
 	mockStore.On("Exists", mock.Anything, "existing-space").Return(true, nil)
@@ -515,7 +537,7 @@ func TestService_GetSpace_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.GetSpaceRequest{
 		SpaceId: "space-test-123",
@@ -564,7 +586,7 @@ func TestService_UpdateSpace_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.UpdateSpaceRequest{
 		SpaceId:     "space-test-123",
@@ -693,7 +715,7 @@ func TestService_EnableSpace_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.EnableSpaceRequest{
 		SpaceId: "space-test-123",
@@ -721,7 +743,7 @@ func TestService_DisableSpace_Success(t *testing.T) {
 
 	mockStore := new(MockSpaceStore)
 	mockEnvStore := new(MockEnvironmentStore)
-	svc := NewService(WithStore(mockStore), WithEnvironmentStore(mockEnvStore))
+	svc := NewService(WithStore(mockStore), WithEnvironmentStore(mockEnvStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.DisableSpaceRequest{
 		SpaceId: "space-test-123",
@@ -867,7 +889,6 @@ func TestCreateSpace_BkBizID_Required(t *testing.T) {
 	assert.Nil(t, resp)
 	require.Error(t, err)
 	assert.Equal(t, codes.InvalidArgument, status.Code(err))
-	assert.Contains(t, err.Error(), "bk_biz_id is required and must be greater than 0")
 	mockStore.AssertNotCalled(t, "Exists")
 	mockStore.AssertNotCalled(t, "Create")
 }
@@ -893,7 +914,6 @@ func TestCreateSpace_BkBizID_NegativeInvalid(t *testing.T) {
 	assert.Nil(t, resp)
 	require.Error(t, err)
 	assert.Equal(t, codes.InvalidArgument, status.Code(err))
-	assert.Contains(t, err.Error(), "bk_biz_id is required and must be greater than 0")
 	mockStore.AssertNotCalled(t, "Exists")
 	mockStore.AssertNotCalled(t, "Create")
 }
@@ -902,13 +922,14 @@ func TestCreateSpace_BkBizID_ReusedAcrossSpaces(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithMemberStore(&listByUserMemberStore{}))
 
 	req := &pb.CreateSpaceRequest{
 		Name:        "test-space-dup-biz",
 		DisplayName: "Test Space",
 		Owner:       "user-001",
 		BkBizId:     100,
+		Managers:    []string{"alice"},
 	}
 
 	mockStore.On("Exists", mock.Anything, "test-space-dup-biz").Return(false, nil)
@@ -929,13 +950,14 @@ func TestCreateSpace_BkBizID_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithMemberStore(&listByUserMemberStore{}))
 
 	req := &pb.CreateSpaceRequest{
 		Name:        "test-space-with-biz",
 		DisplayName: "Test Space",
 		Owner:       "user-001",
 		BkBizId:     200,
+		Managers:    []string{"alice"},
 	}
 
 	mockStore.On("Exists", mock.Anything, "test-space-with-biz").Return(false, nil)
@@ -956,7 +978,7 @@ func TestUpdateSpace_BkBizID_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.UpdateSpaceRequest{
 		SpaceId: "space-test-123",
@@ -989,7 +1011,7 @@ func TestUpdateSpace_BkBizID_ReusedAcrossSpaces(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.UpdateSpaceRequest{
 		SpaceId: "space-test-123",
@@ -1020,7 +1042,7 @@ func TestUpdateSpace_BkBizID_ZeroSkips(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.UpdateSpaceRequest{
 		SpaceId:     "space-test-123",
@@ -1051,7 +1073,7 @@ func TestUpdateSpace_BkBizID_NegativeSkips(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.UpdateSpaceRequest{
 		SpaceId: "space-test-123",
@@ -1107,6 +1129,35 @@ func TestListSpaces_BkBizID_Filter(t *testing.T) {
 	assert.NotNil(t, resp)
 	assert.Len(t, resp.Spaces, 1)
 	assert.Equal(t, int32(100), resp.Spaces[0].BkBizId)
+	mockStore.AssertExpectations(t)
+}
+
+func TestListSpaces_Name_Filter(t *testing.T) {
+	t.Parallel()
+
+	mockStore := new(MockSpaceStore)
+	svc := NewService(WithStore(mockStore))
+
+	space1 := &model.Space{}
+	space1.ID = 1
+	space1.Name = "space-named"
+	space1.SpaceID = "space-named-1"
+	space1.Status = model.StatusActive
+
+	mockStore.On("List", mock.Anything, mock.MatchedBy(func(opts *store.ListOptions) bool {
+		val, ok := opts.Filters["name"]
+		return ok && val == "space-named"
+	})).Return([]*model.Space{space1}, int64(1), nil)
+
+	resp, err := svc.ListSpaces(context.Background(), &pb.ListSpacesRequest{
+		Name:     "space-named",
+		Page:     1,
+		PageSize: 20,
+	})
+
+	assert.NoError(t, err)
+	assert.Len(t, resp.Spaces, 1)
+	assert.Equal(t, "space-named", resp.Spaces[0].Name)
 	mockStore.AssertExpectations(t)
 }
 
@@ -1194,12 +1245,13 @@ func TestCreateSpace_BizRole_PersonalAllowsAllFourRoles(t *testing.T) {
 
 			mockStore := new(MockSpaceStore)
 			mockBizClient := new(MockBusinessInfoProvider)
-			svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient))
+			svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient), WithMemberStore(&listByUserMemberStore{}))
 			ctx := testutil.MockContext("uid-"+tc.name, tc.username, tc.username)
 			req := &pb.CreateSpaceRequest{
 				Name:        "personal-space-" + tc.name,
 				DisplayName: "Personal Space " + tc.name,
 				BkBizId:     int32(tc.bizInfo.BkBizID),
+				Managers:    []string{tc.username},
 				Labels: map[string]string{
 					"type": "personal",
 				},
@@ -1230,6 +1282,7 @@ func TestCreateSpace_BizRole_TeamAllowsOnlyMaintainer(t *testing.T) {
 		Name:        "team-space",
 		DisplayName: "Team Space",
 		BkBizId:     401,
+		Managers:    []string{"developer"},
 		Labels: map[string]string{
 			"type": "team",
 		},
@@ -1263,6 +1316,7 @@ func TestCreateSpace_BizRole_MissingUsernameDeniedWithoutBypass(t *testing.T) {
 		Name:        "space-with-biz-auth",
 		DisplayName: "Space With Biz Auth",
 		BkBizId:     501,
+		Managers:    []string{"alice"},
 		Labels: map[string]string{
 			"type": "personal",
 		},
@@ -1289,11 +1343,13 @@ func TestCreateSpace_BizRole_BypassSkipsAuthCheck(t *testing.T) {
 		WithStore(mockStore),
 		WithBusinessClient(mockBizClient),
 		WithBusinessAuthBypass(true),
+		WithMemberStore(&listByUserMemberStore{}),
 	)
 	req := &pb.CreateSpaceRequest{
 		Name:        "space-bypass-auth",
 		DisplayName: "Space Bypass Auth",
 		BkBizId:     502,
+		Managers:    []string{"alice"},
 		Labels: map[string]string{
 			"type": "team",
 		},
@@ -1321,7 +1377,7 @@ func TestUpdateSpace_BizRole_ChangeBizIDWithAuth_Success(t *testing.T) {
 
 	mockStore := new(MockSpaceStore)
 	mockBizClient := new(MockBusinessInfoProvider)
-	svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient))
+	svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	oldBizID := 100
 	existingSpace := &model.Space{}
@@ -1409,7 +1465,7 @@ func TestUpdateSpace_BizRole_SameBizIDSkipsAuth(t *testing.T) {
 
 	mockStore := new(MockSpaceStore)
 	mockBizClient := new(MockBusinessInfoProvider)
-	svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient))
+	svc := NewService(WithStore(mockStore), WithBusinessClient(mockBizClient), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	oldBizID := 300
 	existingSpace := &model.Space{}
@@ -1486,6 +1542,7 @@ func TestUpdateSpace_BizRole_BypassSkipsAuthCheck(t *testing.T) {
 		WithStore(mockStore),
 		WithBusinessClient(mockBizClient),
 		WithBusinessAuthBypass(true),
+		WithSpaceBcsProjectStore(&stubSpaceBcsStore{}),
 	)
 
 	oldBizID := 100

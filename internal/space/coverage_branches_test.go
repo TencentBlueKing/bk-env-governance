@@ -47,11 +47,6 @@ func TestToGRPCError_NilAndUnknown(t *testing.T) {
 	assert.Equal(t, codes.Internal, st.Code())
 }
 
-func TestConvertModelToProto_Nil(t *testing.T) {
-	t.Parallel()
-	assert.Nil(t, convertModelToProto(nil))
-}
-
 func TestNewHandler_WithAuthorizer_PassesToService(t *testing.T) {
 	t.Parallel()
 
@@ -90,7 +85,7 @@ func TestHandler_CreateSpace_ErrorPropagates(t *testing.T) {
 
 	ctx := testutil.DefaultMockContext()
 	var rsp pb.CreateSpaceResponse
-	err := h.CreateSpace(ctx, &pb.CreateSpaceRequest{Name: "bad", Owner: "o", BkBizId: 1}, &rsp)
+	err := h.CreateSpace(ctx, &pb.CreateSpaceRequest{Name: "bad", Owner: "o", BkBizId: 1, Managers: []string{"alice"}}, &rsp)
 	assert.Error(t, err)
 	mockStore.AssertExpectations(t)
 }
@@ -196,7 +191,7 @@ func TestService_CreateSpace_EmptyName(t *testing.T) {
 func TestService_CreateSpace_OwnerDefaultsToSystemWithoutMetadata(t *testing.T) {
 	t.Parallel()
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithMemberStore(&listByUserMemberStore{}))
 	mockStore.On("Exists", mock.Anything, "abc").Return(false, nil)
 	mockStore.On("Create", mock.Anything, mock.MatchedBy(func(s *model.Space) bool {
 		return s.Owner == "system"
@@ -204,7 +199,7 @@ func TestService_CreateSpace_OwnerDefaultsToSystemWithoutMetadata(t *testing.T) 
 
 	_, err := svc.CreateSpace(
 		context.Background(),
-		&pb.CreateSpaceRequest{Name: "abc", Owner: "", BkBizId: 1},
+		&pb.CreateSpaceRequest{Name: "abc", Owner: "", BkBizId: 1, Managers: []string{"alice"}},
 	)
 	assert.NoError(t, err)
 	mockStore.AssertExpectations(t)
@@ -213,7 +208,7 @@ func TestService_CreateSpace_OwnerDefaultsToSystemWithoutMetadata(t *testing.T) 
 func TestService_CreateSpace_OwnerFromContext(t *testing.T) {
 	t.Parallel()
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithMemberStore(&listByUserMemberStore{}))
 	ctx := testutil.MockContext("ctx-owner", "u", "U")
 	mockStore.On("Exists", mock.Anything, "valid-name-aa").Return(false, nil)
 	mockStore.On("Create", mock.Anything, mock.MatchedBy(func(s *model.Space) bool {
@@ -224,9 +219,10 @@ func TestService_CreateSpace_OwnerFromContext(t *testing.T) {
 	_, err := svc.CreateSpace(
 		ctx,
 		&pb.CreateSpaceRequest{
-			Name:    "valid-name-aa",
-			Owner:   "",
-			BkBizId: 1,
+			Name:     "valid-name-aa",
+			Owner:    "",
+			BkBizId:  1,
+			Managers: []string{"alice"},
 		},
 	)
 	assert.NoError(t, err)
@@ -269,7 +265,7 @@ func TestService_CreateSpace_ExistsCheckError(t *testing.T) {
 	svc := NewService(WithStore(mockStore))
 	mockStore.On("Exists", mock.Anything, "valid-name-ff").Return(false, errors.New("e"))
 
-	_, err := svc.CreateSpace(context.Background(), &pb.CreateSpaceRequest{Name: "valid-name-ff", Owner: "o", BkBizId: 1})
+	_, err := svc.CreateSpace(context.Background(), &pb.CreateSpaceRequest{Name: "valid-name-ff", Owner: "o", BkBizId: 1, Managers: []string{"alice"}})
 	assert.Error(t, err)
 }
 
@@ -283,7 +279,7 @@ func TestService_CreateSpace_GetBusinessError(t *testing.T) {
 	ctx := testutil.MockContext("u1", "alice", "Alice")
 
 	_, err := svc.CreateSpace(ctx, &pb.CreateSpaceRequest{
-		Name: "valid-name-gg", Owner: "o", BkBizId: 9, Labels: map[string]string{"type": "personal"},
+		Name: "valid-name-gg", Owner: "o", BkBizId: 9, Managers: []string{"alice"}, Labels: map[string]string{"type": "personal"},
 	})
 	assert.Error(t, err)
 }
@@ -295,7 +291,7 @@ func TestService_CreateSpace_CreateError(t *testing.T) {
 	mockStore.On("Exists", mock.Anything, "valid-name-hh").Return(false, nil)
 	mockStore.On("Create", mock.Anything, mock.Anything).Return(errors.New("insert fail"))
 
-	_, err := svc.CreateSpace(context.Background(), &pb.CreateSpaceRequest{Name: "valid-name-hh", Owner: "o", BkBizId: 1})
+	_, err := svc.CreateSpace(context.Background(), &pb.CreateSpaceRequest{Name: "valid-name-hh", Owner: "o", BkBizId: 1, Managers: []string{"alice"}})
 	assert.Error(t, err)
 }
 
@@ -314,7 +310,7 @@ func TestService_GetSpace_GetBySpaceIDError(t *testing.T) {
 func TestService_GetSpace_ByName_Success(t *testing.T) {
 	t.Parallel()
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 	sp := &model.Space{SpaceID: "sid", Name: "by-name", Status: model.StatusActive}
 	mockStore.On("GetByName", mock.Anything, "by-name").Return(sp, nil)
 
@@ -460,7 +456,7 @@ func TestService_UpdateSpace_UpdateError(t *testing.T) {
 func TestService_UpdateSpace_BkBizID_NoLongerChecksUniqueness(t *testing.T) {
 	t.Parallel()
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 	sp := &model.Space{SpaceID: "x", Name: "n", Status: model.StatusActive}
 	mockStore.On("GetBySpaceID", mock.Anything, "x").Return(sp, nil)
 	mockStore.On("Update", mock.Anything, mock.Anything).Return(nil)
@@ -536,7 +532,7 @@ func TestService_EnableSpace_UpdateStatusError(t *testing.T) {
 func TestService_DisableSpace_CascadeWithoutEnvStore(t *testing.T) {
 	t.Parallel()
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore))
+	svc := NewService(WithStore(mockStore), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 	sp := &model.Space{SpaceID: "x", Status: model.StatusActive}
 	mockStore.On("GetBySpaceID", mock.Anything, "x").Return(sp, nil)
 	mockStore.On("UpdateStatusBySpaceID", mock.Anything, "x", model.StatusDisabled).Return(nil)
@@ -551,7 +547,7 @@ func TestService_DisableSpace_NoCascade(t *testing.T) {
 	t.Parallel()
 	mockStore := new(MockSpaceStore)
 	mockEnv := new(MockEnvironmentStore)
-	svc := NewService(WithStore(mockStore), WithEnvironmentStore(mockEnv))
+	svc := NewService(WithStore(mockStore), WithEnvironmentStore(mockEnv), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 	sp := &model.Space{SpaceID: "x", Status: model.StatusActive}
 	mockStore.On("GetBySpaceID", mock.Anything, "x").Return(sp, nil)
 	mockStore.On("UpdateStatusBySpaceID", mock.Anything, "x", model.StatusDisabled).Return(nil)

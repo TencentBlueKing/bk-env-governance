@@ -5,9 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 )
@@ -54,6 +57,24 @@ func (s *mysqlComponentTemplateStore) GetByTemplateID(
 		return nil, err
 	}
 	return &template, nil
+}
+
+// ListByTemplateIDs retrieves templates by a list of business template IDs.
+func (s *mysqlComponentTemplateStore) ListByTemplateIDs(
+	ctx context.Context,
+	templateIDs []string,
+) ([]*model.ComponentTemplate, error) {
+	if len(templateIDs) == 0 {
+		return nil, nil
+	}
+	var templates []*model.ComponentTemplate
+	err := s.db.WithContext(ctx).Model(&model.ComponentTemplate{}).
+		Where("template_id IN ?", templateIDs).
+		Find(&templates).Error
+	if err != nil {
+		return nil, err
+	}
+	return templates, nil
 }
 
 // Update updates an existing template.
@@ -204,6 +225,42 @@ func NewMySQLComponentInstanceStore(db *gorm.DB) ComponentInstanceStore {
 	return &mysqlComponentInstanceStore{db: db}
 }
 
+// WithUpdateTransaction locks all affected component rows in stable ID order and
+// runs the callback with a store bound to the same transaction.
+func (s *mysqlComponentInstanceStore) WithUpdateTransaction(
+	ctx context.Context,
+	lockIDs []uint64,
+	callback func(ComponentInstanceStore) error,
+) error {
+	if callback == nil {
+		return errors.New("component update transaction callback is nil")
+	}
+	stableIDs := slices.Clone(lockIDs)
+	slices.Sort(stableIDs)
+	stableIDs = slices.Compact(stableIDs)
+
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if len(stableIDs) > 0 {
+			var locked []model.ComponentInstance
+			if err := tx.
+				Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+				Where("id IN ?", stableIDs).
+				Order("id ASC").
+				Find(&locked).Error; err != nil {
+				return fmt.Errorf("lock component instances: %w", err)
+			}
+			if len(locked) != len(stableIDs) {
+				return fmt.Errorf(
+					"lock component instances: expected %d rows, got %d",
+					len(stableIDs),
+					len(locked),
+				)
+			}
+		}
+		return callback(&mysqlComponentInstanceStore{db: tx})
+	})
+}
+
 // Create creates a new instance.
 func (s *mysqlComponentInstanceStore) Create(ctx context.Context, instance *model.ComponentInstance) error {
 	return s.db.WithContext(ctx).Create(instance).Error
@@ -248,6 +305,28 @@ func (s *mysqlComponentInstanceStore) Delete(ctx context.Context, id uint64) err
 	return s.db.WithContext(ctx).Delete(&model.ComponentInstance{}, id).Error
 }
 
+// RestoreDeleted restores a component row deleted during a failed cross-store count update.
+func (s *mysqlComponentInstanceStore) RestoreDeleted(
+	ctx context.Context,
+	instance *model.ComponentInstance,
+) error {
+	if instance == nil {
+		return errors.New("component instance is nil")
+	}
+	result := s.db.WithContext(ctx).
+		Unscoped().
+		Model(&model.ComponentInstance{}).
+		Where("id = ?", instance.ID).
+		Update("deleted_at", nil)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return fmt.Errorf("restore deleted component %d: expected 1 row, got %d", instance.ID, result.RowsAffected)
+	}
+	return nil
+}
+
 // List retrieves instances with pagination and filtering.
 func (s *mysqlComponentInstanceStore) List(
 	ctx context.Context,
@@ -263,6 +342,10 @@ func (s *mysqlComponentInstanceStore) List(
 	query := s.db.WithContext(ctx).Model(&model.ComponentInstance{})
 
 	for key, value := range opts.Filters {
+		if value == nil {
+			query = query.Where(fmt.Sprintf("%s IS NULL", key))
+			continue
+		}
 		query = query.Where(fmt.Sprintf("%s = ?", key), value)
 	}
 
@@ -317,8 +400,8 @@ func (s *mysqlComponentInstanceStore) ListByEnvironment(
 	return s.List(ctx, opts)
 }
 
-// ListSharedBySpace lists shared instances in a space.
-func (s *mysqlComponentInstanceStore) ListSharedBySpace(
+// ListSpaceScoped lists space-scoped instances (environment_id IS NULL) in a space.
+func (s *mysqlComponentInstanceStore) ListSpaceScoped(
 	ctx context.Context,
 	spaceID string,
 	opts *ListOptions,
@@ -344,6 +427,25 @@ func (s *mysqlComponentInstanceStore) ListSharedBySpace(
 	}
 
 	return instances, total, nil
+}
+
+// ListByComponentIDs retrieves instances by a list of business component IDs in a single
+// batch IN query.
+func (s *mysqlComponentInstanceStore) ListByComponentIDs(
+	ctx context.Context,
+	componentIDs []string,
+) ([]*model.ComponentInstance, error) {
+	if len(componentIDs) == 0 {
+		return nil, nil
+	}
+	var instances []*model.ComponentInstance
+	err := s.db.WithContext(ctx).Model(&model.ComponentInstance{}).
+		Where("component_id IN ?", componentIDs).
+		Find(&instances).Error
+	if err != nil {
+		return nil, err
+	}
+	return instances, nil
 }
 
 // UpdateStatus updates the status of an instance.
@@ -399,7 +501,7 @@ func (s *mysqlComponentInstanceStore) UpdateDependencies(
 }
 
 // AddSharedRef adds an environment reference to a shared instance.
-func (s *mysqlComponentInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID string) error {
+func (s *mysqlComponentInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	instance, err := s.Get(ctx, id)
 	if err != nil {
 		return err
@@ -408,21 +510,19 @@ func (s *mysqlComponentInstanceStore) AddSharedRef(ctx context.Context, id uint6
 		return errors.New("instance not found")
 	}
 
-	// Check if already exists
-	for _, ref := range instance.SharedRefs {
-		if ref == envID {
-			return nil
-		}
+	envIDStr := strconv.FormatUint(envID, 10)
+	if slices.Contains(instance.SharedRefs, envIDStr) {
+		return nil
 	}
 
-	instance.SharedRefs = append(instance.SharedRefs, envID)
+	instance.SharedRefs = append(instance.SharedRefs, envIDStr)
 	return s.db.WithContext(ctx).Model(&model.ComponentInstance{}).
 		Where("id = ?", id).
 		Update("shared_refs", instance.SharedRefs).Error
 }
 
 // RemoveSharedRef removes an environment reference from a shared instance.
-func (s *mysqlComponentInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID string) error {
+func (s *mysqlComponentInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	instance, err := s.Get(ctx, id)
 	if err != nil {
 		return err
@@ -431,12 +531,10 @@ func (s *mysqlComponentInstanceStore) RemoveSharedRef(ctx context.Context, id ui
 		return errors.New("instance not found")
 	}
 
-	newRefs := make([]string, 0, len(instance.SharedRefs))
-	for _, ref := range instance.SharedRefs {
-		if ref != envID {
-			newRefs = append(newRefs, ref)
-		}
-	}
+	envIDStr := strconv.FormatUint(envID, 10)
+	newRefs := slices.DeleteFunc(slices.Clone(instance.SharedRefs), func(ref string) bool {
+		return ref == envIDStr
+	})
 
 	return s.db.WithContext(ctx).Model(&model.ComponentInstance{}).
 		Where("id = ?", id).
@@ -448,6 +546,18 @@ func (s *mysqlComponentInstanceStore) Exists(ctx context.Context, componentID st
 	var count int64
 	err := s.db.WithContext(ctx).Model(&model.ComponentInstance{}).
 		Where("component_id = ?", componentID).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// ExistsSpaceScopedName reports whether a space-scoped instance already uses name in the space.
+func (s *mysqlComponentInstanceStore) ExistsSpaceScopedName(
+	ctx context.Context,
+	spaceID, name string,
+) (bool, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&model.ComponentInstance{}).
+		Where("space_id = ? AND environment_id IS NULL AND LOWER(name) = LOWER(?)", spaceID, name).
 		Count(&count).Error
 	return count > 0, err
 }
@@ -702,6 +812,19 @@ func (s *mysqlComponentTemplateStore) GetByProviderAndComponentType(
 		return nil, result.Error
 	}
 	return &template, nil
+}
+
+// ListTemplateCandidates returns exact-scope template candidates for Apply resolution.
+func (s *mysqlComponentTemplateStore) ListTemplateCandidates(
+	ctx context.Context,
+	spaceID, provider, name string,
+) ([]*model.ComponentTemplate, error) {
+	var templates []*model.ComponentTemplate
+	err := s.db.WithContext(ctx).
+		Where("space_id = ? AND provider = ? AND name = ?", spaceID, provider, name).
+		Order("id ASC").
+		Find(&templates).Error
+	return templates, err
 }
 
 // ==================== ComponentRef Compatibility Methods ====================

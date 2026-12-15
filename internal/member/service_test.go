@@ -870,6 +870,7 @@ func (s *fakeSpaceStore) reset() {
 }
 
 type fakeEnvironmentStore struct {
+	environmentstore.EnvironmentStore
 	environments map[uint64]*model.Environment
 }
 
@@ -1046,6 +1047,21 @@ func (s *fakeEnvironmentStore) UpdateStatistics(
 }
 
 func (s *fakeEnvironmentStore) UpdateDeployedBy(ctx context.Context, id uint64, deployedBy string) error {
+	return nil
+}
+
+func (s *fakeEnvironmentStore) AcquireActiveTask(
+	ctx context.Context,
+	envID, expectedStatus, runningStatus string,
+	task model.ActiveTask,
+) (bool, error) {
+	return true, nil
+}
+
+func (s *fakeEnvironmentStore) ReleaseActiveTask(
+	ctx context.Context,
+	envID, taskID, fallbackStatus string,
+) error {
 	return nil
 }
 
@@ -1354,6 +1370,7 @@ func newServiceWithAuthorizer(t *testing.T) (*Service, *fakeMemberStore, *fakeSp
 		WithMemberStore(ms),
 		WithSpaceStore(ss),
 		WithServiceAuthorizer(authorizer),
+		WithIAMSyncer(nopIAMSyncer{}),
 	)
 	return svc, ms, ss
 }

@@ -125,22 +125,6 @@ func TestComponentInstanceToEnvironmentComponentWithDraft(t *testing.T) {
 	assert.NotNil(t, c.LastEditedAt)
 }
 
-func TestApplyDraftChangesToSaveCanvas(t *testing.T) {
-	inst := &model.ComponentInstance{InputConfig: model.JSON(`{"a":1}`)}
-	applyDraftChangesToSaveCanvas(inst, model.JSON(`{"a":2}`), "editor")
-	assert.True(t, inst.HasPendingChanges)
-	assert.Equal(t, model.PendingChangeTypeConfigUpdate, inst.PendingChangeType)
-	applyDraftChangesToSaveCanvas(inst, model.JSON(`{"a":1}`), "e2")
-}
-
-// 从未成功部署（InputConfig 为空）时草稿配置变更应保持 add，与已部署后的 config_update 区分。
-func TestApplyDraftChangesToSaveCanvas_NilInputConfigKeepsAdd(t *testing.T) {
-	inst := &model.ComponentInstance{InputConfig: nil}
-	applyDraftChangesToSaveCanvas(inst, model.JSON(`{"a":1}`), "editor")
-	assert.True(t, inst.HasPendingChanges)
-	assert.Equal(t, model.PendingChangeTypeAdd, inst.PendingChangeType)
-}
-
 func TestCompareConfigTree_Coverage(t *testing.T) {
 	var ch []*FieldChange
 	compareConfigTree("r", nil, nil, &ch)

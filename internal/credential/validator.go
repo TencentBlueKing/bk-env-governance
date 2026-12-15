@@ -47,9 +47,6 @@ func ValidateCreateRequest(req *pb.CreateCredentialRequest) error {
 	if err := ValidateName(req.Name); err != nil {
 		return err
 	}
-	if req.DisplayName == "" {
-		return fmt.Errorf("%w: display_name 不能为空", ErrValidationFailed)
-	}
 	if req.Type == "" {
 		return fmt.Errorf("%w: type 不能为空", ErrValidationFailed)
 	}

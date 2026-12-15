@@ -17,9 +17,11 @@ import (
 // global endpoint.
 func TestGetCmd_ListTasks_UsesGlobalEndpoint(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("BKENV_SPACE", "cfg-space")
 	var gotPath string
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "cfg-space", r.URL.Query().Get("spaceId"))
 		gotPath = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(
@@ -44,27 +46,15 @@ func TestGetCmd_ListTasks_UsesGlobalEndpoint(t *testing.T) {
 	assert.Contains(t, stdout, "deploy")
 }
 
-// TestGetCmd_ListTasks_DoesNotRequireSpace verifies task listings do not
-// require a space.
-func TestGetCmd_ListTasks_DoesNotRequireSpace(t *testing.T) {
+// 未配置空间时应在发起请求前提示用户。
+func TestGetCmd_ListTasks_RequiresSpace(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	var gotPath string
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"tasks":[],"page":1,"pageSize":20,"total":0}}`))
-	}))
-	defer srv.Close()
-
+	t.Setenv("BKENV_SPACE", "")
 	cmd := newGetCmd()
 	testutil.AddGlobalFlags(cmd)
-	require.NoError(t, cmd.Flags().Set("server", srv.URL))
-
+	require.NoError(t, cmd.Flags().Set("server", "http://unused.invalid"))
 	_, _, err := testutil.ExecuteCommand(t, cmd, nil, "")
-	require.NoError(t, err)
-
-	assert.Equal(t, "/api/v1/tasks", gotPath)
+	require.ErrorContains(t, err, "--space")
 }
 
 // TestGetCmd_ListTasks_AllowsSpaceFlagWithoutChangingEndpoint verifies the
@@ -97,6 +87,7 @@ func TestGetCmd_ListTasks_EncodesQueryParams(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	var gotPath string
+	t.Setenv("BKENV_SPACE", "default-space")
 	var gotQuery map[string][]string
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

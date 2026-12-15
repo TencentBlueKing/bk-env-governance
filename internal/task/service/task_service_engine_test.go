@@ -3,11 +3,15 @@ package service
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/Tencent/bk-env-governance/internal/task/engine"
 	"github.com/Tencent/bk-env-governance/pkg/plugin"
@@ -16,6 +20,7 @@ import (
 type stubWorkflowEngine struct {
 	workflow *engine.WorkflowInstance
 	steps    []*engine.WorkflowStep
+	startErr error
 }
 
 func (s *stubWorkflowEngine) Init(context.Context, engine.EngineConfig) error { return nil }
@@ -29,7 +34,7 @@ func (s *stubWorkflowEngine) CreateTask(
 ) (*engine.WorkflowInstance, error) {
 	return nil, nil
 }
-func (s *stubWorkflowEngine) StartTask(context.Context, string) error    { return nil }
+func (s *stubWorkflowEngine) StartTask(context.Context, string) error    { return s.startErr }
 func (s *stubWorkflowEngine) CancelTask(context.Context, string) error   { return nil }
 func (s *stubWorkflowEngine) PauseTask(context.Context, string) error    { return nil }
 func (s *stubWorkflowEngine) ResumeTask(context.Context, string) error   { return nil }
@@ -75,6 +80,34 @@ func TestTaskService_GetTask_UsesEngineWorkflowFields(t *testing.T) {
 	assert.True(t, createdAt.Equal(resp.CreatedAt))
 	assert.True(t, updatedAt.Equal(resp.UpdatedAt))
 	assert.True(t, completedAt.Equal(*resp.CompletedAt))
+}
+
+func TestTaskServiceStartTaskRedactsEngineErrorInLogAndReturn(t *testing.T) {
+	core, observed := observer.New(zap.ErrorLevel)
+	engineErr := errors.New(
+		"secret_id=start-kv-canary Bearer header.payload.start-jwt-canary " +
+			`hook_input={"token":"start-hook-canary"}`,
+	)
+	svc, err := NewTaskService(&TaskServiceConfig{
+		WorkflowEngine: &stubWorkflowEngine{startErr: engineErr},
+		PluginClient:   plugin.NewMockClient(),
+		Logger:         zap.New(core),
+	})
+	require.NoError(t, err)
+
+	err = svc.StartTask(context.Background(), &StartTaskRequest{TaskID: "task-1"})
+
+	require.Error(t, err)
+	for _, canary := range []string{"start-kv-canary", "start-jwt-canary", "start-hook-canary"} {
+		require.NotContains(t, err.Error(), canary)
+	}
+	entries := observed.All()
+	require.Len(t, entries, 1)
+	logged := entries[0].Message + " " + strings.TrimSpace(entries[0].ContextMap()["error"].(string))
+	for _, canary := range []string{"start-kv-canary", "start-jwt-canary", "start-hook-canary"} {
+		require.NotContains(t, logged, canary)
+	}
+	require.Contains(t, logged, "******")
 }
 
 func TestTaskService_GetTaskSteps_UsesEngineStepFields(t *testing.T) {

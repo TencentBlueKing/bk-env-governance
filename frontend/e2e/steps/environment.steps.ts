@@ -121,12 +121,12 @@ Then('我应该看到{string}按钮', async ({ page }, name: string) => {
 // ==================== 环境详情标签页步骤 ====================
 
 Then('环境标签页{string}应处于激活状态', async ({ page }, tabName: string) => {
-  const tab = page.locator('.env-tabs .tab-item').filter({ hasText: tabName });
-  await expect(tab.first()).toHaveClass(/active/);
+  const tab = page.locator('.env-detail-tab .bk-tab-header-item').filter({ hasText: tabName });
+  await expect(tab.first()).toHaveClass(/bk-tab-header--active/);
 });
 
 When('我点击环境标签页{string}', async ({ page }, tabName: string) => {
-  const tab = page.locator('.env-tabs .tab-item').filter({ hasText: tabName });
+  const tab = page.locator('.env-detail-tab .bk-tab-header-item').filter({ hasText: tabName });
   await tab.first().click();
   await page.waitForTimeout(300);
 });

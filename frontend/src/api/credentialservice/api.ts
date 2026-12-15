@@ -4,9 +4,10 @@
  *
  * Source: credential.proto
  * Package: credential
- * Generated: 2026-05-15T04:08:49.243Z
+ * Generated: 2026-11-06T02:55:55.899Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   CreateCredentialRequest,
@@ -51,14 +52,18 @@ import type {
  * HTTP: POST /api/v1/spaces/{spaceId}/credentials
  *
  * @param request - 请求参数 (CreateCredentialRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateCredentialResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateCredential(request: CreateCredentialRequest): Promise<CreateCredentialResponse> {
+export async function CreateCredential(
+  request: CreateCredentialRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateCredentialResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<CreateCredentialResponse>(url, body);
+  const response = await httpClient.post<CreateCredentialResponse>(url, body, options);
   return response.data;
 }
 
@@ -68,14 +73,19 @@ export async function CreateCredential(request: CreateCredentialRequest): Promis
  * HTTP: GET /api/v1/spaces/{spaceId}/credentials/{credentialId}
  *
  * @param request - 请求参数 (GetCredentialRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetCredentialResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetCredential(request: GetCredentialRequest): Promise<GetCredentialResponse> {
+export async function GetCredential(
+  request: GetCredentialRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetCredentialResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}`;
 
   const { spaceId, credentialId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -84,19 +94,28 @@ export async function GetCredential(request: GetCredentialRequest): Promise<GetC
 }
 
 /**
- * 获取凭证数据（含敏感数据，需特殊权限）
+ * 获取凭证数据（含明文敏感数据）。
+ * 仅供内部服务（插件部署、表单下拉）调用，不暴露 HTTP 路由，避免用户经网关读回明文。
  *
- * HTTP: POST /api/v1/spaces/{spaceId}/credentials/{credentialId}/data
+ * HTTP: GET /GetCredentialData
  *
  * @param request - 请求参数 (GetCredentialDataRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetCredentialDataResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetCredentialData(request: GetCredentialDataRequest): Promise<GetCredentialDataResponse> {
-  const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/data`;
+export async function GetCredentialData(
+  request: GetCredentialDataRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetCredentialDataResponse> {
+  const url = '/GetCredentialData';
 
-  const { spaceId, credentialId, ...body } = request;
-  const response = await httpClient.post<GetCredentialDataResponse>(url, body);
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<GetCredentialDataResponse>(url, config);
   return response.data;
 }
 
@@ -106,14 +125,18 @@ export async function GetCredentialData(request: GetCredentialDataRequest): Prom
  * HTTP: PUT /api/v1/spaces/{spaceId}/credentials/{credentialId}
  *
  * @param request - 请求参数 (UpdateCredentialRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateCredentialResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateCredential(request: UpdateCredentialRequest): Promise<UpdateCredentialResponse> {
+export async function UpdateCredential(
+  request: UpdateCredentialRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateCredentialResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}`;
 
   const { spaceId, credentialId, ...body } = request;
-  const response = await httpClient.put<UpdateCredentialResponse>(url, body);
+  const response = await httpClient.put<UpdateCredentialResponse>(url, body, options);
   return response.data;
 }
 
@@ -123,14 +146,16 @@ export async function UpdateCredential(request: UpdateCredentialRequest): Promis
  * HTTP: DELETE /api/v1/spaces/{spaceId}/credentials/{credentialId}
  *
  * @param request - 请求参数 (DeleteCredentialRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteCredential(request: DeleteCredentialRequest): Promise<void> {
+export async function DeleteCredential(request: DeleteCredentialRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}`;
 
   const { spaceId, credentialId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -143,14 +168,19 @@ export async function DeleteCredential(request: DeleteCredentialRequest): Promis
  * HTTP: GET /api/v1/spaces/{spaceId}/credentials
  *
  * @param request - 请求参数 (ListCredentialsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListCredentialsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListCredentials(request: ListCredentialsRequest): Promise<ListCredentialsResponse> {
+export async function ListCredentials(
+  request: ListCredentialsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListCredentialsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -164,14 +194,18 @@ export async function ListCredentials(request: ListCredentialsRequest): Promise<
  * HTTP: POST /api/v1/spaces/{spaceId}/credentials/{credentialId}/enable
  *
  * @param request - 请求参数 (EnableCredentialRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<EnableCredentialResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function EnableCredential(request: EnableCredentialRequest): Promise<EnableCredentialResponse> {
+export async function EnableCredential(
+  request: EnableCredentialRequest,
+  options?: AxiosRequestConfig,
+): Promise<EnableCredentialResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/enable`;
 
   const { spaceId, credentialId, ...body } = request;
-  const response = await httpClient.post<EnableCredentialResponse>(url, body);
+  const response = await httpClient.post<EnableCredentialResponse>(url, body, options);
   return response.data;
 }
 
@@ -181,14 +215,18 @@ export async function EnableCredential(request: EnableCredentialRequest): Promis
  * HTTP: POST /api/v1/spaces/{spaceId}/credentials/{credentialId}/disable
  *
  * @param request - 请求参数 (DisableCredentialRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DisableCredentialResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DisableCredential(request: DisableCredentialRequest): Promise<DisableCredentialResponse> {
+export async function DisableCredential(
+  request: DisableCredentialRequest,
+  options?: AxiosRequestConfig,
+): Promise<DisableCredentialResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/disable`;
 
   const { spaceId, credentialId, ...body } = request;
-  const response = await httpClient.post<DisableCredentialResponse>(url, body);
+  const response = await httpClient.post<DisableCredentialResponse>(url, body, options);
   return response.data;
 }
 
@@ -198,14 +236,18 @@ export async function DisableCredential(request: DisableCredentialRequest): Prom
  * HTTP: POST /api/v1/spaces/{spaceId}/credentials/{credentialId}/verify
  *
  * @param request - 请求参数 (VerifyCredentialRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<VerifyCredentialResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function VerifyCredential(request: VerifyCredentialRequest): Promise<VerifyCredentialResponse> {
+export async function VerifyCredential(
+  request: VerifyCredentialRequest,
+  options?: AxiosRequestConfig,
+): Promise<VerifyCredentialResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/verify`;
 
   const { spaceId, credentialId, ...body } = request;
-  const response = await httpClient.post<VerifyCredentialResponse>(url, body);
+  const response = await httpClient.post<VerifyCredentialResponse>(url, body, options);
   return response.data;
 }
 
@@ -215,13 +257,18 @@ export async function VerifyCredential(request: VerifyCredentialRequest): Promis
  * HTTP: GET /api/v1/credential-types
  *
  * @param request - 请求参数 (ListCredentialTypesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListCredentialTypesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListCredentialTypes(request: ListCredentialTypesRequest): Promise<ListCredentialTypesResponse> {
+export async function ListCredentialTypes(
+  request: ListCredentialTypesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListCredentialTypesResponse> {
   const url = '/api/v1/credential-types';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -235,14 +282,19 @@ export async function ListCredentialTypes(request: ListCredentialTypesRequest): 
  * HTTP: GET /api/v1/credential-types/{typeCode}
  *
  * @param request - 请求参数 (GetCredentialTypeRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetCredentialTypeResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetCredentialType(request: GetCredentialTypeRequest): Promise<GetCredentialTypeResponse> {
+export async function GetCredentialType(
+  request: GetCredentialTypeRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetCredentialTypeResponse> {
   const url = `/api/v1/credential-types/${request.typeCode}`;
 
   const { typeCode, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -256,16 +308,18 @@ export async function GetCredentialType(request: GetCredentialTypeRequest): Prom
  * HTTP: PUT /api/v1/spaces/{spaceId}/credentials/{credentialId}/rotation
  *
  * @param request - 请求参数 (UpdateRotationConfigRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateRotationConfigResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function UpdateRotationConfig(
   request: UpdateRotationConfigRequest,
+  options?: AxiosRequestConfig,
 ): Promise<UpdateRotationConfigResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/rotation`;
 
   const { spaceId, credentialId, ...body } = request;
-  const response = await httpClient.put<UpdateRotationConfigResponse>(url, body);
+  const response = await httpClient.put<UpdateRotationConfigResponse>(url, body, options);
   return response.data;
 }
 
@@ -275,14 +329,18 @@ export async function UpdateRotationConfig(
  * HTTP: POST /api/v1/spaces/{spaceId}/credentials/{credentialId}/rotation/record
  *
  * @param request - 请求参数 (RecordRotationRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RecordRotationResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RecordRotation(request: RecordRotationRequest): Promise<RecordRotationResponse> {
+export async function RecordRotation(
+  request: RecordRotationRequest,
+  options?: AxiosRequestConfig,
+): Promise<RecordRotationResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/rotation/record`;
 
   const { spaceId, credentialId, ...body } = request;
-  const response = await httpClient.post<RecordRotationResponse>(url, body);
+  const response = await httpClient.post<RecordRotationResponse>(url, body, options);
   return response.data;
 }
 
@@ -292,16 +350,19 @@ export async function RecordRotation(request: RecordRotationRequest): Promise<Re
  * HTTP: GET /api/v1/spaces/{spaceId}/credentials/pending-rotations
  *
  * @param request - 请求参数 (ListPendingRotationsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListPendingRotationsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ListPendingRotations(
   request: ListPendingRotationsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ListPendingRotationsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/pending-rotations`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -315,16 +376,19 @@ export async function ListPendingRotations(
  * HTTP: GET /api/v1/spaces/{spaceId}/credentials/{credentialId}/references
  *
  * @param request - 请求参数 (ListCredentialReferencesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListCredentialReferencesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ListCredentialReferences(
   request: ListCredentialReferencesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ListCredentialReferencesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/references`;
 
   const { spaceId, credentialId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -338,16 +402,19 @@ export async function ListCredentialReferences(
  * HTTP: GET /api/v1/spaces/{spaceId}/credentials/{credentialId}/deletable
  *
  * @param request - 请求参数 (CheckCredentialDeletableRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CheckCredentialDeletableResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function CheckCredentialDeletable(
   request: CheckCredentialDeletableRequest,
+  options?: AxiosRequestConfig,
 ): Promise<CheckCredentialDeletableResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/deletable`;
 
   const { spaceId, credentialId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -361,13 +428,14 @@ export async function CheckCredentialDeletable(
  * HTTP: POST /api/v1/credentials/usage
  *
  * @param request - 请求参数 (RecordUsageRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RecordUsage(request: RecordUsageRequest): Promise<void> {
+export async function RecordUsage(request: RecordUsageRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = '/api/v1/credentials/usage';
 
-  await httpClient.post(url, request);
+  await httpClient.post(url, request, options);
 }
 
 /**
@@ -376,14 +444,19 @@ export async function RecordUsage(request: RecordUsageRequest): Promise<void> {
  * HTTP: GET /api/v1/spaces/{spaceId}/credentials/{credentialId}/usage-logs
  *
  * @param request - 请求参数 (ListUsageLogsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListUsageLogsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListUsageLogs(request: ListUsageLogsRequest): Promise<ListUsageLogsResponse> {
+export async function ListUsageLogs(
+  request: ListUsageLogsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListUsageLogsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/credentials/${request.credentialId}/usage-logs`;
 
   const { spaceId, credentialId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 

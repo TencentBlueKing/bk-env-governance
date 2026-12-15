@@ -1,9 +1,19 @@
 # syntax=docker/dockerfile:1
 
 # Build stage
-FROM golang:1.25-alpine AS builder
+# 编译器固定运行在构建机架构上，由 Go 交叉编译到 TARGETARCH：
+# QEMU 模拟下运行 Go 工具链会 segfault，无法跨架构构建。
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS builder
 
-RUN apk add --no-cache ca-certificates tzdata git
+# xx 提供 xx-apk / xx-go / xx-verify，为 CGO 交叉编译准备目标架构的 sysroot 与 clang 工具链
+COPY --from=tonistiigi/xx:1.6.1 / /
+
+RUN apk add --no-cache ca-certificates tzdata git clang lld pkgconf
+
+# crypto-golang-sdk (SM4) needs CGO + OpenSSL headers；装的是 TARGETPLATFORM 架构的库。
+# gcc 在此只为提供目标架构的 crtbeginS.o 与 libgcc，链接由 clang 完成。
+ARG TARGETPLATFORM
+RUN xx-apk add --no-cache musl-dev gcc openssl-dev
 
 WORKDIR /app
 
@@ -15,12 +25,16 @@ COPY . .
 
 ARG TARGETOS=linux
 ARG TARGETARCH
+# crypto-golang-sdk 在 Linux 无 #cgo LDFLAGS，需显式 -lssl -lcrypto
+# xx-go 依据 TARGETPLATFORM 注入 GOOS/GOARCH/CC，xx-verify 校验产物架构
 RUN --mount=type=cache,target=/root/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
+    CGO_ENABLED=1 CGO_LDFLAGS="-lssl -lcrypto" \
+    xx-go build \
     -ldflags="-w -s" \
     -o /app/environment-server \
-    ./cmd/environment-server
+    ./cmd/environment-server && \
+    xx-verify /app/environment-server
 RUN --mount=type=cache,target=/root/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
@@ -31,7 +45,7 @@ RUN --mount=type=cache,target=/root/go/pkg/mod \
 # Runtime stage
 FROM alpine:3.19
 
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata libssl3
 
 # Create non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup

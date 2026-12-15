@@ -727,3 +727,51 @@ func TestBuildTemplateDefinition_NoOverrideIcon_ShouldUseMetaIcon(t *testing.T) 
 	tmpl := BuildTemplateDefinition(meta, ext, nil)
 	assert.Equal(t, "https://meta-icon.svg", tmpl.Icon)
 }
+
+func TestBuildTemplateDefinition_WithPolicyContractsAndSubResourceTypes(t *testing.T) {
+	metaSubTypes := []*SubResourceTypeDefinition{{Name: "account", Title: "账号"}}
+	metaContracts := []*PolicyContractDefinition{{
+		Field:            "accounts",
+		UniqueBy:         []string{"name"},
+		KeyFormat:        "account/{name}",
+		SubResourceTypes: []string{"account"},
+	}}
+	meta := ComponentTemplateMeta{
+		Name:             "mysql",
+		ComponentType:    types.ComponentTypeMySQL,
+		Layer:            "component",
+		SubResourceTypes: metaSubTypes,
+		PolicyContracts:  metaContracts,
+	}
+
+	// 1. Ext 未覆盖时使用 Meta 的声明
+	tmpl := BuildTemplateDefinition(meta, ProviderTemplateExt{Provider: types.ProviderDBM}, nil)
+	assert.Equal(t, "component", tmpl.Layer)
+	assert.Equal(t, metaSubTypes, tmpl.SubResourceTypes)
+	assert.Equal(t, metaContracts, tmpl.PolicyContracts)
+
+	// 2. Ext 覆盖时优先取 Ext 的声明
+	extSubTypes := []*SubResourceTypeDefinition{{Name: "listener", Title: "监听器"}}
+	extContracts := []*PolicyContractDefinition{{
+		Field:            "listeners",
+		UniqueBy:         []string{"protocol", "port"},
+		KeyFormat:        "{protocol}-{port}",
+		SubResourceTypes: []string{"listener"},
+	}}
+	tmplOverride := BuildTemplateDefinition(meta, ProviderTemplateExt{
+		Provider:         types.ProviderDBM,
+		SubResourceTypes: extSubTypes,
+		PolicyContracts:  extContracts,
+	}, nil)
+	assert.Equal(t, extSubTypes, tmplOverride.SubResourceTypes)
+	assert.Equal(t, extContracts, tmplOverride.PolicyContracts)
+
+	// 3. 未声明时保持为空
+	legacyTmpl := BuildTemplateDefinition(
+		ComponentTemplateMeta{Name: "redis", ComponentType: types.ComponentTypeRedis},
+		ProviderTemplateExt{Provider: types.ProviderSystem},
+		nil,
+	)
+	assert.Nil(t, legacyTmpl.SubResourceTypes)
+	assert.Nil(t, legacyTmpl.PolicyContracts)
+}

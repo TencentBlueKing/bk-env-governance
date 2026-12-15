@@ -36,6 +36,13 @@ func WithHandlerAuditHelper(h *audithelper.Helper) HandlerOption {
 	}
 }
 
+// WithHandlerIAMSyncer 注入空间 IAM 同步。
+func WithHandlerIAMSyncer(syncer IAMSyncer) HandlerOption {
+	return func(hnd *Handler) {
+		hnd.svc.iamSyncer = syncer
+	}
+}
+
 // NewHandler creates a new member handler.
 func NewHandler(
 	memberStore memberstore.MemberStore,

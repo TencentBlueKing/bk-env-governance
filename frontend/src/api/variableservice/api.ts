@@ -4,9 +4,10 @@
  *
  * Source: variable.proto
  * Package: variable
- * Generated: 2026-05-15T04:08:49.247Z
+ * Generated: 2026-09-18T02:32:10.136Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   CreateVariableRequest,
@@ -50,14 +51,18 @@ import type {
  * HTTP: POST /api/v1/spaces/{spaceId}/variables
  *
  * @param request - 请求参数 (CreateVariableRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateVariableResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateVariable(request: CreateVariableRequest): Promise<CreateVariableResponse> {
+export async function CreateVariable(
+  request: CreateVariableRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateVariableResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<CreateVariableResponse>(url, body);
+  const response = await httpClient.post<CreateVariableResponse>(url, body, options);
   return response.data;
 }
 
@@ -67,14 +72,19 @@ export async function CreateVariable(request: CreateVariableRequest): Promise<Cr
  * HTTP: GET /api/v1/spaces/{spaceId}/variables/{variableId}
  *
  * @param request - 请求参数 (GetVariableRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetVariableResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetVariable(request: GetVariableRequest): Promise<GetVariableResponse> {
+export async function GetVariable(
+  request: GetVariableRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetVariableResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/${request.variableId}`;
 
   const { spaceId, variableId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -88,14 +98,18 @@ export async function GetVariable(request: GetVariableRequest): Promise<GetVaria
  * HTTP: PUT /api/v1/spaces/{spaceId}/variables/{variableId}
  *
  * @param request - 请求参数 (UpdateVariableRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateVariableResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateVariable(request: UpdateVariableRequest): Promise<UpdateVariableResponse> {
+export async function UpdateVariable(
+  request: UpdateVariableRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateVariableResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/${request.variableId}`;
 
   const { spaceId, variableId, ...body } = request;
-  const response = await httpClient.put<UpdateVariableResponse>(url, body);
+  const response = await httpClient.put<UpdateVariableResponse>(url, body, options);
   return response.data;
 }
 
@@ -105,14 +119,16 @@ export async function UpdateVariable(request: UpdateVariableRequest): Promise<Up
  * HTTP: DELETE /api/v1/spaces/{spaceId}/variables/{variableId}
  *
  * @param request - 请求参数 (DeleteVariableRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteVariable(request: DeleteVariableRequest): Promise<void> {
+export async function DeleteVariable(request: DeleteVariableRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/${request.variableId}`;
 
   const { spaceId, variableId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -125,14 +141,19 @@ export async function DeleteVariable(request: DeleteVariableRequest): Promise<vo
  * HTTP: GET /api/v1/spaces/{spaceId}/variables
  *
  * @param request - 请求参数 (ListVariablesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListVariablesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListVariables(request: ListVariablesRequest): Promise<ListVariablesResponse> {
+export async function ListVariables(
+  request: ListVariablesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListVariablesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -146,16 +167,18 @@ export async function ListVariables(request: ListVariablesRequest): Promise<List
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/batch
  *
  * @param request - 请求参数 (BatchCreateVariablesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchCreateVariablesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function BatchCreateVariables(
   request: BatchCreateVariablesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<BatchCreateVariablesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/batch`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<BatchCreateVariablesResponse>(url, body);
+  const response = await httpClient.post<BatchCreateVariablesResponse>(url, body, options);
   return response.data;
 }
 
@@ -165,16 +188,18 @@ export async function BatchCreateVariables(
  * HTTP: PUT /api/v1/spaces/{spaceId}/variables/batch
  *
  * @param request - 请求参数 (BatchUpdateVariablesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchUpdateVariablesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function BatchUpdateVariables(
   request: BatchUpdateVariablesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<BatchUpdateVariablesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/batch`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.put<BatchUpdateVariablesResponse>(url, body);
+  const response = await httpClient.put<BatchUpdateVariablesResponse>(url, body, options);
   return response.data;
 }
 
@@ -184,16 +209,19 @@ export async function BatchUpdateVariables(
  * HTTP: DELETE /api/v1/spaces/{spaceId}/variables/batch
  *
  * @param request - 请求参数 (BatchDeleteVariablesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchDeleteVariablesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function BatchDeleteVariables(
   request: BatchDeleteVariablesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<BatchDeleteVariablesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/batch`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -207,14 +235,18 @@ export async function BatchDeleteVariables(
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/resolve
  *
  * @param request - 请求参数 (ResolveVariablesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ResolveVariablesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ResolveVariables(request: ResolveVariablesRequest): Promise<ResolveVariablesResponse> {
+export async function ResolveVariables(
+  request: ResolveVariablesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ResolveVariablesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/resolve`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<ResolveVariablesResponse>(url, body);
+  const response = await httpClient.post<ResolveVariablesResponse>(url, body, options);
   return response.data;
 }
 
@@ -224,14 +256,18 @@ export async function ResolveVariables(request: ResolveVariablesRequest): Promis
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/render
  *
  * @param request - 请求参数 (RenderTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RenderTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RenderTemplate(request: RenderTemplateRequest): Promise<RenderTemplateResponse> {
+export async function RenderTemplate(
+  request: RenderTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<RenderTemplateResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/render`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<RenderTemplateResponse>(url, body);
+  const response = await httpClient.post<RenderTemplateResponse>(url, body, options);
   return response.data;
 }
 
@@ -241,14 +277,18 @@ export async function RenderTemplate(request: RenderTemplateRequest): Promise<Re
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/validate
  *
  * @param request - 请求参数 (ValidateVariableRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ValidateVariableResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ValidateVariable(request: ValidateVariableRequest): Promise<ValidateVariableResponse> {
+export async function ValidateVariable(
+  request: ValidateVariableRequest,
+  options?: AxiosRequestConfig,
+): Promise<ValidateVariableResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/validate`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<ValidateVariableResponse>(url, body);
+  const response = await httpClient.post<ValidateVariableResponse>(url, body, options);
   return response.data;
 }
 
@@ -258,14 +298,18 @@ export async function ValidateVariable(request: ValidateVariableRequest): Promis
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/export
  *
  * @param request - 请求参数 (ExportVariablesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ExportVariablesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ExportVariables(request: ExportVariablesRequest): Promise<ExportVariablesResponse> {
+export async function ExportVariables(
+  request: ExportVariablesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ExportVariablesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/export`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<ExportVariablesResponse>(url, body);
+  const response = await httpClient.post<ExportVariablesResponse>(url, body, options);
   return response.data;
 }
 
@@ -275,14 +319,18 @@ export async function ExportVariables(request: ExportVariablesRequest): Promise<
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/import
  *
  * @param request - 请求参数 (ImportVariablesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ImportVariablesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ImportVariables(request: ImportVariablesRequest): Promise<ImportVariablesResponse> {
+export async function ImportVariables(
+  request: ImportVariablesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ImportVariablesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/import`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<ImportVariablesResponse>(url, body);
+  const response = await httpClient.post<ImportVariablesResponse>(url, body, options);
   return response.data;
 }
 
@@ -292,14 +340,19 @@ export async function ImportVariables(request: ImportVariablesRequest): Promise<
  * HTTP: GET /api/v1/spaces/{spaceId}/variables/{variableId}/history
  *
  * @param request - 请求参数 (GetVariableHistoryRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetVariableHistoryResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetVariableHistory(request: GetVariableHistoryRequest): Promise<GetVariableHistoryResponse> {
+export async function GetVariableHistory(
+  request: GetVariableHistoryRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetVariableHistoryResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/${request.variableId}/history`;
 
   const { spaceId, variableId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -313,14 +366,18 @@ export async function GetVariableHistory(request: GetVariableHistoryRequest): Pr
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/{variableId}/rollback
  *
  * @param request - 请求参数 (RollbackVariableRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RollbackVariableResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RollbackVariable(request: RollbackVariableRequest): Promise<RollbackVariableResponse> {
+export async function RollbackVariable(
+  request: RollbackVariableRequest,
+  options?: AxiosRequestConfig,
+): Promise<RollbackVariableResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/${request.variableId}/rollback`;
 
   const { spaceId, variableId, ...body } = request;
-  const response = await httpClient.post<RollbackVariableResponse>(url, body);
+  const response = await httpClient.post<RollbackVariableResponse>(url, body, options);
   return response.data;
 }
 
@@ -330,14 +387,18 @@ export async function RollbackVariable(request: RollbackVariableRequest): Promis
  * HTTP: POST /api/v1/spaces/{spaceId}/variables/{variableId}/secret
  *
  * @param request - 请求参数 (GetSecretValueRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetSecretValueResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetSecretValue(request: GetSecretValueRequest): Promise<GetSecretValueResponse> {
+export async function GetSecretValue(
+  request: GetSecretValueRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetSecretValueResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/variables/${request.variableId}/secret`;
 
   const { spaceId, variableId, ...body } = request;
-  const response = await httpClient.post<GetSecretValueResponse>(url, body);
+  const response = await httpClient.post<GetSecretValueResponse>(url, body, options);
   return response.data;
 }
 
@@ -347,14 +408,18 @@ export async function GetSecretValue(request: GetSecretValueRequest): Promise<Ge
  * HTTP: POST /api/v1/spaces/{spaceId}/encryption-keys/rotate
  *
  * @param request - 请求参数 (RotateEncryptionKeyRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RotateEncryptionKeyResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RotateEncryptionKey(request: RotateEncryptionKeyRequest): Promise<RotateEncryptionKeyResponse> {
+export async function RotateEncryptionKey(
+  request: RotateEncryptionKeyRequest,
+  options?: AxiosRequestConfig,
+): Promise<RotateEncryptionKeyResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/encryption-keys/rotate`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<RotateEncryptionKeyResponse>(url, body);
+  const response = await httpClient.post<RotateEncryptionKeyResponse>(url, body, options);
   return response.data;
 }
 

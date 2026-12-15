@@ -118,15 +118,9 @@ func getComponentTemplatesList(
 	}
 
 	params := &compapi.ComponentServiceListTemplatesParams{}
-	if v, _ := cmd.Flags().GetString("category"); v != "" {
-		params.Category = &v
-	}
-	if v, _ := cmd.Flags().GetString("provider"); v != "" {
-		params.Provider = &v
-	}
-	if v, _ := cmd.Flags().GetString("status"); v != "" {
-		params.Status = &v
-	}
+	params.Category = cmdutil.OptionalStringFlag(cmd, "category")
+	params.Provider = cmdutil.OptionalStringFlag(cmd, "provider")
+	params.Status = cmdutil.OptionalStringFlag(cmd, "status")
 	pg := cmdutil.GetPagination(cmd)
 	params.Page = pg.Page
 	params.PageSize = pg.PageSize

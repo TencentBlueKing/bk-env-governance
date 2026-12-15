@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/Tencent/bk-env-governance/internal/subresource"
+	"github.com/Tencent/bk-env-governance/pkg/lock"
 	"github.com/Tencent/bk-env-governance/pkg/plugin"
 	componentstore "github.com/Tencent/bk-env-governance/pkg/store/component"
 )
@@ -15,15 +17,30 @@ var bridgeActionFactoryMu sync.RWMutex
 
 // RegisterActions initializes the project action factory for engine bridges.
 // It is safe to call multiple times; the latest dependencies are used for fresh action instances.
-func RegisterActions(pluginClient plugin.Client, componentStore componentstore.ComponentInstanceStore) error {
-	bridgeActionFactoryMu.Lock()
-	bridgeActionFactory = func() *ComponentInstanceAction {
-		return NewComponentInstanceAction(pluginClient, componentStore)
+// subResourceStore may be nil, in which case sub-resource results gate success without persistence.
+// templateStore may be nil, in which case sub-resource planning before plugin execution is skipped.
+// hostLocker may be nil, in which case executions on the same sub-resource host are not serialized.
+func RegisterActions(
+	pluginClient plugin.Client,
+	componentStore componentstore.ComponentInstanceStore,
+	subResourceStore componentstore.ComponentSubResourceStore,
+	templateStore componentstore.ComponentTemplateStore,
+	secretCipher subresource.SecretCipher,
+	hostLocker lock.Locker,
+) error {
+	newAction := func() *ComponentInstanceAction {
+		return NewComponentInstanceAction(pluginClient, componentStore).
+			WithSubResourceStore(subResourceStore).
+			WithTemplateStore(templateStore).
+			WithSecretCipher(secretCipher).
+			WithHostLocker(hostLocker)
 	}
+	bridgeActionFactoryMu.Lock()
+	bridgeActionFactory = newAction
 	bridgeActionFactoryMu.Unlock()
 
 	registerOnce.Do(func() {
-		_ = NewComponentInstanceAction(pluginClient, componentStore)
+		_ = newAction()
 	})
 	return nil
 }

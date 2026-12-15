@@ -38,7 +38,9 @@ func (v *Validator) Validate(graph *Graph, input *ValidateInput) *ValidationResu
 
 	// 2. 变量引用校验
 	if input.InputConfig != nil {
-		refResult := v.ValidateReferences(input.InputConfig, input.Node.GetDependencies())
+		refResult := v.refValidator.ValidateReferencesWithDeps(
+			input.InputConfig, input.Node.GetDependencies(), input.Node.GetID(),
+		)
 		result.Merge(refResult)
 	}
 
@@ -85,8 +87,12 @@ func (v *Validator) ValidateDAG(graph *Graph, newNode Node) *ValidationResult {
 
 // ValidateReferences 校验变量引用
 // 检查 inputConfig 中的变量引用是否都在 dependencies 中声明
-func (v *Validator) ValidateReferences(inputConfig map[string]any, dependencies []Dependency) *ValidationResult {
-	return v.refValidator.ValidateReferencesWithDeps(inputConfig, dependencies)
+func (v *Validator) ValidateReferences(
+	inputConfig map[string]any,
+	dependencies []Dependency,
+	nodeID ...string,
+) *ValidationResult {
+	return v.refValidator.ValidateReferencesWithDeps(inputConfig, dependencies, nodeID...)
 }
 
 // ValidateComponentDeletion 校验删除组件是否安全

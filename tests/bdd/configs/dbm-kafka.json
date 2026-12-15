@@ -1,0 +1,45 @@
+{
+  "component_type": "kafka",
+  "provider": "dbm",
+  "instance_type": "managed",
+  "display_name_prefix": "bdd-dbm-kafka",
+  "async_deploy": true,
+  "requires_approval": true,
+  "delete_requires_disable": true,
+  "auto_discover_template": true,
+  "input_values": {
+    "bk_biz_id": "${BK_BIZ_ID}",
+    "db_app_abbr": "bkenv",
+    "cluster_name": "${DOMAIN_KEY}",
+    "db_version": "2.4.0",
+    "spec": "standard"
+  },
+  "expected_output_fields": ["cluster_id", "domain", "port", "version", "ticket_id", "ticket_url"],
+  "validation_tests": {
+    "missing_required_field": {
+      "field": "bk_biz_id",
+      "input_values": {
+        "db_app_abbr": "bkenv",
+        "cluster_name": "test"
+      }
+    },
+    "missing_db_app_abbr": {
+      "field": "db_app_abbr",
+      "input_values": {
+        "bk_biz_id": "${BK_BIZ_ID}",
+        "cluster_name": "test"
+      }
+    },
+    "invalid_spec": {
+      "field": "spec",
+      "input_values": {
+        "bk_biz_id": "${BK_BIZ_ID}",
+        "db_app_abbr": "bkenv",
+        "cluster_name": "test",
+        "spec": "xlarge"
+      }
+    },
+    "invalid_provider": "invalid_provider",
+    "invalid_instance_type": "invalid_type"
+  }
+}

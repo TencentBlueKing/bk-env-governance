@@ -13,6 +13,7 @@ import (
 	"time"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/audit"
+	"github.com/Tencent/bk-env-governance/pkg/auth"
 	"github.com/Tencent/bk-env-governance/pkg/store/audit"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	"google.golang.org/grpc/codes"
@@ -20,8 +21,6 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
-
-const defaultCreator = "system"
 
 // Service provides audit business logic.
 type Service struct {
@@ -174,6 +173,7 @@ func (s *Service) ListAuditLogs(ctx context.Context, req *pb.ListAuditLogsReques
 		ResourceID:   req.GetResourceId(),
 		OperatorID:   req.GetOperatorUserId(),
 		Result:       req.GetResult(),
+		Keyword:      strings.TrimSpace(req.GetKeyword()),
 		StartTime:    timestampToTime(req.GetStartTime()),
 		EndTime:      timestampToTime(req.GetEndTime()),
 	}
@@ -451,8 +451,8 @@ func (s *Service) CreateAlertRule(
 	if rule.Priority == "" {
 		rule.Priority = "medium"
 	}
-	rule.CreatedBy = defaultCreator
-	rule.UpdatedBy = defaultCreator
+	rule.CreatedBy = auth.SystemOperator
+	rule.UpdatedBy = auth.SystemOperator
 
 	if err := s.ruleStore.Create(ctx, rule); err != nil {
 		return nil, fmt.Errorf("failed to create alert rule: %w", err)
@@ -510,7 +510,7 @@ func (s *Service) UpdateAlertRule(
 	if req.GetCooldown() > 0 {
 		rule.Cooldown = int(req.GetCooldown())
 	}
-	rule.UpdatedBy = defaultCreator
+	rule.UpdatedBy = auth.SystemOperator
 
 	if err := s.ruleStore.Update(ctx, rule); err != nil {
 		return nil, fmt.Errorf("failed to update alert rule: %w", err)
@@ -784,7 +784,7 @@ func (s *Service) AcknowledgeAlert(
 	if alert.Status == "acknowledged" || alert.Status == "resolved" {
 		return nil, ErrAlertAlreadyProcessed
 	}
-	if err := s.alertStore.Acknowledge(ctx, alertID, defaultCreator); err != nil {
+	if err := s.alertStore.Acknowledge(ctx, alertID, auth.SystemOperator); err != nil {
 		return nil, fmt.Errorf("failed to acknowledge alert: %w", err)
 	}
 	alert, err = s.alertStore.Get(ctx, alertID)
@@ -817,7 +817,7 @@ func (s *Service) ResolveAlert(ctx context.Context, req *pb.ResolveAlertRequest)
 	if alert.Status == "resolved" {
 		return nil, ErrAlertAlreadyProcessed
 	}
-	if err := s.alertStore.Resolve(ctx, alertID, defaultCreator, req.GetResolutionNote()); err != nil {
+	if err := s.alertStore.Resolve(ctx, alertID, auth.SystemOperator, req.GetResolutionNote()); err != nil {
 		return nil, fmt.Errorf("failed to resolve alert: %w", err)
 	}
 	alert, err = s.alertStore.Get(ctx, alertID)

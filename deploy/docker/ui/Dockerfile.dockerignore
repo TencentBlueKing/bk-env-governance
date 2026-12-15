@@ -13,14 +13,14 @@
 *.swp
 *.swo
 
-# Go source — UI 服务不需要
-cmd/
-internal/
-pkg/
+# Go source — 仅保留 UI 专属后端（saas-server）及其依赖的 pkg/
+cmd/*
+!cmd/saas-server/
+internal/*
+!internal/saas/
 api/
-go.mod
-go.sum
-configs/
+configs/*
+!configs/saas-server.yaml
 
 # Tests
 tests/
@@ -42,17 +42,8 @@ frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 
-# Deploy — 只保留 deploy/docker/ui/entrypoint.sh
-deploy/docker/audit-server/
-deploy/docker/environment-server/
-deploy/docker/gateway/
-deploy/docker/platform-plugin/
-deploy/docker/plugin-server/
-deploy/docker/task-server/
-deploy/docker/build-tools/
-deploy/docker/configs/
-deploy/k8s/
-deploy/helm/
+# Deploy — 运行时无需 deploy 目录
+deploy/
 
 # Env files
 .env*

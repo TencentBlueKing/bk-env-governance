@@ -1,38 +1,77 @@
 <template>
+  <AvatarEnvDetail
+    v-if="workbench.isAvatarView.value"
+    :env-id="envId"
+    :space-id="spaceId"
+  />
   <div
+    v-else
     v-bkloading="{ loading }"
-    class="px-0 py-6 h-[calc(100%-52px)] flex flex-col"
+    class="px-5 py-4 gap-3 h-[calc(100%-52px)] flex flex-col min-h-0 min-w-0"
   >
-    <div class="mb-6 shrink-0">
-      <div class="flex-between px-6">
-        <div class="flex items-center gap-4">
-          <h1 class="text-xl font-semibold text-title m-0">{{ env?.displayName || env?.name }}</h1>
+    <div class="shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-3 min-h-[40px]">
+        <div class="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
+          <h1 class="text-[17px] font-semibold text-title m-0 leading-[1.3] break-all min-w-0">
+            {{ env?.displayName || env?.name }}
+          </h1>
+          <span
+            v-if="env?.name"
+            class="inline-flex items-center px-1.5 py-0.5 rounded-[2px] bg-btn-secondary text-content font-mono text-[11px]"
+          >
+            {{ env.name }}
+          </span>
           <StatusDot
             :message="getEnvStatusTooltip()"
             :status="env?.status"
             :text-map="STATUS_TEXT_MAP"
             :theme-map="STATUS_THEME_MAP"
           />
-          <div class="flex items-center gap-1 text-sm">
-            <span>{{ $t('健康评分') }}:</span>
-            <span
-              class="font-semibold"
-              :style="{ color: getHealthColor(displayHealthScore) }"
-              >{{ displayHealthScore }}</span
-            >
-          </div>
-        </div>
-        <div class="flex gap-3">
-          <bk-button
-            :disabled="isDeploying"
-            theme="primary"
-            @click="showDeployDialog = true"
-            >{{ $t('发布') }}</bk-button
+          <bk-tag
+            v-if="env?.numbering"
+            data-testid="env-numbering-badge"
+            :theme="env.numbering.status === 'BOUND' ? 'info' : 'warning'"
           >
+            <template v-if="env.numbering.status === 'BOUND'">
+              {{ $t('环境主编号') }}: {{ env.numbering.number }}
+              <span v-if="(env.numbering.numbers?.length || 0) > 1">
+                （{{ $t('共 {n} 个', { n: env.numbering.numbers?.length }) }}）
+              </span>
+            </template>
+            <template v-else>
+              {{ $t('编号待分配（申请 {n} 个）', { n: env.numbering.requested_count }) }}
+            </template>
+          </bk-tag>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
           <bk-button
-            :disabled="isDeploying"
-            @click="handleEditCanvas"
-            >{{ $t('编排') }}</bk-button
+            v-bk-tooltips="{
+              content: editDisabledReason ? t(editDisabledReason) : '',
+              disabled: !editDisabledReason,
+            }"
+            data-testid="env-edit-entry"
+            :disabled="!env || loading || !!editDisabledReason"
+            :theme="isEmptyEnv ? 'primary' : ''"
+            @click="goToEditor"
+          >
+            {{ $t('编排') }}
+          </bk-button>
+          <bk-button
+            data-testid="env-export-yaml"
+            :disabled="!env || loading"
+            @click="showExportDialog = true"
+          >
+            {{ $t('导出 YAML') }}
+          </bk-button>
+          <bk-button
+            v-bk-tooltips="{
+              content: deployDisabledReason,
+              disabled: !deployDisabledReason,
+            }"
+            :disabled="!env || loading || isDeploying || isEmptyEnv"
+            :theme="isEmptyEnv ? '' : 'primary'"
+            @click="showDeployDialog = true"
+            >{{ $t('发布环境') }}</bk-button
           >
           <bk-button
             v-if="env?.status === 'stopped'"
@@ -41,11 +80,12 @@
           >
           <bk-button
             v-bk-tooltips="{
-              content:
-                env?.statistics?.totalComponents > 0 ? $t('环境下存在组件，无法删除') : $t('环境正在发布，无法删除'),
-              disabled: env?.statistics?.totalComponents === 0 && !isDeploying,
+              content: deleteDisabledReason,
+              disabled: !deleteDisabledReason,
             }"
-            :disabled="env?.statistics?.totalComponents > 0 || isDeploying"
+            class="ml-1"
+            :disabled="!env || loading || !!deleteDisabledReason"
+            outline
             theme="danger"
             @click="showDeleteDialog = true"
             >{{ $t('删除') }}</bk-button
@@ -54,12 +94,40 @@
       </div>
     </div>
 
-    <div class="bg-white border border-border rounded-sm min-h-125 flex-1 flex flex-col mx-6">
+    <div
+      v-if="loadError"
+      class="flex flex-wrap items-center gap-3 text-xs text-danger"
+      role="alert"
+    >
+      <span class="break-all">{{ loadError }}</span>
+      <bk-button
+        data-testid="retry-environment"
+        :loading="loading"
+        @click="fetchData()"
+        >{{ $t('重试') }}</bk-button
+      >
+    </div>
+
+    <!-- deleted_with_hook_failure 警告条 -->
+    <div
+      v-if="hasHookFailedComponents"
+      class="flex items-center gap-2.5 px-3 py-2.5 rounded-[2px] bg-danger-bg border border-danger-line text-[12px] text-[#a71d1d]"
+    >
+      <span class="text-4 shrink-0">⚠</span>
+      <span>
+        {{
+          $t(
+            '此环境下存在组件：外部资源已被清理，但 afterDelete Hook 失败，平台仍保留组件记录。点击重新部署可重试 Hook 串。',
+          )
+        }}
+      </span>
+    </div>
+
+    <div class="gov-panel min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
       <bk-tab
-        :active="activeTab"
-        class="env-detail-tab"
+        v-model:active="activeTabModel"
+        class="flex-1 flex flex-col min-h-0 min-w-0"
         type="unborder-card"
-        @change="handleTabChange"
       >
         <!-- Components Tab -->
         <bk-tab-panel
@@ -70,6 +138,7 @@
             :active="activeTab === 'components'"
             :env-id="envId"
             :space-id="spaceId"
+            @hook-failed-change="hasHookFailedComponents = $event"
             @open-config="handleOpenComponentConfig"
           />
         </bk-tab-panel>
@@ -81,6 +150,7 @@
         >
           <TopologyViewer
             ref="dagEditorRef"
+            :bcs-project-code="env?.bcsProjectCode"
             :bk-biz-id="space?.bkBizId"
             :environment-id="envId"
             :space-id="spaceId"
@@ -96,7 +166,16 @@
           <AuditLogs
             :active="activeTab === 'logs'"
             class="!p-0 !h-full"
+            :env-name="currentEnvName"
           />
+        </bk-tab-panel>
+
+        <bk-tab-panel
+          :label="$t('环境设置')"
+          name="settings"
+          render-directive="if"
+        >
+          <EnvSettingsTab :env="env" />
         </bk-tab-panel>
       </bk-tab>
     </div>
@@ -148,7 +227,20 @@
       :environment-id="envId"
       :space-id="spaceId"
       @error="onDeployError"
+      @submitted="onDeploySubmitted"
       @success="onDeploySuccess"
+    />
+
+    <TaskStepDialog
+      v-model:is-show="showDeployTaskDialog"
+      :task-id="deployTaskId"
+    />
+
+    <ExportYamlDialog
+      v-model:is-show="showExportDialog"
+      :environment-id="envId"
+      :environment-name="env?.name || envId"
+      :space-id="spaceId"
     />
   </div>
 </template>
@@ -161,22 +253,23 @@
   import { useRoute, useRouter } from 'vue-router';
 
   import ComponentList from './components/ComponentList.vue';
+  import EnvSettingsTab from './components/EnvSettingsTab.vue';
+  import { getEditDisabledReason } from './editAvailability';
   import { ComponentInstance } from '@/api/componentservice/types';
-  import {
-    DeleteEnvironment,
-    GetEnvironment,
-    // ListEnvironmentComponents,
-    RestartEnvironment,
-  } from '@/api/environmentservice/api';
+  import { DeleteEnvironment, GetEnvironment, RestartEnvironment } from '@/api/environmentservice/api';
   import { GetSpace } from '@/api/spaceservice/api';
   import DeployConfirmDialog from '@/components/common/DeployConfirmDialog.vue';
   import { StatusTheme } from '@/components/common/status';
   import StatusDot from '@/components/common/StatusDot.vue';
   import { TopologyViewer } from '@/components/dag-editor';
+  import ExportYamlDialog from '@/components/environment/ExportYamlDialog.vue';
   import { clearBreadcrumbData, setBreadcrumbData } from '@/composables/useBreadcrumb';
   import { usePolling } from '@/composables/usePolling';
+  import { useSpaceWorkbench } from '@/composables/useSpaceWorkbench';
   import { ROUTE_NAMES, routePaths } from '@/router/constants';
   import AuditLogs from '@/views/audit/AuditLog.vue';
+  import TaskStepDialog from '@/views/audit/components/TaskStepDialog.vue';
+  import AvatarEnvDetail from '@/views/workbench/AvatarEnvDetail.vue';
 
   import type { Environment } from '@/api/environmentservice/types';
   import type { Space } from '@/api/spaceservice/types';
@@ -196,20 +289,13 @@
   const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
+  const workbench = useSpaceWorkbench();
   // 路由参数
   const spaceId = computed(() => String(route.params.spaceId || ''));
   const envId = computed(() => String(route.params.envId || ''));
-  const tabs = [
-    { id: 'components', name: t('组件列表') },
-    { id: 'topology', name: t('拓扑') },
-    { id: 'config', name: t('配置管理') },
-    { id: 'health', name: t('健康监控') },
-    { id: 'healing', name: t('自愈管理') },
-    { id: 'collaborators', name: t('协作者') },
-    { id: 'logs', name: t('操作日志') },
-  ];
+  const ENV_DETAIL_TABS = ['components', 'topology', 'logs', 'settings'] as const;
   const DEFAULT_TAB = 'components';
-  const tabIdSet = new Set(tabs.map(tab => tab.id));
+  const tabIdSet = new Set<string>(ENV_DETAIL_TABS);
   const activeTab = computed(() => {
     const currentTab = String(route.params.tab || DEFAULT_TAB);
     return tabIdSet.has(currentTab) ? currentTab : DEFAULT_TAB;
@@ -217,6 +303,11 @@
 
   // 加载状态
   const loading = ref(false);
+  const loadError = ref('');
+  let requestVersion = 0;
+
+  /** 环境存在删除 Hook 失败的实例时显示警告。 */
+  const hasHookFailedComponents = ref(false);
 
   // API 数据
   const env = ref<Environment | null>(null);
@@ -237,22 +328,45 @@
     return currentEnv?.displayName || currentEnv?.name || '';
   });
   watch(currentEnvName, name => setBreadcrumbData({ envName: name }), { immediate: true });
-  onBeforeUnmount(() => clearBreadcrumbData());
+  onBeforeUnmount(() => {
+    requestVersion++;
+    clearBreadcrumbData();
+  });
 
   const isDeploying = computed(() => env.value?.status === 'deploying');
-
-  const displayHealthScore = computed(() => {
-    const rawScore = env.value?.statistics?.healthScore ?? 100;
-    const score = Number(rawScore);
-    if (!Number.isFinite(score)) return 100;
-    return Math.max(0, Math.min(100, score));
+  const isEmptyEnv = computed(() => !!env.value && (env.value.statistics?.totalComponents ?? 0) === 0);
+  const editDisabledReason = computed(() => getEditDisabledReason(env.value?.status));
+  const deployDisabledReason = computed(() => {
+    if (isDeploying.value) return t('环境正在发布中，请稍候');
+    if (isEmptyEnv.value) return t('环境暂无组件，请先点击「编排」添加组件');
+    return '';
   });
+  const deleteDisabledReason = computed(() => {
+    if (isDeploying.value) return t('环境正在发布，无法删除');
+    if ((env.value?.statistics?.totalComponents ?? 0) > 0) return t('环境下存在组件，无法删除');
+    return '';
+  });
+
+  const isRequestCanceled = (err: unknown): boolean => {
+    if (!err || typeof err !== 'object') return false;
+    const e = err as { code?: string; message?: string; name?: string };
+    return (
+      e.code === 'ERR_CANCELED' ||
+      e.name === 'CanceledError' ||
+      e.name === 'AbortError' ||
+      e.message?.toLowerCase() === 'canceled'
+    );
+  };
 
   // 获取数据
   const fetchData = async (options?: { silent?: boolean }) => {
     const silent = options?.silent ?? false;
+    if (silent && loading.value) return;
+    const version = ++requestVersion;
     const currentSpaceId = spaceId.value;
     const currentEnvId = envId.value;
+    const isCurrent = () =>
+      version === requestVersion && currentSpaceId === spaceId.value && currentEnvId === envId.value;
     // 参数验证
     if (!currentSpaceId || currentSpaceId === 'undefined') {
       console.error('Invalid spaceId:', currentSpaceId);
@@ -265,24 +379,25 @@
 
     if (!silent) {
       loading.value = true;
-      deployFailureReason.value = '';
     }
+    loadError.value = '';
 
     try {
       const [spaceRes, envRes] = await Promise.all([
         GetSpace({ spaceId: currentSpaceId }),
         GetEnvironment({ spaceId: currentSpaceId, environmentId: currentEnvId }),
       ]);
+      if (!isCurrent()) return;
+      if (!envRes.environment) throw new Error(t('加载失败'));
       space.value = spaceRes.space ?? null;
       env.value = envRes.environment ?? null;
     } catch (e: unknown) {
-      console.error(t('获取环境数据失败:'), e);
-      if (!silent) {
-        const errorMsg = getErrorMessage(e, t('加载失败'));
-        Message({ theme: 'error', message: errorMsg });
-      }
+      if (!isCurrent() || isRequestCanceled(e)) return;
+      env.value = null;
+      space.value = null;
+      loadError.value = getErrorMessage(e, t('加载失败'));
     } finally {
-      if (!silent) loading.value = false;
+      if (isCurrent()) loading.value = false;
     }
   };
 
@@ -324,6 +439,11 @@
     router.push(routePaths.envDetail(spaceId.value, envId.value, tabId));
   };
 
+  const activeTabModel = computed({
+    get: () => activeTab.value,
+    set: (tabId: string) => handleTabChange(tabId),
+  });
+
   onMounted(() => {
     fetchData();
   });
@@ -332,6 +452,15 @@
     () => [route.params.spaceId, route.params.envId],
     ([newSpaceId, newEnvId], [oldSpaceId, oldEnvId]) => {
       if (route.name === ROUTE_NAMES.ENV_DETAIL && (newSpaceId !== oldSpaceId || newEnvId !== oldEnvId)) {
+        requestVersion++;
+        env.value = null;
+        space.value = null;
+        loadError.value = '';
+        deployFailureReason.value = '';
+        hasHookFailedComponents.value = false;
+        showDeleteDialog.value = false;
+        showDeployDialog.value = false;
+        deleteForm.confirmName = '';
         fetchData();
       }
     },
@@ -350,11 +479,11 @@
 
   usePolling(
     async () => {
-      await fetchData({ silent: true });
+      if (!loadError.value) await fetchData({ silent: true });
     },
     {
-      immediate: true,
       interval: 5000,
+      enabled: computed(() => route.name === ROUTE_NAMES.ENV_DETAIL),
     },
   );
 
@@ -399,13 +528,6 @@
     unknown: 'info',
   };
 
-  const getHealthColor = (score: number): string => {
-    if (score > 90) return '#2DCB8D';
-    if (score > 70) return '#3A84FF';
-    if (score > 50) return '#FF9C01';
-    return '#EA3636';
-  };
-
   const handleStart = async () => {
     try {
       await RestartEnvironment({ spaceId: spaceId.value, environmentId: envId.value });
@@ -417,6 +539,21 @@
   };
 
   const showDeployDialog = ref(false);
+  const showDeployTaskDialog = ref(false);
+  const deployTaskId = ref('');
+  const showExportDialog = ref(false);
+
+  const goToEditor = () => {
+    if (!env.value || editDisabledReason.value) return;
+    router.push(routePaths.envEdit(spaceId.value, envId.value));
+  };
+  const onDeploySubmitted = async (payload: { taskId: string }) => {
+    if (payload.taskId) {
+      deployTaskId.value = payload.taskId;
+      showDeployTaskDialog.value = true;
+    }
+    await fetchData({ silent: true });
+  };
   const onDeploySuccess = async () => {
     await fetchData();
   };
@@ -433,15 +570,12 @@
         environmentId: envId.value,
       });
       Message({ theme: 'success', message: t('环境已删除') });
+      window.dispatchEvent(new CustomEvent('space-stats-refresh'));
       showDeleteDialog.value = false;
       router.push(routePaths.spaceDetail(spaceId.value));
     } catch (e: unknown) {
       console.error(t('删除失败:'), e);
     }
-  };
-
-  const handleEditCanvas = () => {
-    router.push(routePaths.envEdit(spaceId.value, envId.value));
   };
 
   /** 点击组件名称，通过 DAG 编辑器的 ConfigForm 打开组件配置侧滑 */
@@ -453,17 +587,20 @@
 </script>
 
 <style scoped>
-  .env-detail-tab {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
+  :deep(.bk-tab-header) {
+    min-height: 44px;
+    flex-shrink: 0;
   }
-
-  .env-detail-tab :deep(.bk-tab-content) {
+  :deep(.bk-tab-header-item) {
+    min-height: 44px;
+    line-height: 44px;
+  }
+  :deep(.bk-tab-content) {
     flex: 1;
     overflow-y: auto;
     min-height: 0;
+    min-width: 0;
+    padding: 16px 24px;
   }
 
   :deep(.bk-nested-loading) {

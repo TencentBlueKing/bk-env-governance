@@ -79,7 +79,8 @@ const parseRegexLiteral = (expression: string) => {
   return null;
 };
 
-const shouldBypassTemplateValidation = (value: unknown) => typeof value === 'string' && TEMPLATE_PLACEHOLDER_PATTERN.test(value);
+const shouldBypassTemplateValidation = (value: unknown) =>
+  typeof value === 'string' && TEMPLATE_PLACEHOLDER_PATTERN.test(value);
 
 const getInstanceValue = (instance: unknown) => {
   if (isPlainObject(instance) && 'value' in instance) {
@@ -92,7 +93,7 @@ const getInstanceValue = (instance: unknown) => {
 const parseTemplateValidatorConstraint = (validator: string) => {
   let body = extractTemplateExpressionBody(validator);
   let allowEmptyValue = false;
-  let maxLength: number | null = null;
+  let maxLength: null | number = null;
 
   if (body.startsWith(EMPTY_VALUE_PREFIX)) {
     allowEmptyValue = true;
@@ -152,7 +153,8 @@ const patchRules = (node: JSONSchema) => {
 };
 
 const patchArrayItemIndexTitle = (node: JSONSchema) => {
-  if (node.type !== 'array' || node.showIndex !== false) return;
+  // 默认隐藏数组下标标题（bkui-form 会把 path 末段 0/1/2 当成 label）；仅 showIndex: true 时保留。
+  if (node.type !== 'array' || node.showIndex === true) return;
 
   const patchItem = (item: unknown) => {
     if (!isPlainObject(item)) return;

@@ -238,6 +238,13 @@ func TestErrOperationNotSupported(t *testing.T) {
 	assert.False(t, err.Retryable)
 }
 
+func TestErrCredentialMissing(t *testing.T) {
+	err := ErrCredentialMissing()
+	assert.Equal(t, ErrCodeCredentialMissing, err.Code)
+	assert.Contains(t, err.Message, "credential")
+	assert.False(t, err.Retryable)
+}
+
 func TestGetErrorCode(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -4,6 +4,7 @@ package fixtures
 import (
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -26,6 +27,7 @@ func NewSpacePayload() map[string]interface{} {
 		"description": "E2E space for tests",
 		"owner":       "e2e-user",
 		"bkBizId":     1,
+		"managers":    []string{"e2e-user"},
 	}
 }
 
@@ -37,6 +39,7 @@ func NewSpacePayloadWithName(name string) map[string]interface{} {
 		"description": "E2E space for tests",
 		"owner":       "e2e-user",
 		"bkBizId":     1,
+		"managers":    []string{"e2e-user"},
 	}
 }
 
@@ -87,6 +90,7 @@ func NewMissingOwnerSpacePayload() map[string]interface{} {
 		"displayName": "E2E Space",
 		"description": "E2E space for tests",
 		"bkBizId":     1,
+		"managers":    []string{"e2e-user"},
 	}
 }
 
@@ -146,6 +150,7 @@ func NewSpacePayloadWithQuota(maxEnv, maxComp, maxMember int) map[string]interfa
 		"description": "E2E space for tests",
 		"owner":       "e2e-user",
 		"bkBizId":     1,
+		"managers":    []string{"e2e-user"},
 		"quota": map[string]interface{}{
 			"maxEnvironments": maxEnv,
 			"maxComponents":   maxComp,
@@ -184,6 +189,46 @@ func NewComponentTemplatePayload() map[string]interface{} {
 	}
 }
 
+// NewComponentTemplateWithSubResourcesPayload returns a CLB-like template payload declaring
+// layer, sub-resource types, policy contracts and an annotated spec schema.
+func NewComponentTemplateWithSubResourcesPayload() map[string]interface{} {
+	payload := NewComponentTemplatePayload()
+	payload["componentType"] = "clb"
+	payload["category"] = "access"
+	payload["layer"] = "resource"
+	payload["instanceTypes"] = map[string]interface{}{
+		"managed": map[string]interface{}{
+			"title": "托管",
+			"specSchema": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"cloud_vpc_id": map[string]interface{}{"type": "string", "x-update": "immutable"},
+				},
+			},
+		},
+	}
+	payload["subResourceTypes"] = []interface{}{
+		map[string]interface{}{"name": "listener", "title": "监听器"},
+		map[string]interface{}{"name": "target_group", "title": "目标组", "parentTypes": []interface{}{"listener"}},
+		map[string]interface{}{"name": "rs", "title": "后端服务", "parentTypes": []interface{}{"target_group"}},
+	}
+	payload["policyContracts"] = []interface{}{
+		map[string]interface{}{
+			"field":            "listeners",
+			"uniqueBy":         []interface{}{"protocol", "port"},
+			"keyFormat":        "{protocol}-{port}",
+			"subResourceTypes": []interface{}{"listener"},
+		},
+		map[string]interface{}{
+			"field":            "rules",
+			"uniqueBy":         []interface{}{"listener"},
+			"keyFormat":        "{listener}/default",
+			"subResourceTypes": []interface{}{"target_group", "rs"},
+		},
+	}
+	return payload
+}
+
 // NewComponentTemplateUpdatePayload returns a payload for updating a component template.
 func NewComponentTemplateUpdatePayload() map[string]interface{} {
 	return map[string]interface{}{
@@ -212,22 +257,29 @@ func NewComponentInstanceUpdatePayload() map[string]interface{} {
 	}
 }
 
-// NewCredentialPayload returns a valid credential create payload.
-// name/display_name/type/data/scope 符合 credential validator，type 默认 generic（与 migrate 种子一致）。
+// NewCredentialPayload returns a valid generic credential create payload.
+// name/display_name/type/data/scope 符合 credential validator（与 migrate 种子一致）。
 func NewCredentialPayload() map[string]interface{} {
-	return NewCredentialPayloadWithType("generic")
+	return newCredentialPayload("generic", map[string]interface{}{
+		"value": "e2e-secret-" + RandomSuffix(),
+	})
 }
 
-// NewCredentialPayloadWithType returns a credential payload for the given type.
-// generic 类型要求 data.value 必填。
-func NewCredentialPayloadWithType(typ string) map[string]interface{} {
-	name := fmt.Sprintf("e2e-cred-%s", RandomSuffix())
+// NewRainbowCredentialPayload returns a valid rainbow credential create payload.
+func NewRainbowCredentialPayload() map[string]interface{} {
+	return newCredentialPayload("rainbow", map[string]interface{}{
+		"user_id":  "e2e-rainbow-user",
+		"user_key": "e2e-rainbow-key-" + RandomSuffix(),
+	})
+}
+
+func newCredentialPayload(typ string, data map[string]interface{}) map[string]interface{} {
 	return map[string]interface{}{
-		"name":        name,
+		"name":        fmt.Sprintf("e2e-cred-%s", RandomSuffix()),
 		"displayName": "E2E Credential",
 		"description": "E2E credential for tests",
 		"type":        typ,
-		"data":        map[string]interface{}{"value": "e2e-secret-" + RandomSuffix()},
+		"data":        data,
 		"scope":       map[string]interface{}{"type": "space"},
 	}
 }
@@ -550,17 +602,21 @@ func NewDBMMySQLManagedPayload(templateID, clusterName string) map[string]interf
 // NewDBMRedisManagedPayload returns a component instance payload for a DBM Redis managed component.
 // clusterName must be unique per test run to avoid DBM cluster name conflicts.
 // templateID is the registered DBM Redis template ID (discovered dynamically in tests).
+//
+// disaster_tolerance_level 故意省略，用于覆盖「插件默认回退为 CROS_SUBZONE」的路径。
 func NewDBMRedisManagedPayload(templateID, clusterName string) map[string]interface{} {
 	return map[string]interface{}{
 		"templateId":  templateID,
 		"name":        fmt.Sprintf("e2eDbmRedis%s", RandomSuffix()),
 		"displayName": "E2E DBM Redis Managed",
 		"inputConfig": map[string]interface{}{
-			"deployment_mode": "cluster",
-			"bk_biz_id":       2000000037,
-			"db_app_abbr":     "bkenv",
-			"cluster_name":    clusterName,
-			"spec":            "standard",
+			"deployment_mode":   "cluster",
+			"bk_biz_id":         2000000037,
+			"db_app_abbr":       "bkenv",
+			"cluster_name":      clusterName,
+			"spec":              "standard",
+			"cluster_shard_num": 4,
+			"remark":            "E2E automation apply",
 		},
 	}
 }
@@ -588,12 +644,31 @@ func NewDBMKafkaManagedPayload(templateID, clusterName string) map[string]interf
 		"name":        fmt.Sprintf("e2eDbmKafka%s", RandomSuffix()),
 		"displayName": "E2E DBM Kafka Managed",
 		"inputConfig": map[string]interface{}{
+			"bk_biz_id":         2000000037,
+			"db_app_abbr":       "bkenv",
+			"cluster_name":      clusterName,
+			"db_version":        "2.4.0",
+			"no_security":       1,
+			"zookeeper_spec_id": 149,
+			"broker_spec_id":    150,
+			"broker_count":      2,
+		},
+	}
+}
+
+// NewDBMESManagedPayload returns a valid managed DBM ES component payload.
+func NewDBMESManagedPayload(templateID, clusterName string) map[string]interface{} {
+	return map[string]interface{}{
+		"templateId":  templateID,
+		"name":        fmt.Sprintf("e2eDbmES%s", RandomSuffix()),
+		"displayName": "E2E DBM ES Managed",
+		"inputConfig": map[string]interface{}{
 			"bk_biz_id":    2000000037,
 			"db_app_abbr":  "bkenv",
 			"cluster_name": clusterName,
-			"db_version":   "2.4.0",
-			"no_security":  1,
+			"db_version":   "7.14.2",
 			"spec":         "standard",
+			"remark":       "E2E DBM ES 集群部署",
 		},
 	}
 }
@@ -605,17 +680,103 @@ func NewDBMKafkaCustomParamsPayload(templateID, clusterName string) map[string]i
 		"name":        fmt.Sprintf("e2eDbmKafkaCustom%s", RandomSuffix()),
 		"displayName": "E2E DBM Kafka Custom Params",
 		"inputConfig": map[string]interface{}{
-			"bk_biz_id":       2000000037,
-			"db_app_abbr":     "bkenv",
-			"cluster_name":    clusterName,
-			"db_version":      "2.4.0",
-			"no_security":     1,
-			"spec":            "standard",
-			"partition_num":   8,
-			"replication_num": 3,
-			"retention_hours": 336,
+			"bk_biz_id":         2000000037,
+			"db_app_abbr":       "bkenv",
+			"cluster_name":      clusterName,
+			"db_version":        "2.4.0",
+			"no_security":       1,
+			"zookeeper_spec_id": 149,
+			"broker_spec_id":    150,
+			"broker_count":      3, // 须 ≥ replication_num
+			"partition_num":     8,
+			"replication_num":   3,
+			"retention_hours":   336,
 		},
 	}
+}
+
+// NewHookSpec returns a lifecycle hook specification map for use in SaveCanvas component hooks.
+// hookEvent: beforeCreate / afterCreate / beforeUpdate / afterUpdate / beforeDelete / afterDelete
+// templateRef: e.g. "http-hook"
+// orderIndex: position among hooks with the same event
+// required: whether hook failure blocks execution
+// inputConfig: hook-specific configuration (may be nil)
+func NewHookSpec(
+	hookEvent, templateRef string,
+	orderIndex int,
+	required bool,
+	inputConfig map[string]interface{},
+) map[string]interface{} {
+	spec := map[string]interface{}{
+		"name":        fmt.Sprintf("%s-%s-%d", strings.ToLower(hookEvent), templateRef, orderIndex),
+		"hookEvent":   hookEvent,
+		"orderIndex":  orderIndex,
+		"templateRef": templateRef,
+		"required":    required,
+	}
+	if inputConfig != nil {
+		spec["inputConfig"] = inputConfig
+	}
+	return spec
+}
+
+// NewHTTPHookInput returns an inputConfig for the built-in "http-hook" template.
+func NewHTTPHookInput(url, method string) map[string]interface{} {
+	if method == "" {
+		method = "POST"
+	}
+	return map[string]interface{}{
+		"url":    url,
+		"method": method,
+	}
+}
+
+// NewBKSopsHookInput returns an inputConfig for the built-in "bksops-hook" template.
+func NewBKSopsHookInput(bkBizID, templateID string, constants map[string]interface{}) map[string]interface{} {
+	input := map[string]interface{}{
+		"bk_biz_id":   bkBizID,
+		"template_id": templateID,
+	}
+	if len(constants) > 0 {
+		rows := make([]map[string]interface{}, 0, len(constants))
+		for k, v := range constants {
+			rows = append(rows, map[string]interface{}{"key": k, "value": v})
+		}
+		input["constants"] = rows
+	}
+	return input
+}
+
+// NewCanvasComponentSpecWithHooks returns a canvas component spec with lifecycle hooks.
+func NewCanvasComponentSpecWithHooks(
+	templateID, componentRef string,
+	hooks []map[string]interface{},
+) map[string]interface{} {
+	spec := NewCanvasComponentSpec(templateID, componentRef)
+	if len(hooks) > 0 {
+		spec["hooks"] = hooks
+	}
+	return spec
+}
+
+// NewCanvasComponentSpecFullWithHooks returns a canvas component spec with dependencies, inputConfig, and hooks.
+func NewCanvasComponentSpecFullWithHooks(
+	templateID, componentRef string,
+	deps []map[string]interface{},
+	inputConfig map[string]interface{},
+	hooks []map[string]interface{},
+) map[string]interface{} {
+	spec := NewCanvasComponentSpec(templateID, componentRef)
+	if len(deps) > 0 {
+		spec["dependencies"] = deps
+	}
+	if inputConfig != nil {
+		spec["inputConfig"] = inputConfig
+	}
+	if len(hooks) > 0 {
+		spec["hooks"] = hooks
+	}
+	return spec
 }
 
 // NewDBMKafkaMissingNamePayload returns a Kafka payload missing the required name field.
@@ -624,11 +785,65 @@ func NewDBMKafkaMissingNamePayload(templateID string) map[string]interface{} {
 		"templateId":  templateID,
 		"displayName": "E2E DBM Kafka No Name",
 		"inputConfig": map[string]interface{}{
-			"bk_biz_id":    2000000037,
-			"db_app_abbr":  "bkenv",
-			"db_version":   "2.4.0",
-			"no_security":  1,
-			"cluster_name": fmt.Sprintf("e2e-dbm-kafka-%s", RandomSuffix()),
+			"bk_biz_id":         2000000037,
+			"db_app_abbr":       "bkenv",
+			"db_version":        "2.4.0",
+			"no_security":       1,
+			"zookeeper_spec_id": 149,
+			"broker_spec_id":    150,
+			"cluster_name":      fmt.Sprintf("e2e-dbm-kafka-%s", RandomSuffix()),
+		},
+	}
+}
+
+// NewApplicationTemplatePayload returns a layer=application template payload deployed on carrierType,
+// exporting instances[] and releasing in three ordered steps.
+func NewApplicationTemplatePayload(carrierType string) map[string]interface{} {
+	payload := NewComponentTemplatePayload()
+	payload["componentType"] = "binary_app"
+	payload["category"] = "application"
+	payload["layer"] = "application"
+	payload["application"] = map[string]interface{}{
+		"flow":         "binary",
+		"carrierTypes": []interface{}{carrierType},
+		"endpointKind": "instances",
+		"releaseSteps": []interface{}{
+			map[string]interface{}{"name": "render"},
+			map[string]interface{}{"name": "job_push"},
+			map[string]interface{}{"name": "run_flow"},
+		},
+	}
+	return payload
+}
+
+// BinaryAppScriptNames binary-app 夹具声明的具名脚本。
+var BinaryAppScriptNames = []string{"deploy", "release", "start", "stop"}
+
+// NewBinaryAppInputConfig 返回系统 binary-app 模板的 inputConfig：载体为 {carrierType, carrierName}，
+// 包来源为 pkg；脚本正文为 `echo {marker}-{name}`（便于 Mock 按片段匹配），
+// 序列 create=[deploy, release, start]、update=[stop, deploy, start]、delete=[stop]，下发一个配置文件。
+func NewBinaryAppInputConfig(
+	carrierType, carrierName, marker string, pkg map[string]interface{},
+) map[string]interface{} {
+	scripts := make([]interface{}, 0, len(BinaryAppScriptNames))
+	for _, name := range BinaryAppScriptNames {
+		scripts = append(scripts, map[string]interface{}{
+			"name": name, "content": fmt.Sprintf("echo %s-%s", marker, name), "timeout_seconds": 60,
+		})
+	}
+	return map[string]interface{}{
+		"carrier": map[string]interface{}{"type": carrierType, "name": carrierName},
+		"package": pkg,
+		"config_templates": []interface{}{
+			map[string]interface{}{"path": "/data/conf/app.yaml", "content": "marker: " + marker, "mode": "0644"},
+		},
+		"deploy": map[string]interface{}{
+			"scripts": scripts,
+			"sequences": map[string]interface{}{
+				"create": []interface{}{"deploy", "release", "start"},
+				"update": []interface{}{"stop", "deploy", "start"},
+				"delete": []interface{}{"stop"},
+			},
 		},
 	}
 }

@@ -20,35 +20,44 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ComponentService_RegisterTemplate_FullMethodName          = "/component.ComponentService/RegisterTemplate"
-	ComponentService_UpdateTemplate_FullMethodName            = "/component.ComponentService/UpdateTemplate"
-	ComponentService_GetTemplate_FullMethodName               = "/component.ComponentService/GetTemplate"
-	ComponentService_ListTemplates_FullMethodName             = "/component.ComponentService/ListTemplates"
-	ComponentService_SetTemplateEnabled_FullMethodName        = "/component.ComponentService/SetTemplateEnabled"
-	ComponentService_SetTemplateStatus_FullMethodName         = "/component.ComponentService/SetTemplateStatus"
-	ComponentService_DeleteTemplate_FullMethodName            = "/component.ComponentService/DeleteTemplate"
-	ComponentService_CreateInstance_FullMethodName            = "/component.ComponentService/CreateInstance"
-	ComponentService_UpdateInstance_FullMethodName            = "/component.ComponentService/UpdateInstance"
-	ComponentService_GetInstance_FullMethodName               = "/component.ComponentService/GetInstance"
-	ComponentService_ListInstances_FullMethodName             = "/component.ComponentService/ListInstances"
-	ComponentService_DeleteInstance_FullMethodName            = "/component.ComponentService/DeleteInstance"
-	ComponentService_ImportInstance_FullMethodName            = "/component.ComponentService/ImportInstance"
-	ComponentService_SyncInstanceStatus_FullMethodName        = "/component.ComponentService/SyncInstanceStatus"
-	ComponentService_HealthCheck_FullMethodName               = "/component.ComponentService/HealthCheck"
-	ComponentService_BatchHealthCheck_FullMethodName          = "/component.ComponentService/BatchHealthCheck"
-	ComponentService_UpdateOutputValues_FullMethodName        = "/component.ComponentService/UpdateOutputValues"
-	ComponentService_GetOutputValues_FullMethodName           = "/component.ComponentService/GetOutputValues"
-	ComponentService_ExecuteAction_FullMethodName             = "/component.ComponentService/ExecuteAction"
-	ComponentService_ListAvailableActions_FullMethodName      = "/component.ComponentService/ListAvailableActions"
-	ComponentService_CreateSharedInstance_FullMethodName      = "/component.ComponentService/CreateSharedInstance"
-	ComponentService_ReferenceSharedInstance_FullMethodName   = "/component.ComponentService/ReferenceSharedInstance"
-	ComponentService_UnreferenceSharedInstance_FullMethodName = "/component.ComponentService/UnreferenceSharedInstance"
-	ComponentService_ListSharedInstances_FullMethodName       = "/component.ComponentService/ListSharedInstances"
-	ComponentService_CreateDerivedInstance_FullMethodName     = "/component.ComponentService/CreateDerivedInstance"
-	ComponentService_UpdateDerivedConfig_FullMethodName       = "/component.ComponentService/UpdateDerivedConfig"
-	ComponentService_DeleteDerivedInstance_FullMethodName     = "/component.ComponentService/DeleteDerivedInstance"
-	ComponentService_ListDerivedInstances_FullMethodName      = "/component.ComponentService/ListDerivedInstances"
-	ComponentService_ListDerivableComponents_FullMethodName   = "/component.ComponentService/ListDerivableComponents"
+	ComponentService_RegisterTemplate_FullMethodName           = "/component.ComponentService/RegisterTemplate"
+	ComponentService_UpdateTemplate_FullMethodName             = "/component.ComponentService/UpdateTemplate"
+	ComponentService_GetTemplate_FullMethodName                = "/component.ComponentService/GetTemplate"
+	ComponentService_ListTemplates_FullMethodName              = "/component.ComponentService/ListTemplates"
+	ComponentService_SetTemplateEnabled_FullMethodName         = "/component.ComponentService/SetTemplateEnabled"
+	ComponentService_SetTemplateStatus_FullMethodName          = "/component.ComponentService/SetTemplateStatus"
+	ComponentService_DeleteTemplate_FullMethodName             = "/component.ComponentService/DeleteTemplate"
+	ComponentService_CreateInstance_FullMethodName             = "/component.ComponentService/CreateInstance"
+	ComponentService_UpdateInstance_FullMethodName             = "/component.ComponentService/UpdateInstance"
+	ComponentService_DiscardDraft_FullMethodName               = "/component.ComponentService/DiscardDraft"
+	ComponentService_GetInstance_FullMethodName                = "/component.ComponentService/GetInstance"
+	ComponentService_ListInstances_FullMethodName              = "/component.ComponentService/ListInstances"
+	ComponentService_DeleteInstance_FullMethodName             = "/component.ComponentService/DeleteInstance"
+	ComponentService_ImportInstance_FullMethodName             = "/component.ComponentService/ImportInstance"
+	ComponentService_SyncInstanceStatus_FullMethodName         = "/component.ComponentService/SyncInstanceStatus"
+	ComponentService_HealthCheck_FullMethodName                = "/component.ComponentService/HealthCheck"
+	ComponentService_BatchHealthCheck_FullMethodName           = "/component.ComponentService/BatchHealthCheck"
+	ComponentService_UpdateOutputValues_FullMethodName         = "/component.ComponentService/UpdateOutputValues"
+	ComponentService_GetOutputValues_FullMethodName            = "/component.ComponentService/GetOutputValues"
+	ComponentService_ExecuteAction_FullMethodName              = "/component.ComponentService/ExecuteAction"
+	ComponentService_ListAvailableActions_FullMethodName       = "/component.ComponentService/ListAvailableActions"
+	ComponentService_CreateConsoleSession_FullMethodName       = "/component.ComponentService/CreateConsoleSession"
+	ComponentService_CreateSpaceScopedComponent_FullMethodName = "/component.ComponentService/CreateSpaceScopedComponent"
+	ComponentService_GetSpaceScopedComponent_FullMethodName    = "/component.ComponentService/GetSpaceScopedComponent"
+	ComponentService_UpdateSpaceScopedComponent_FullMethodName = "/component.ComponentService/UpdateSpaceScopedComponent"
+	ComponentService_DeleteSpaceScopedComponent_FullMethodName = "/component.ComponentService/DeleteSpaceScopedComponent"
+	ComponentService_ListSpaceScopedComponents_FullMethodName  = "/component.ComponentService/ListSpaceScopedComponents"
+	ComponentService_DeploySpaceScopedComponent_FullMethodName = "/component.ComponentService/DeploySpaceScopedComponent"
+	ComponentService_CreateSharedInstance_FullMethodName       = "/component.ComponentService/CreateSharedInstance"
+	ComponentService_ReferenceSharedInstance_FullMethodName    = "/component.ComponentService/ReferenceSharedInstance"
+	ComponentService_UnreferenceSharedInstance_FullMethodName  = "/component.ComponentService/UnreferenceSharedInstance"
+	ComponentService_ListSharedInstances_FullMethodName        = "/component.ComponentService/ListSharedInstances"
+	ComponentService_CreateDerivedInstance_FullMethodName      = "/component.ComponentService/CreateDerivedInstance"
+	ComponentService_UpdateDerivedConfig_FullMethodName        = "/component.ComponentService/UpdateDerivedConfig"
+	ComponentService_DeleteDerivedInstance_FullMethodName      = "/component.ComponentService/DeleteDerivedInstance"
+	ComponentService_ListDerivedInstances_FullMethodName       = "/component.ComponentService/ListDerivedInstances"
+	ComponentService_ListDerivableComponents_FullMethodName    = "/component.ComponentService/ListDerivableComponents"
+	ComponentService_ResolveInstanceFileTarget_FullMethodName  = "/component.ComponentService/ResolveInstanceFileTarget"
 )
 
 // ComponentServiceClient is the client API for ComponentService service.
@@ -71,13 +80,17 @@ type ComponentServiceClient interface {
 	SetTemplateStatus(ctx context.Context, in *SetTemplateStatusRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// 删除模板
 	DeleteTemplate(ctx context.Context, in *DeleteTemplateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// 创建组件实例
+	// 创建组件实例。
+	// 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
 	CreateInstance(ctx context.Context, in *CreateInstanceRequest, opts ...grpc.CallOption) (*CreateInstanceResponse, error)
 	// 更新组件实例
 	UpdateInstance(ctx context.Context, in *UpdateInstanceRequest, opts ...grpc.CallOption) (*UpdateInstanceResponse, error)
+	// 放弃组件草稿：草稿配置恢复为当前生效配置
+	DiscardDraft(ctx context.Context, in *DiscardDraftRequest, opts ...grpc.CallOption) (*DiscardDraftResponse, error)
 	// 获取组件实例详情
 	GetInstance(ctx context.Context, in *GetInstanceRequest, opts ...grpc.CallOption) (*GetInstanceResponse, error)
-	// 查询组件实例列表
+	// 查询组件实例列表。
+	// 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
 	ListInstances(ctx context.Context, in *ListInstancesRequest, opts ...grpc.CallOption) (*ListInstancesResponse, error)
 	// 删除组件实例
 	DeleteInstance(ctx context.Context, in *DeleteInstanceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -97,13 +110,34 @@ type ComponentServiceClient interface {
 	ExecuteAction(ctx context.Context, in *ExecuteActionRequest, opts ...grpc.CallOption) (*ExecuteActionResponse, error)
 	// 查询支持的扩展操作
 	ListAvailableActions(ctx context.Context, in *ListAvailableActionsRequest, opts ...grpc.CallOption) (*ListAvailableActionsResponse, error)
-	// 创建共享组件
+	// 创建沙箱实例 WebConsole 临时会话（仅服务端校验归属与权限并申请短效链接）
+	CreateConsoleSession(ctx context.Context, in *CreateConsoleSessionRequest, opts ...grpc.CallOption) (*CreateConsoleSessionResponse, error)
+	// 创建空间级组件（支持共享）。
+	// 创建 space-scoped 组件时优先使用本接口，而非 CreateInstance。
+	CreateSpaceScopedComponent(ctx context.Context, in *CreateSpaceScopedComponentRequest, opts ...grpc.CallOption) (*CreateSpaceScopedComponentResponse, error)
+	// 获取空间级组件详情
+	GetSpaceScopedComponent(ctx context.Context, in *GetSpaceScopedComponentRequest, opts ...grpc.CallOption) (*GetSpaceScopedComponentResponse, error)
+	// 更新空间级组件
+	UpdateSpaceScopedComponent(ctx context.Context, in *UpdateSpaceScopedComponentRequest, opts ...grpc.CallOption) (*UpdateSpaceScopedComponentResponse, error)
+	// 删除空间级组件
+	DeleteSpaceScopedComponent(ctx context.Context, in *DeleteSpaceScopedComponentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// 查询空间级组件列表。
+	// 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+	ListSpaceScopedComponents(ctx context.Context, in *ListSpaceScopedComponentsRequest, opts ...grpc.CallOption) (*ListSpaceScopedComponentsResponse, error)
+	// 部署空间级组件：创建并启动单组件 Task，驱动组件产出真实状态与 OutputValues。
+	// 空间级组件没有归属环境，无法被 DeployEnvironment 编排，本接口是其专属部署入口。
+	DeploySpaceScopedComponent(ctx context.Context, in *DeploySpaceScopedComponentRequest, opts ...grpc.CallOption) (*DeploySpaceScopedComponentResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	CreateSharedInstance(ctx context.Context, in *CreateSharedInstanceRequest, opts ...grpc.CallOption) (*CreateSharedInstanceResponse, error)
-	// 引用共享组件
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ReferenceSharedInstance(ctx context.Context, in *ReferenceSharedInstanceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// 取消引用共享组件
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	UnreferenceSharedInstance(ctx context.Context, in *UnreferenceSharedInstanceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// 查询共享组件列表
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ListSharedInstances(ctx context.Context, in *ListSharedInstancesRequest, opts ...grpc.CallOption) (*ListSharedInstancesResponse, error)
 	// 创建派生实例
 	CreateDerivedInstance(ctx context.Context, in *CreateDerivedInstanceRequest, opts ...grpc.CallOption) (*CreateDerivedInstanceResponse, error)
@@ -115,6 +149,8 @@ type ComponentServiceClient interface {
 	ListDerivedInstances(ctx context.Context, in *ListDerivedInstancesRequest, opts ...grpc.CallOption) (*ListDerivedInstancesResponse, error)
 	// 查询可派生的共享组件
 	ListDerivableComponents(ctx context.Context, in *ListDerivableComponentsRequest, opts ...grpc.CallOption) (*ListDerivableComponentsResponse, error)
+	// 供网关校验文件操作权限和实例归属。
+	ResolveInstanceFileTarget(ctx context.Context, in *ResolveInstanceFileTargetRequest, opts ...grpc.CallOption) (*ResolveInstanceFileTargetResponse, error)
 }
 
 type componentServiceClient struct {
@@ -209,6 +245,16 @@ func (c *componentServiceClient) UpdateInstance(ctx context.Context, in *UpdateI
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UpdateInstanceResponse)
 	err := c.cc.Invoke(ctx, ComponentService_UpdateInstance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentServiceClient) DiscardDraft(ctx context.Context, in *DiscardDraftRequest, opts ...grpc.CallOption) (*DiscardDraftResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DiscardDraftResponse)
+	err := c.cc.Invoke(ctx, ComponentService_DiscardDraft_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -325,6 +371,77 @@ func (c *componentServiceClient) ListAvailableActions(ctx context.Context, in *L
 	return out, nil
 }
 
+func (c *componentServiceClient) CreateConsoleSession(ctx context.Context, in *CreateConsoleSessionRequest, opts ...grpc.CallOption) (*CreateConsoleSessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateConsoleSessionResponse)
+	err := c.cc.Invoke(ctx, ComponentService_CreateConsoleSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentServiceClient) CreateSpaceScopedComponent(ctx context.Context, in *CreateSpaceScopedComponentRequest, opts ...grpc.CallOption) (*CreateSpaceScopedComponentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateSpaceScopedComponentResponse)
+	err := c.cc.Invoke(ctx, ComponentService_CreateSpaceScopedComponent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentServiceClient) GetSpaceScopedComponent(ctx context.Context, in *GetSpaceScopedComponentRequest, opts ...grpc.CallOption) (*GetSpaceScopedComponentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSpaceScopedComponentResponse)
+	err := c.cc.Invoke(ctx, ComponentService_GetSpaceScopedComponent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentServiceClient) UpdateSpaceScopedComponent(ctx context.Context, in *UpdateSpaceScopedComponentRequest, opts ...grpc.CallOption) (*UpdateSpaceScopedComponentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateSpaceScopedComponentResponse)
+	err := c.cc.Invoke(ctx, ComponentService_UpdateSpaceScopedComponent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentServiceClient) DeleteSpaceScopedComponent(ctx context.Context, in *DeleteSpaceScopedComponentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, ComponentService_DeleteSpaceScopedComponent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentServiceClient) ListSpaceScopedComponents(ctx context.Context, in *ListSpaceScopedComponentsRequest, opts ...grpc.CallOption) (*ListSpaceScopedComponentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSpaceScopedComponentsResponse)
+	err := c.cc.Invoke(ctx, ComponentService_ListSpaceScopedComponents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentServiceClient) DeploySpaceScopedComponent(ctx context.Context, in *DeploySpaceScopedComponentRequest, opts ...grpc.CallOption) (*DeploySpaceScopedComponentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeploySpaceScopedComponentResponse)
+	err := c.cc.Invoke(ctx, ComponentService_DeploySpaceScopedComponent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Deprecated: Do not use.
 func (c *componentServiceClient) CreateSharedInstance(ctx context.Context, in *CreateSharedInstanceRequest, opts ...grpc.CallOption) (*CreateSharedInstanceResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateSharedInstanceResponse)
@@ -335,6 +452,7 @@ func (c *componentServiceClient) CreateSharedInstance(ctx context.Context, in *C
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *componentServiceClient) ReferenceSharedInstance(ctx context.Context, in *ReferenceSharedInstanceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -345,6 +463,7 @@ func (c *componentServiceClient) ReferenceSharedInstance(ctx context.Context, in
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *componentServiceClient) UnreferenceSharedInstance(ctx context.Context, in *UnreferenceSharedInstanceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -355,6 +474,7 @@ func (c *componentServiceClient) UnreferenceSharedInstance(ctx context.Context, 
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *componentServiceClient) ListSharedInstances(ctx context.Context, in *ListSharedInstancesRequest, opts ...grpc.CallOption) (*ListSharedInstancesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListSharedInstancesResponse)
@@ -415,6 +535,16 @@ func (c *componentServiceClient) ListDerivableComponents(ctx context.Context, in
 	return out, nil
 }
 
+func (c *componentServiceClient) ResolveInstanceFileTarget(ctx context.Context, in *ResolveInstanceFileTargetRequest, opts ...grpc.CallOption) (*ResolveInstanceFileTargetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveInstanceFileTargetResponse)
+	err := c.cc.Invoke(ctx, ComponentService_ResolveInstanceFileTarget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ComponentServiceServer is the server API for ComponentService service.
 // All implementations must embed UnimplementedComponentServiceServer
 // for forward compatibility.
@@ -435,13 +565,17 @@ type ComponentServiceServer interface {
 	SetTemplateStatus(context.Context, *SetTemplateStatusRequest) (*emptypb.Empty, error)
 	// 删除模板
 	DeleteTemplate(context.Context, *DeleteTemplateRequest) (*emptypb.Empty, error)
-	// 创建组件实例
+	// 创建组件实例。
+	// 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
 	CreateInstance(context.Context, *CreateInstanceRequest) (*CreateInstanceResponse, error)
 	// 更新组件实例
 	UpdateInstance(context.Context, *UpdateInstanceRequest) (*UpdateInstanceResponse, error)
+	// 放弃组件草稿：草稿配置恢复为当前生效配置
+	DiscardDraft(context.Context, *DiscardDraftRequest) (*DiscardDraftResponse, error)
 	// 获取组件实例详情
 	GetInstance(context.Context, *GetInstanceRequest) (*GetInstanceResponse, error)
-	// 查询组件实例列表
+	// 查询组件实例列表。
+	// 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
 	ListInstances(context.Context, *ListInstancesRequest) (*ListInstancesResponse, error)
 	// 删除组件实例
 	DeleteInstance(context.Context, *DeleteInstanceRequest) (*emptypb.Empty, error)
@@ -461,13 +595,34 @@ type ComponentServiceServer interface {
 	ExecuteAction(context.Context, *ExecuteActionRequest) (*ExecuteActionResponse, error)
 	// 查询支持的扩展操作
 	ListAvailableActions(context.Context, *ListAvailableActionsRequest) (*ListAvailableActionsResponse, error)
-	// 创建共享组件
+	// 创建沙箱实例 WebConsole 临时会话（仅服务端校验归属与权限并申请短效链接）
+	CreateConsoleSession(context.Context, *CreateConsoleSessionRequest) (*CreateConsoleSessionResponse, error)
+	// 创建空间级组件（支持共享）。
+	// 创建 space-scoped 组件时优先使用本接口，而非 CreateInstance。
+	CreateSpaceScopedComponent(context.Context, *CreateSpaceScopedComponentRequest) (*CreateSpaceScopedComponentResponse, error)
+	// 获取空间级组件详情
+	GetSpaceScopedComponent(context.Context, *GetSpaceScopedComponentRequest) (*GetSpaceScopedComponentResponse, error)
+	// 更新空间级组件
+	UpdateSpaceScopedComponent(context.Context, *UpdateSpaceScopedComponentRequest) (*UpdateSpaceScopedComponentResponse, error)
+	// 删除空间级组件
+	DeleteSpaceScopedComponent(context.Context, *DeleteSpaceScopedComponentRequest) (*emptypb.Empty, error)
+	// 查询空间级组件列表。
+	// 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+	ListSpaceScopedComponents(context.Context, *ListSpaceScopedComponentsRequest) (*ListSpaceScopedComponentsResponse, error)
+	// 部署空间级组件：创建并启动单组件 Task，驱动组件产出真实状态与 OutputValues。
+	// 空间级组件没有归属环境，无法被 DeployEnvironment 编排，本接口是其专属部署入口。
+	DeploySpaceScopedComponent(context.Context, *DeploySpaceScopedComponentRequest) (*DeploySpaceScopedComponentResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	CreateSharedInstance(context.Context, *CreateSharedInstanceRequest) (*CreateSharedInstanceResponse, error)
-	// 引用共享组件
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ReferenceSharedInstance(context.Context, *ReferenceSharedInstanceRequest) (*emptypb.Empty, error)
-	// 取消引用共享组件
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	UnreferenceSharedInstance(context.Context, *UnreferenceSharedInstanceRequest) (*emptypb.Empty, error)
-	// 查询共享组件列表
+	// Deprecated: Do not use.
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ListSharedInstances(context.Context, *ListSharedInstancesRequest) (*ListSharedInstancesResponse, error)
 	// 创建派生实例
 	CreateDerivedInstance(context.Context, *CreateDerivedInstanceRequest) (*CreateDerivedInstanceResponse, error)
@@ -479,6 +634,8 @@ type ComponentServiceServer interface {
 	ListDerivedInstances(context.Context, *ListDerivedInstancesRequest) (*ListDerivedInstancesResponse, error)
 	// 查询可派生的共享组件
 	ListDerivableComponents(context.Context, *ListDerivableComponentsRequest) (*ListDerivableComponentsResponse, error)
+	// 供网关校验文件操作权限和实例归属。
+	ResolveInstanceFileTarget(context.Context, *ResolveInstanceFileTargetRequest) (*ResolveInstanceFileTargetResponse, error)
 	mustEmbedUnimplementedComponentServiceServer()
 }
 
@@ -516,6 +673,9 @@ func (UnimplementedComponentServiceServer) CreateInstance(context.Context, *Crea
 func (UnimplementedComponentServiceServer) UpdateInstance(context.Context, *UpdateInstanceRequest) (*UpdateInstanceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateInstance not implemented")
 }
+func (UnimplementedComponentServiceServer) DiscardDraft(context.Context, *DiscardDraftRequest) (*DiscardDraftResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DiscardDraft not implemented")
+}
 func (UnimplementedComponentServiceServer) GetInstance(context.Context, *GetInstanceRequest) (*GetInstanceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInstance not implemented")
 }
@@ -549,6 +709,27 @@ func (UnimplementedComponentServiceServer) ExecuteAction(context.Context, *Execu
 func (UnimplementedComponentServiceServer) ListAvailableActions(context.Context, *ListAvailableActionsRequest) (*ListAvailableActionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAvailableActions not implemented")
 }
+func (UnimplementedComponentServiceServer) CreateConsoleSession(context.Context, *CreateConsoleSessionRequest) (*CreateConsoleSessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateConsoleSession not implemented")
+}
+func (UnimplementedComponentServiceServer) CreateSpaceScopedComponent(context.Context, *CreateSpaceScopedComponentRequest) (*CreateSpaceScopedComponentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateSpaceScopedComponent not implemented")
+}
+func (UnimplementedComponentServiceServer) GetSpaceScopedComponent(context.Context, *GetSpaceScopedComponentRequest) (*GetSpaceScopedComponentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSpaceScopedComponent not implemented")
+}
+func (UnimplementedComponentServiceServer) UpdateSpaceScopedComponent(context.Context, *UpdateSpaceScopedComponentRequest) (*UpdateSpaceScopedComponentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateSpaceScopedComponent not implemented")
+}
+func (UnimplementedComponentServiceServer) DeleteSpaceScopedComponent(context.Context, *DeleteSpaceScopedComponentRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteSpaceScopedComponent not implemented")
+}
+func (UnimplementedComponentServiceServer) ListSpaceScopedComponents(context.Context, *ListSpaceScopedComponentsRequest) (*ListSpaceScopedComponentsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSpaceScopedComponents not implemented")
+}
+func (UnimplementedComponentServiceServer) DeploySpaceScopedComponent(context.Context, *DeploySpaceScopedComponentRequest) (*DeploySpaceScopedComponentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeploySpaceScopedComponent not implemented")
+}
 func (UnimplementedComponentServiceServer) CreateSharedInstance(context.Context, *CreateSharedInstanceRequest) (*CreateSharedInstanceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateSharedInstance not implemented")
 }
@@ -575,6 +756,9 @@ func (UnimplementedComponentServiceServer) ListDerivedInstances(context.Context,
 }
 func (UnimplementedComponentServiceServer) ListDerivableComponents(context.Context, *ListDerivableComponentsRequest) (*ListDerivableComponentsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDerivableComponents not implemented")
+}
+func (UnimplementedComponentServiceServer) ResolveInstanceFileTarget(context.Context, *ResolveInstanceFileTargetRequest) (*ResolveInstanceFileTargetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveInstanceFileTarget not implemented")
 }
 func (UnimplementedComponentServiceServer) mustEmbedUnimplementedComponentServiceServer() {}
 func (UnimplementedComponentServiceServer) testEmbeddedByValue()                          {}
@@ -755,6 +939,24 @@ func _ComponentService_UpdateInstance_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ComponentServiceServer).UpdateInstance(ctx, req.(*UpdateInstanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ComponentService_DiscardDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DiscardDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).DiscardDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_DiscardDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).DiscardDraft(ctx, req.(*DiscardDraftRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -957,6 +1159,132 @@ func _ComponentService_ListAvailableActions_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ComponentService_CreateConsoleSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateConsoleSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).CreateConsoleSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_CreateConsoleSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).CreateConsoleSession(ctx, req.(*CreateConsoleSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ComponentService_CreateSpaceScopedComponent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSpaceScopedComponentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).CreateSpaceScopedComponent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_CreateSpaceScopedComponent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).CreateSpaceScopedComponent(ctx, req.(*CreateSpaceScopedComponentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ComponentService_GetSpaceScopedComponent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSpaceScopedComponentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).GetSpaceScopedComponent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_GetSpaceScopedComponent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).GetSpaceScopedComponent(ctx, req.(*GetSpaceScopedComponentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ComponentService_UpdateSpaceScopedComponent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateSpaceScopedComponentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).UpdateSpaceScopedComponent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_UpdateSpaceScopedComponent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).UpdateSpaceScopedComponent(ctx, req.(*UpdateSpaceScopedComponentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ComponentService_DeleteSpaceScopedComponent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteSpaceScopedComponentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).DeleteSpaceScopedComponent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_DeleteSpaceScopedComponent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).DeleteSpaceScopedComponent(ctx, req.(*DeleteSpaceScopedComponentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ComponentService_ListSpaceScopedComponents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSpaceScopedComponentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).ListSpaceScopedComponents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_ListSpaceScopedComponents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).ListSpaceScopedComponents(ctx, req.(*ListSpaceScopedComponentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ComponentService_DeploySpaceScopedComponent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeploySpaceScopedComponentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).DeploySpaceScopedComponent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_DeploySpaceScopedComponent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).DeploySpaceScopedComponent(ctx, req.(*DeploySpaceScopedComponentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ComponentService_CreateSharedInstance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateSharedInstanceRequest)
 	if err := dec(in); err != nil {
@@ -1119,6 +1447,24 @@ func _ComponentService_ListDerivableComponents_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ComponentService_ResolveInstanceFileTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveInstanceFileTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ComponentServiceServer).ResolveInstanceFileTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ComponentService_ResolveInstanceFileTarget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ComponentServiceServer).ResolveInstanceFileTarget(ctx, req.(*ResolveInstanceFileTargetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ComponentService_ServiceDesc is the grpc.ServiceDesc for ComponentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1161,6 +1507,10 @@ var ComponentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateInstance",
 			Handler:    _ComponentService_UpdateInstance_Handler,
+		},
+		{
+			MethodName: "DiscardDraft",
+			Handler:    _ComponentService_DiscardDraft_Handler,
 		},
 		{
 			MethodName: "GetInstance",
@@ -1207,6 +1557,34 @@ var ComponentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ComponentService_ListAvailableActions_Handler,
 		},
 		{
+			MethodName: "CreateConsoleSession",
+			Handler:    _ComponentService_CreateConsoleSession_Handler,
+		},
+		{
+			MethodName: "CreateSpaceScopedComponent",
+			Handler:    _ComponentService_CreateSpaceScopedComponent_Handler,
+		},
+		{
+			MethodName: "GetSpaceScopedComponent",
+			Handler:    _ComponentService_GetSpaceScopedComponent_Handler,
+		},
+		{
+			MethodName: "UpdateSpaceScopedComponent",
+			Handler:    _ComponentService_UpdateSpaceScopedComponent_Handler,
+		},
+		{
+			MethodName: "DeleteSpaceScopedComponent",
+			Handler:    _ComponentService_DeleteSpaceScopedComponent_Handler,
+		},
+		{
+			MethodName: "ListSpaceScopedComponents",
+			Handler:    _ComponentService_ListSpaceScopedComponents_Handler,
+		},
+		{
+			MethodName: "DeploySpaceScopedComponent",
+			Handler:    _ComponentService_DeploySpaceScopedComponent_Handler,
+		},
+		{
 			MethodName: "CreateSharedInstance",
 			Handler:    _ComponentService_CreateSharedInstance_Handler,
 		},
@@ -1241,6 +1619,10 @@ var ComponentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListDerivableComponents",
 			Handler:    _ComponentService_ListDerivableComponents_Handler,
+		},
+		{
+			MethodName: "ResolveInstanceFileTarget",
+			Handler:    _ComponentService_ResolveInstanceFileTarget_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

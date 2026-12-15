@@ -72,7 +72,7 @@ func setupIntegrationService(
 	})
 	require.NoError(t, sharedIntegrationInitErr, "Failed to create FastFlowManager")
 
-	require.NoError(t, action.RegisterActions(pluginClient, componentStore))
+	require.NoError(t, action.RegisterActions(pluginClient, componentStore, nil, nil, nil, nil))
 
 	svc := NewService(
 		WithLogger(sharedIntegrationLogger),
@@ -124,6 +124,9 @@ func TestIntegration_OnWorkflowEnd_WithFastFlowInit_StartTask(t *testing.T) {
 
 	ctx := WithUserID(context.Background(), "integration-user")
 
+	envs, env := taskTestEnvironment(t, "space-test", "env-test-001")
+	svc.envStore = envs
+	store.instances["comp-onend"].EnvironmentID = &env.ID
 	variables, err := structpb.NewStruct(map[string]interface{}{"environment_id": "env-test-001"})
 	require.NoError(t, err)
 
@@ -282,6 +285,12 @@ func (m *mockComponentInstanceStore) Get(_ context.Context, _ uint64) (*model.Co
 	return nil, nil
 }
 func (m *mockComponentInstanceStore) Delete(_ context.Context, _ uint64) error { return nil }
+func (m *mockComponentInstanceStore) RestoreDeleted(
+	_ context.Context,
+	_ *model.ComponentInstance,
+) error {
+	return nil
+}
 func (m *mockComponentInstanceStore) List(
 	_ context.Context,
 	_ *componentstore.ListOptions,
@@ -302,12 +311,28 @@ func (m *mockComponentInstanceStore) ListByEnvironment(
 ) ([]*model.ComponentInstance, int64, error) {
 	return nil, 0, nil
 }
-func (m *mockComponentInstanceStore) ListSharedBySpace(
+func (m *mockComponentInstanceStore) ListSpaceScoped(
 	_ context.Context,
 	_ string,
 	_ *componentstore.ListOptions,
 ) ([]*model.ComponentInstance, int64, error) {
 	return nil, 0, nil
+}
+func (m *mockComponentInstanceStore) ListByComponentIDs(
+	_ context.Context,
+	componentIDs []string,
+) ([]*model.ComponentInstance, error) {
+	idSet := make(map[string]bool, len(componentIDs))
+	for _, id := range componentIDs {
+		idSet[id] = true
+	}
+	var result []*model.ComponentInstance
+	for _, inst := range m.instances {
+		if idSet[inst.ComponentID] {
+			result = append(result, inst)
+		}
+	}
+	return result, nil
 }
 func (m *mockComponentInstanceStore) UpdateStatus(_ context.Context, _ uint64, _ string) error {
 	return nil
@@ -324,13 +349,16 @@ func (m *mockComponentInstanceStore) UpdateMetadata(_ context.Context, _ uint64,
 func (m *mockComponentInstanceStore) UpdateDependencies(_ context.Context, _ uint64, _ model.JSON) error {
 	return nil
 }
-func (m *mockComponentInstanceStore) AddSharedRef(_ context.Context, _ uint64, _ string) error {
+func (m *mockComponentInstanceStore) AddSharedRef(_ context.Context, _ uint64, _ uint64) error {
 	return nil
 }
-func (m *mockComponentInstanceStore) RemoveSharedRef(_ context.Context, _ uint64, _ string) error {
+func (m *mockComponentInstanceStore) RemoveSharedRef(_ context.Context, _ uint64, _ uint64) error {
 	return nil
 }
 func (m *mockComponentInstanceStore) Exists(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
+func (m *mockComponentInstanceStore) ExistsSpaceScopedName(_ context.Context, _, _ string) (bool, error) {
 	return false, nil
 }
 func (m *mockComponentInstanceStore) CountBySpace(_ context.Context, _ string) (int64, error) {
@@ -426,6 +454,104 @@ func (m *mockComponentInstanceStore) ListComponentRefsByEnvironment(_ context.Co
 	return nil, nil
 }
 
+type mockTemplateStore struct {
+	templates map[string]*model.ComponentTemplate
+	getCalls  int
+	listCalls int
+	listErr   error
+}
+
+func newMockTemplateStore() *mockTemplateStore {
+	return &mockTemplateStore{templates: make(map[string]*model.ComponentTemplate)}
+}
+
+func (m *mockTemplateStore) add(tmpl *model.ComponentTemplate) {
+	m.templates[tmpl.TemplateID] = tmpl
+}
+
+func (m *mockTemplateStore) GetByTemplateID(
+	_ context.Context,
+	templateID string,
+) (*model.ComponentTemplate, error) {
+	m.getCalls++
+	tmpl, ok := m.templates[templateID]
+	if !ok {
+		return nil, nil
+	}
+	return tmpl, nil
+}
+
+func (m *mockTemplateStore) ListByTemplateIDs(
+	_ context.Context,
+	templateIDs []string,
+) ([]*model.ComponentTemplate, error) {
+	m.listCalls++
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	var result []*model.ComponentTemplate
+	for _, id := range templateIDs {
+		if tmpl, ok := m.templates[id]; ok {
+			result = append(result, tmpl)
+		}
+	}
+	return result, nil
+}
+
+func (m *mockTemplateStore) Create(_ context.Context, _ *model.ComponentTemplate) error { return nil }
+func (m *mockTemplateStore) Get(_ context.Context, _ uint64) (*model.ComponentTemplate, error) {
+	return nil, nil
+}
+func (m *mockTemplateStore) Update(_ context.Context, _ *model.ComponentTemplate) error { return nil }
+func (m *mockTemplateStore) Delete(_ context.Context, _ uint64) error                   { return nil }
+func (m *mockTemplateStore) List(
+	_ context.Context, _ *componentstore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockTemplateStore) ListBySpace(
+	_ context.Context, _ string, _ *componentstore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockTemplateStore) ListByCategory(
+	_ context.Context, _ string, _ *componentstore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockTemplateStore) ListByProvider(
+	_ context.Context, _ string, _ *componentstore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockTemplateStore) ListPublished(
+	_ context.Context, _ *componentstore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockTemplateStore) UpdateStatus(_ context.Context, _ uint64, _ string) error { return nil }
+func (m *mockTemplateStore) Exists(_ context.Context, _ string) (bool, error)         { return false, nil }
+func (m *mockTemplateStore) ListByComponentType(
+	_ context.Context, _ string, _ *componentstore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockTemplateStore) GetByProviderAndComponentType(
+	_ context.Context, _, _ string,
+) (*model.ComponentTemplate, error) {
+	return nil, nil
+}
+func (m *mockTemplateStore) ListTemplateCandidates(
+	_ context.Context, _, _, _ string,
+) ([]*model.ComponentTemplate, error) {
+	return nil, nil
+}
+func (m *mockTemplateStore) ListDerivable(
+	_ context.Context, _ *componentstore.ListOptions,
+) ([]*model.ComponentTemplate, int64, error) {
+	return nil, 0, nil
+}
+
 // Helper to create a test ComponentInstance with pending add state.
 func newTestComponentInstance(
 	componentID, componentRef, displayName, componentType, pluginType string,
@@ -442,6 +568,7 @@ func newTestComponentInstance(
 	}
 
 	return &model.ComponentInstance{
+		SpaceID:           "space-test",
 		ComponentID:       componentID,
 		Name:              componentRef,
 		DisplayName:       displayName,
@@ -748,6 +875,106 @@ func TestService_ResolveComponentInstanceSteps_IncludesOperatorContext(t *testin
 	assert.Equal(t, "张三", execContext["operator_display_name"])
 }
 
+func TestService_ResolveComponentInstanceSteps_CopiesBcsProjectCodeIntoContext(t *testing.T) {
+	store := newMockComponentStore()
+	store.addInstance(newTestComponentInstance(
+		"comp-mysql-001", "mysql", "MySQL Instance", "mysql", "mysql-plugin",
+		map[string]any{"port": float64(3306)},
+		nil,
+	))
+
+	svc := NewService(WithComponentStore(store))
+	require.NotNil(t, svc)
+
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{
+			ActionType: "component_instance",
+			ResourceId: "comp-mysql-001",
+		},
+	}, map[string]any{"bcs_project_code": "alpha"})
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+
+	execContext, ok := steps[0].Params["context"].(map[string]string)
+	require.True(t, ok)
+	assert.Equal(t, "alpha", execContext["bcs_project_code"])
+}
+
+// TestService_ResolveComponentInstanceSteps_CopiesEnvironmentIDIntoContext 覆盖：
+// 环境任务变量中的 environment_id 透传到插件执行上下文。
+func TestService_ResolveComponentInstanceSteps_CopiesEnvironmentIDIntoContext(t *testing.T) {
+	store := newMockComponentStore()
+	store.addInstance(newTestComponentInstance(
+		"comp-sbx-001", "sbx_game", "Sandbox", "sandbox", "platform-plugin",
+		map[string]any{"replicas": float64(1)},
+		nil,
+	))
+
+	svc := NewService(WithComponentStore(store))
+	require.NotNil(t, svc)
+
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-sbx-001"},
+	}, map[string]any{"environment_id": "env-p3q8n5yz"})
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+
+	execContext, ok := steps[0].Params["context"].(map[string]string)
+	require.True(t, ok)
+	assert.Equal(t, "env-p3q8n5yz", execContext["environment_id"])
+}
+
+// TestService_ResolveComponentInstanceSteps_CopiesSpaceIDFromInstance 覆盖：
+// 空间业务 ID 取自组件实例本身，即使任务变量里没有 space_id（如销毁、空间级组件部署）也会注入。
+func TestService_ResolveComponentInstanceSteps_CopiesSpaceIDFromInstance(t *testing.T) {
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"comp-sbx-002", "sbx_game", "Sandbox", "sandbox", "platform-plugin",
+		map[string]any{"replicas": float64(1)},
+		nil,
+	)
+	inst.SpaceID = "space-ehoyfkoz"
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	require.NotNil(t, svc)
+
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-sbx-002"},
+	})
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+
+	execContext, ok := steps[0].Params["context"].(map[string]string)
+	require.True(t, ok)
+	assert.Equal(t, "space-ehoyfkoz", execContext["space_id"])
+}
+
+func TestService_ResolveComponentInstanceSteps_OmitsBcsProjectCodeWhenVarsLackKey(t *testing.T) {
+	store := newMockComponentStore()
+	store.addInstance(newTestComponentInstance(
+		"comp-mysql-001", "mysql", "MySQL Instance", "mysql", "mysql-plugin",
+		map[string]any{"port": float64(3306)},
+		nil,
+	))
+
+	svc := NewService(WithComponentStore(store))
+	require.NotNil(t, svc)
+
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{
+			ActionType: "component_instance",
+			ResourceId: "comp-mysql-001",
+		},
+	}, map[string]any{})
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+
+	execContext, _ := steps[0].Params["context"].(map[string]string)
+	_, hasKey := execContext["bcs_project_code"]
+	assert.False(t, hasKey)
+}
+
 func TestService_ResolveComponentInstanceSteps_IncludesTransitiveRenderDependencies(t *testing.T) {
 	store := newMockComponentStore()
 	store.addInstance(newTestComponentInstance(
@@ -794,11 +1021,54 @@ func TestService_ResolveComponentInstanceSteps_IncludesTransitiveRenderDependenc
 		}
 	}
 	require.NotNil(t, deploymentStep)
-	assert.Equal(t, []string{"namespace"}, deploymentStep.Dependencies)
+	// 显式依赖 namespace，另因配置直接引用 {{ .cluster.cluster_id }} 推导出 cluster → deployment
+	assert.Equal(t, []string{"namespace", "cluster"}, deploymentStep.Dependencies)
 
 	renderDeps, ok := deploymentStep.Params["render_dependencies"].([]string)
 	require.True(t, ok, "render_dependencies should be passed to action params")
 	assert.ElementsMatch(t, []string{"namespace", "cluster"}, renderDeps)
+}
+
+// AC-001：仅靠配置引用（无画布连线）推导执行顺序 mysql_main → app_svr → clb_main。
+func TestService_ResolveComponentInstanceSteps_DerivesDependenciesFromReferences(t *testing.T) {
+	store := newMockComponentStore()
+	store.addInstance(newTestComponentInstance(
+		"comp-clb", "clb_main", "CLB", "clb", "platform-plugin",
+		map[string]any{"policies": map[string]any{"rules": []any{
+			map[string]any{"listener": "HTTP-80", "backends": "{{ .app_svr.instance_ids }}"},
+		}}},
+		nil,
+	))
+	store.addInstance(newTestComponentInstance(
+		"comp-app", "app_svr", "App", "binary_app", "platform-plugin",
+		map[string]any{"db": "{{ .mysql_main.host }}"},
+		nil,
+	))
+	store.addInstance(newTestComponentInstance(
+		"comp-mysql", "mysql_main", "MySQL", "mysql", "platform-plugin",
+		map[string]any{"port": 3306},
+		nil,
+	))
+	svc := NewService(WithComponentStore(store))
+
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-clb"},
+		{ActionType: "component_instance", ResourceId: "comp-app"},
+		{ActionType: "component_instance", ResourceId: "comp-mysql"},
+	})
+	require.NoError(t, err)
+	deps := map[string][]string{}
+	for _, step := range steps {
+		deps[step.StepKey] = step.Dependencies
+	}
+	assert.Equal(t, []string{"app_svr"}, deps["clb_main"])
+	assert.Equal(t, []string{"mysql_main"}, deps["app_svr"])
+	assert.Empty(t, deps["mysql_main"])
+
+	// 内存推导不落库
+	stored, err := store.GetByComponentID(context.Background(), "comp-clb")
+	require.NoError(t, err)
+	assert.Empty(t, stored.Dependencies)
 }
 
 func TestService_ResolveComponentInstanceSteps_UsesInstanceNameAsStepKey(t *testing.T) {
@@ -901,6 +1171,92 @@ func TestService_ResolveComponentInstanceSteps_SingleUpdateIncludesPersistedRend
 	namespaceData, ok := renderData["bkenv_test_ns"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "bkenv-test-ns", namespaceData["name"])
+}
+
+// TestComponentRenderData_PreservesNestedTemplateStructure 覆盖 AC-002 / AC-004 / AC-008：
+// 顶层未解析模板维持既有过滤语义，嵌套结构原样保留并由提交边界统一转义。
+func TestComponentRenderData_PreservesNestedTemplateStructure(t *testing.T) {
+	inst := &model.ComponentInstance{
+		Name: "udns",
+		InputConfig: model.JSON(`{
+			"sub_domain": "hello",
+			"host": "{{ .mysql.host }}",
+			"config": [
+				{"content": "{{ .bkenv_test_clb.private_ipv4_address }}", "route": "0-0-0"},
+				{"content": "10.0.0.1", "route": "0-0-1"}
+			],
+			"meta": {"extra": {"url": "{{ .cluster.endpoint }}", "region": "ap-guangzhou"}},
+			"hooks": [{"inputConfig": {"url": "{{ .udns.full_domain }}"}}]
+		}`),
+		OutputValues: model.JSON(`{"full_domain":"hello.example.com."}`),
+	}
+
+	data, ok := componentRenderData(inst)
+	require.True(t, ok)
+
+	// 顶层：普通字符串保留（AC-008），含模板的字符串剔除（AC-007 同源语义）
+	assert.Equal(t, "hello", data["sub_domain"])
+	assert.NotContains(t, data, "host")
+	// hooks 整段不进入渲染上下文
+	assert.NotContains(t, data, "hooks")
+	// 输出值正常合并，供 Hook / 后续步骤引用（AC-003）
+	assert.Equal(t, "hello.example.com.", data["full_domain"])
+
+	config, ok := data["config"].([]any)
+	require.True(t, ok)
+	require.Len(t, config, 2)
+
+	first, ok := config[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "{{ .bkenv_test_clb.private_ipv4_address }}", first["content"])
+	assert.Equal(t, "0-0-0", first["route"], "同级已解析值必须保留")
+
+	second, ok := config[1].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "10.0.0.1", second["content"], "已填好的 IP 不得被丢弃")
+
+	meta, ok := data["meta"].(map[string]any)
+	require.True(t, ok)
+	extra, ok := meta["extra"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "{{ .cluster.endpoint }}", extra["url"])
+	assert.Equal(t, "ap-guangzhou", extra["region"])
+}
+
+// TestTaskStepsToProto_UnescapesTemplateDelimiters 覆盖对外展示对称性：
+// 模板载荷在提交编排引擎前转义，任务详情必须还原，不得出现 \{\{ 残留。
+func TestTaskStepsToProto_UnescapesTemplateDelimiters(t *testing.T) {
+	input := map[string]any{
+		"action":        "create",
+		"component_ref": "udns",
+		"display_name":  `UDNS \{\{ literal \}\}`,
+		"target_name":   "udns",
+		"config": map[string]any{
+			"config": []any{
+				map[string]any{"content": `\{\{ .bkenv_test_clb.private_ipv4_address \}\}`},
+			},
+		},
+	}
+	steps := []*taskservice.TaskStepInfo{
+		{StepID: "udns", InstanceID: "ins-1", Status: "success", Input: input},
+	}
+
+	result := taskStepsToProto("task-1", steps, nil)
+	require.Len(t, result, 1)
+
+	params := result[0].InputParams.AsMap()
+	assert.Equal(t, `UDNS \{\{ literal \}\}`, params["display_name"], "元数据不得反转义")
+	config, ok := params["config"].(map[string]any)
+	require.True(t, ok)
+	records, ok := config["config"].([]any)
+	require.True(t, ok)
+	record, ok := records[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "{{ .bkenv_test_clb.private_ipv4_address }}", record["content"])
+
+	// 原始 step.Input 不得被就地修改
+	nestedConfig := input["config"].(map[string]any)["config"].([]any)[0].(map[string]any)
+	assert.Equal(t, `\{\{ .bkenv_test_clb.private_ipv4_address \}\}`, nestedConfig["content"])
 }
 
 func TestService_DispatchWorkflowEndIfNeeded(t *testing.T) {
@@ -1904,4 +2260,687 @@ func TestService_ResolveComponentInstanceSteps_CreateDependenciesUnchanged(t *te
 	// Create: C depends on B (forward), B has no deps
 	assert.Nil(t, stepByKey["b_ref"].Dependencies, "B should have no DependOn in create")
 	assert.Equal(t, []string{"b_ref"}, stepByKey["c_ref"].Dependencies, "C should depend on B in create")
+}
+
+// ==================== Hook Step Orchestration Tests ====================
+
+// buildHookConfig creates JSON config with hooks embedded.
+func buildHookConfig(baseKV map[string]any, hooks []model.ComponentHook) model.JSON {
+	m := make(map[string]any)
+	for k, v := range baseKV {
+		m[k] = v
+	}
+	if len(hooks) > 0 {
+		m["hooks"] = hooks
+	}
+	b, _ := json.Marshal(m)
+	return model.JSON(b)
+}
+
+func makeHook(id, event string, order int) model.ComponentHook {
+	return model.ComponentHook{
+		Name:        id,
+		HookEvent:   event,
+		OrderIndex:  order,
+		TemplateRef: "tmpl-" + id,
+		DisplayName: "Hook " + id,
+		Required:    true,
+	}
+}
+
+// TestResolveComponentInstanceSteps_HookBeforeCreate serialises beforeCreate hooks before host.
+func TestResolveComponentInstanceSteps_HookBeforeCreate(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{
+		makeHook("hk-pre1", model.HookEventBeforeCreate, 0),
+		makeHook("hk-pre2", model.HookEventBeforeCreate, 1),
+	}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-a",
+		Name:              "a",
+		DisplayName:       "A",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeAdd,
+		DesiredConfig:     buildHookConfig(map[string]any{"port": 8080}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-a"},
+	})
+	require.NoError(t, err)
+	// expect: hook0, hook1, host = 3 steps
+	require.Len(t, steps, 3, "should expand 2 before hooks + 1 host step")
+
+	// hook0: no dependencies
+	assert.Equal(t, "create#before#hk-pre1", steps[0].StepKey)
+	assert.Empty(t, steps[0].Dependencies, "first before hook should have no deps")
+
+	// hook1: depends on hook0
+	assert.Equal(t, "create#before#hk-pre2", steps[1].StepKey)
+	assert.Equal(t, []string{"create#before#hk-pre1"}, steps[1].Dependencies)
+
+	// host: depends on hook1 (appends to original forward deps)
+	assert.Equal(t, "a", steps[2].StepKey)
+	assert.Contains(t, steps[2].Dependencies, "create#before#hk-pre2", "host step should depend on last before hook")
+
+	// Verify hook step fields
+	assert.Equal(t, "hook", steps[0].Target.ResourceType)
+	assert.Equal(t, "lifecycle-hook", steps[0].Target.PluginService)
+	assert.Equal(t, "comp-a", steps[0].Target.ResourceID)
+	assert.Equal(t, "A", steps[0].Target.ResourceName)
+	assert.Equal(t, "Hook hk-pre1-create-hook-hk-pre1", steps[0].Name)
+	hookParams := steps[0].Params
+	assert.Equal(t, "hk-pre1", hookParams["name"])
+	assert.Equal(t, model.HookEventBeforeCreate, hookParams["hook_event"])
+}
+
+func TestResolveComponentInstanceSteps_HookInheritsHostRenderContext(t *testing.T) {
+	store := newMockComponentStore()
+	cluster := &model.ComponentInstance{
+		ComponentID:       "comp-cluster",
+		Name:              "cluster",
+		DisplayName:       "Cluster",
+		ComponentType:     "cluster",
+		HasPendingChanges: false,
+		OutputValues:      model.JSON(`{"cluster_id":"BCS-K8S-00001"}`),
+	}
+	hooks := []model.ComponentHook{
+		{
+			Name:        "hk-pre",
+			HookEvent:   model.HookEventBeforeCreate,
+			OrderIndex:  0,
+			TemplateRef: "http-hook",
+			InputConfig: map[string]any{
+				"headers": map[string]any{
+					"cluster": "{{ .cluster.cluster_id }}",
+				},
+			},
+		},
+		{
+			Name:        "hk-post",
+			HookEvent:   model.HookEventAfterCreate,
+			OrderIndex:  0,
+			TemplateRef: "http-hook",
+			InputConfig: map[string]any{
+				"body": map[string]any{
+					"host": "{{ .mysql.host }}",
+				},
+			},
+		},
+	}
+	deps, _ := json.Marshal([]model.ComponentDependency{{ComponentID: "comp-cluster"}})
+	mysql := &model.ComponentInstance{
+		ComponentID:       "comp-mysql",
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		ComponentType:     "mysql",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeAdd,
+		Dependencies:      deps,
+		DesiredConfig:     buildHookConfig(map[string]any{"cluster_id": "{{ .cluster.cluster_id }}"}, hooks),
+	}
+	store.addInstance(cluster)
+	store.addInstance(mysql)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-cluster"},
+		{ActionType: "component_instance", ResourceId: "comp-mysql"},
+	})
+	require.NoError(t, err)
+
+	stepByKey := make(map[string]*taskservice.StepSpec, len(steps))
+	for _, step := range steps {
+		stepByKey[step.StepKey] = step
+	}
+
+	preHook := stepByKey["create#before#hk-pre"]
+	require.NotNil(t, preHook)
+	assert.ElementsMatch(t, []string{"cluster"}, preHook.Params["render_dependencies"])
+	assert.Equal(t, map[string]any{
+		"cluster": map[string]any{
+			"cluster_id": "BCS-K8S-00001",
+		},
+	}, preHook.Params["render_data"])
+
+	postHook := stepByKey["create#after#hk-post"]
+	require.NotNil(t, postHook)
+	assert.ElementsMatch(t, []string{"mysql", "cluster"}, postHook.Params["render_dependencies"])
+	assert.Equal(t, map[string]any{
+		"cluster": map[string]any{
+			"cluster_id": "BCS-K8S-00001",
+		},
+	}, postHook.Params["render_data"])
+}
+
+// TestResolveComponentInstanceSteps_HookAfterCreate serialises afterCreate hooks after host.
+func TestResolveComponentInstanceSteps_HookAfterCreate(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{
+		makeHook("hk-post1", model.HookEventAfterCreate, 0),
+		makeHook("hk-post2", model.HookEventAfterCreate, 1),
+	}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-b",
+		Name:              "b",
+		DisplayName:       "B",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeAdd,
+		DesiredConfig:     buildHookConfig(map[string]any{"port": 9090}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-b"},
+	})
+	require.NoError(t, err)
+	require.Len(t, steps, 3, "host + 2 after hooks")
+
+	// host step first
+	assert.Equal(t, "b", steps[0].StepKey)
+	// hook0 depends on host
+	assert.Equal(t, "create#after#hk-post1", steps[1].StepKey)
+	assert.Equal(t, []string{"b"}, steps[1].Dependencies)
+	// hook1 depends on hook0
+	assert.Equal(t, "create#after#hk-post2", steps[2].StepKey)
+	assert.Equal(t, []string{"create#after#hk-post1"}, steps[2].Dependencies)
+}
+
+// TestResolveComponentInstanceSteps_HooksOnlyCreate_NoopHost 验证新建组件 DesiredConfig
+// 仅含 hooks、无宿主字段时，create 宿主 step 标记 noop，afterCreate Hook 链仍展开。
+func TestResolveComponentInstanceSteps_HooksOnlyCreate_NoopHost(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{
+		makeHook("hk-notify", model.HookEventAfterCreate, 0),
+	}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-hooks-only-create",
+		Name:              "hooks_only_ref",
+		DisplayName:       "HooksOnly",
+		ComponentType:     "mysql",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeAdd,
+		DesiredConfig:     buildHookConfig(nil, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-hooks-only-create"},
+	})
+	require.NoError(t, err)
+	require.Len(t, steps, 2, "noop host + afterCreate hook")
+
+	hostStep := steps[0]
+	assert.Equal(t, "hooks_only_ref", hostStep.StepKey)
+	noop, _ := hostStep.Params["noop"].(bool)
+	assert.True(t, noop, "hooks-only create must mark host step noop")
+
+	assert.Equal(t, "create#after#hk-notify", steps[1].StepKey)
+	assert.Equal(t, []string{"hooks_only_ref"}, steps[1].Dependencies)
+}
+
+// TestResolveComponentInstanceSteps_HookConfigUpdate_BeforeAndAfter tests beforeUpdate + afterUpdate.
+func TestResolveComponentInstanceSteps_HookConfigUpdate_BeforeAndAfter(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{
+		makeHook("hk-bu", model.HookEventBeforeUpdate, 0),
+		makeHook("hk-au", model.HookEventAfterUpdate, 0),
+	}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-c",
+		Name:              "c",
+		DisplayName:       "C",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeConfigUpdate,
+		InputConfig:       model.JSON(`{"port":8080}`),
+		DesiredConfig:     buildHookConfig(map[string]any{"port": 9090}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-c"},
+	})
+	require.NoError(t, err)
+	// beforeUpdate + host + afterUpdate = 3
+	require.Len(t, steps, 3)
+
+	assert.Equal(t, "update#before#hk-bu", steps[0].StepKey)
+	assert.Empty(t, steps[0].Dependencies)
+	assert.Equal(t, "c", steps[1].StepKey)
+	assert.Contains(t, steps[1].Dependencies, "update#before#hk-bu")
+	assert.Equal(t, "update#after#hk-au", steps[2].StepKey)
+	assert.Equal(t, []string{"c"}, steps[2].Dependencies)
+}
+
+func TestResolveComponentInstanceSteps_UpdateDependencyWaitsForUpstreamAfterHooks(t *testing.T) {
+	store := newMockComponentStore()
+	clusterHooks := []model.ComponentHook{
+		makeHook("hk-cluster-before", model.HookEventBeforeUpdate, 0),
+		makeHook("hk-cluster-after-0", model.HookEventAfterUpdate, 0),
+		makeHook("hk-cluster-after-1", model.HookEventAfterUpdate, 1),
+	}
+	namespaceHooks := []model.ComponentHook{
+		makeHook("hk-namespace-before", model.HookEventBeforeUpdate, 0),
+		makeHook("hk-namespace-after", model.HookEventAfterUpdate, 0),
+	}
+	cluster := &model.ComponentInstance{
+		ComponentID:       "comp-cluster",
+		Name:              "cluster",
+		DisplayName:       "Cluster",
+		ComponentType:     "cluster",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeConfigUpdate,
+		InputConfig:       model.JSON(`{"cluster_id":"BCS-K8S-1"}`),
+		DesiredConfig:     buildHookConfig(map[string]any{"cluster_id": "BCS-K8S-1"}, clusterHooks),
+	}
+	namespace := &model.ComponentInstance{
+		ComponentID:       "comp-namespace",
+		Name:              "namespace",
+		DisplayName:       "Namespace",
+		ComponentType:     "namespace",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeConfigUpdate,
+		InputConfig:       model.JSON(`{"name":"default"}`),
+		DesiredConfig:     buildHookConfig(map[string]any{"name": "default"}, namespaceHooks),
+		Dependencies: func() model.JSON {
+			b, _ := json.Marshal([]model.ComponentDependency{{
+				ComponentID: "comp-cluster", ComponentRef: "cluster", IsRequired: true,
+			}})
+			return model.JSON(b)
+		}(),
+	}
+	store.addInstance(cluster)
+	store.addInstance(namespace)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-cluster"},
+		{ActionType: "component_instance", ResourceId: "comp-namespace"},
+	})
+	require.NoError(t, err)
+
+	stepByKey := make(map[string]*taskservice.StepSpec)
+	for _, s := range steps {
+		stepByKey[s.StepKey] = s
+	}
+
+	clusterAfterLast := "update#after#hk-cluster-after-1"
+	namespaceBefore := stepByKey["update#before#hk-namespace-before"]
+	require.NotNil(t, namespaceBefore)
+	assert.Equal(t, []string{clusterAfterLast}, namespaceBefore.Dependencies)
+
+	namespaceHost := stepByKey["namespace"]
+	require.NotNil(t, namespaceHost)
+	assert.Equal(t, []string{"update#before#hk-namespace-before"}, namespaceHost.Dependencies)
+}
+
+// TestResolveComponentInstanceSteps_HookBeforeDelete_InheritsReverseDeps
+// tests that beforeDelete[0] inherits the host's reversed dependencies.
+func TestResolveComponentInstanceSteps_HookBeforeDelete_InheritsReverseDeps(t *testing.T) {
+	store := newMockComponentStore()
+	// A is upstream; B depends on A → delete order: B first, then A
+	hooks := []model.ComponentHook{
+		makeHook("hk-bd", model.HookEventBeforeDelete, 0),
+	}
+	instA := &model.ComponentInstance{
+		ComponentID:       "comp-a",
+		Name:              "a_ref",
+		DisplayName:       "A",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       buildHookConfig(map[string]any{"x": 1}, hooks),
+	}
+	instB := &model.ComponentInstance{
+		ComponentID:       "comp-b",
+		Name:              "b_ref",
+		DisplayName:       "B",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       model.JSON(`{"y":2}`),
+		Dependencies: func() model.JSON {
+			b, _ := json.Marshal([]model.ComponentDependency{{ComponentID: "comp-a", ComponentRef: "a_ref"}})
+			return model.JSON(b)
+		}(),
+	}
+	store.addInstance(instA)
+	store.addInstance(instB)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-a"},
+		{ActionType: "component_instance", ResourceId: "comp-b"},
+	})
+	require.NoError(t, err)
+
+	stepByKey := make(map[string]*taskservice.StepSpec)
+	for _, s := range steps {
+		stepByKey[s.StepKey] = s
+	}
+
+	// A.beforeDelete[0] should inherit reverseDeps: ["b_ref"] (B depends on A → B deleted first → A waits for B)
+	bdStep := stepByKey["delete#before#hk-bd"]
+	require.NotNil(t, bdStep, "beforeDelete hook step should exist")
+	assert.Equal(t, []string{"b_ref"}, bdStep.Dependencies, "beforeDelete[0] should inherit reverseDeps")
+
+	// A.delete should depend on beforeDelete last (not directly on b_ref)
+	aDeleteStep := stepByKey["a_ref"]
+	require.NotNil(t, aDeleteStep)
+	assert.Equal(t, []string{"delete#before#hk-bd"}, aDeleteStep.Dependencies, "host delete should depend on last beforeDelete hook")
+}
+
+// TestResolveComponentInstanceSteps_HookAfterDelete_AppendsRowCleanup
+// tests that afterDelete hooks run after host.delete, followed by row_cleanup.
+func TestResolveComponentInstanceSteps_HookAfterDelete_AppendsRowCleanup(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{
+		makeHook("hk-ad1", model.HookEventAfterDelete, 0),
+		makeHook("hk-ad2", model.HookEventAfterDelete, 1),
+	}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-d",
+		Name:              "d_ref",
+		DisplayName:       "D",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       buildHookConfig(map[string]any{"endpoint": "svc"}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-d"},
+	})
+	require.NoError(t, err)
+	// host + afterDelete[0] + afterDelete[1] + row_cleanup = 4
+	require.Len(t, steps, 4)
+
+	assert.Equal(t, "d_ref", steps[0].StepKey)
+	require.NotNil(t, steps[0].Params)
+	assert.Equal(t, true, steps[0].Params["await_row_cleanup"], "host delete with afterDelete hooks should await row_cleanup in RunAfter")
+	assert.Equal(t, "delete#after#hk-ad1", steps[1].StepKey)
+	assert.Equal(t, []string{"d_ref"}, steps[1].Dependencies)
+	assert.Equal(t, "delete#after#hk-ad2", steps[2].StepKey)
+	assert.Equal(t, []string{"delete#after#hk-ad1"}, steps[2].Dependencies)
+	assert.Equal(t, "delete#row_cleanup#d_ref", steps[3].StepKey)
+	assert.Equal(t, []string{"delete#after#hk-ad2"}, steps[3].Dependencies)
+}
+
+// TestResolveComponentInstanceSteps_HookBeforeAndAfterDelete chains beforeDelete→delete→afterDelete→row_cleanup.
+func TestResolveComponentInstanceSteps_HookBeforeAndAfterDelete(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{
+		makeHook("hk-bd", model.HookEventBeforeDelete, 0),
+		makeHook("hk-ad", model.HookEventAfterDelete, 0),
+	}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-e",
+		Name:              "e_ref",
+		DisplayName:       "E",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       buildHookConfig(map[string]any{"x": 1}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-e"},
+	})
+	require.NoError(t, err)
+	// beforeDelete + host + afterDelete + row_cleanup = 4
+	require.Len(t, steps, 4)
+
+	bdKey := "delete#before#hk-bd"
+	hostKey := "e_ref"
+	adKey := "delete#after#hk-ad"
+	cleanupKey := "delete#row_cleanup#e_ref"
+
+	assert.Equal(t, bdKey, steps[0].StepKey)
+	assert.Equal(t, hostKey, steps[1].StepKey)
+	assert.Equal(t, []string{bdKey}, steps[1].Dependencies)
+	assert.Equal(t, adKey, steps[2].StepKey)
+	assert.Equal(t, []string{hostKey}, steps[2].Dependencies)
+	assert.Equal(t, cleanupKey, steps[3].StepKey)
+	assert.Equal(t, []string{adKey}, steps[3].Dependencies)
+}
+
+func TestHookReplaceAndNoop(t *testing.T) {
+	// Hook-only pending：资源字段不变时宿主 step 标记 noop，Hook 链仍展开。
+	store := newMockComponentStore()
+	oldHooks := []model.ComponentHook{makeHook("hk-old", model.HookEventAfterUpdate, 0)}
+	newHooks := []model.ComponentHook{makeHook("hk-new", model.HookEventAfterUpdate, 0)}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-hook-noop",
+		Name:              "hook_noop_ref",
+		DisplayName:       "HookNoop",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeConfigUpdate,
+		InputConfig:       buildHookConfig(map[string]any{"port": 8080}, oldHooks),
+		DesiredConfig:     buildHookConfig(map[string]any{"port": 8080}, newHooks),
+	}
+	store.addInstance(inst)
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-hook-noop"},
+	})
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(steps), 2)
+	noop, _ := steps[0].Params["noop"].(bool)
+	assert.True(t, noop, "Hook-only update must mark host step noop")
+}
+
+// TestResolveComponentInstanceSteps_HooksOnlyDiff_NoopHost tests that when the only diff is hooks,
+// the host step params.noop=true.
+func TestResolveComponentInstanceSteps_HooksOnlyDiff_NoopHost(t *testing.T) {
+	store := newMockComponentStore()
+	oldHooks := []model.ComponentHook{makeHook("hk-old", model.HookEventAfterUpdate, 0)}
+	newHooks := []model.ComponentHook{makeHook("hk-new", model.HookEventAfterUpdate, 0)}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-noop",
+		Name:              "noop_ref",
+		DisplayName:       "Noop",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeConfigUpdate,
+		InputConfig:       buildHookConfig(map[string]any{"port": 8080}, oldHooks),
+		DesiredConfig:     buildHookConfig(map[string]any{"port": 8080}, newHooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-noop"},
+	})
+	require.NoError(t, err)
+	// host + afterUpdate = 2
+	require.Len(t, steps, 2)
+
+	// host step should be noop
+	hostStep := steps[0]
+	assert.Equal(t, "noop_ref", hostStep.StepKey)
+	noop, _ := hostStep.Params["noop"].(bool)
+	assert.True(t, noop, "host step should be noop when only hooks differ")
+}
+
+// TestResolveComponentInstanceSteps_ImportedWithBeforeDelete_NoopDelete tests that imported
+// instances with beforeDelete hooks get a noop host delete step.
+func TestResolveComponentInstanceSteps_ImportedWithBeforeDelete_NoopDelete(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{makeHook("hk-bd", model.HookEventBeforeDelete, 0)}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-imported",
+		Name:              "imp_ref",
+		DisplayName:       "Imported",
+		ComponentType:     "test",
+		InstanceType:      model.InstanceTypeImported,
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       buildHookConfig(map[string]any{"endpoint": "ext-svc"}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-imported"},
+	})
+	require.NoError(t, err)
+	// beforeDelete + host(noop) = 2
+	require.Len(t, steps, 2)
+
+	hostStep := steps[1]
+	assert.Equal(t, "imp_ref", hostStep.StepKey)
+	noop, _ := hostStep.Params["noop"].(bool)
+	assert.True(t, noop, "imported instance delete step should be noop")
+}
+
+// TestResolveComponentInstanceSteps_ImportedWithAfterDelete_NoopDeleteAndRowCleanup tests
+// imported + afterDelete: noop delete + afterDelete hook chain + row_cleanup.
+func TestResolveComponentInstanceSteps_ImportedWithAfterDelete_NoopDeleteAndRowCleanup(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{makeHook("hk-ad", model.HookEventAfterDelete, 0)}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-imp2",
+		Name:              "imp2_ref",
+		DisplayName:       "Imported2",
+		ComponentType:     "test",
+		InstanceType:      model.InstanceTypeImported,
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       buildHookConfig(map[string]any{"endpoint": "ext-svc"}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-imp2"},
+	})
+	require.NoError(t, err)
+	// host(noop) + afterDelete + row_cleanup = 3
+	require.Len(t, steps, 3)
+
+	hostStep := steps[0]
+	noop, _ := hostStep.Params["noop"].(bool)
+	assert.True(t, noop)
+	assert.Equal(t, "delete#after#hk-ad", steps[1].StepKey)
+	assert.Equal(t, "delete#row_cleanup#imp2_ref", steps[2].StepKey)
+}
+
+// TestResolveComponentInstanceSteps_DeletedWithHookFailure_IdempotentSkip verifies
+// that when a component is in deleted_with_hook_failure state, host step gets idempotent_skip=true.
+func TestResolveComponentInstanceSteps_DeletedWithHookFailure_IdempotentSkip(t *testing.T) {
+	store := newMockComponentStore()
+	hooks := []model.ComponentHook{makeHook("hk-ad", model.HookEventAfterDelete, 0)}
+	inst := &model.ComponentInstance{
+		ComponentID:       "comp-dhf",
+		Name:              "dhf_ref",
+		DisplayName:       "DHF",
+		ComponentType:     "test",
+		Status:            model.StatusDeletedWithHookFailure,
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       buildHookConfig(map[string]any{"x": 1}, hooks),
+	}
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-dhf"},
+	})
+	require.NoError(t, err)
+	// host + afterDelete + row_cleanup = 3
+	require.Len(t, steps, 3)
+
+	hostStep := steps[0]
+	skip, _ := hostStep.Params["idempotent_skip"].(bool)
+	assert.True(t, skip, "host step should have idempotent_skip=true when status=deleted_with_hook_failure")
+}
+
+// TestResolveComponentInstanceSteps_AfterDelete_AnchoredReverseDeps verifies
+// that when A has afterDelete hooks, B (which depends on A) waits for A's row_cleanup,
+// not just A's delete step.
+func TestResolveComponentInstanceSteps_AfterDelete_AnchoredReverseDeps(t *testing.T) {
+	store := newMockComponentStore()
+	// A is upstream, has afterDelete hooks
+	hooksA := []model.ComponentHook{makeHook("hk-ad-a", model.HookEventAfterDelete, 0)}
+	instA := &model.ComponentInstance{
+		ComponentID:       "comp-aa",
+		Name:              "aa_ref",
+		DisplayName:       "AA",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       buildHookConfig(map[string]any{"x": 1}, hooksA),
+	}
+	// B depends on A, no hooks
+	instB := &model.ComponentInstance{
+		ComponentID:       "comp-bb",
+		Name:              "bb_ref",
+		DisplayName:       "BB",
+		ComponentType:     "test",
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeRemove,
+		InputConfig:       model.JSON(`{"y":2}`),
+		Dependencies: func() model.JSON {
+			b, _ := json.Marshal([]model.ComponentDependency{{ComponentID: "comp-aa", ComponentRef: "aa_ref"}})
+			return model.JSON(b)
+		}(),
+	}
+	store.addInstance(instA)
+	store.addInstance(instB)
+
+	svc := NewService(WithComponentStore(store))
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-aa"},
+		{ActionType: "component_instance", ResourceId: "comp-bb"},
+	})
+	require.NoError(t, err)
+
+	stepByKey := make(map[string]*taskservice.StepSpec)
+	for _, s := range steps {
+		stepByKey[s.StepKey] = s
+	}
+
+	// B is deleted first (no deps)
+	bbStep := stepByKey["bb_ref"]
+	require.NotNil(t, bbStep)
+	assert.Nil(t, bbStep.Dependencies, "B (downstream) should have no delete deps")
+
+	// A should depend on B's anchor = bb_ref (no afterDelete on B → anchor = bb_ref)
+	aaStep := stepByKey["aa_ref"]
+	require.NotNil(t, aaStep)
+	assert.Equal(t, []string{"bb_ref"}, aaStep.Dependencies)
+
+	// A has afterDelete: verify row_cleanup exists
+	cleanupStep := stepByKey["delete#row_cleanup#aa_ref"]
+	require.NotNil(t, cleanupStep, "row_cleanup should exist for A's afterDelete")
+}
+
+// 供步骤展开用例使用，不创建引擎任务。
+func (s *Service) resolveComponentInstanceSteps(ctx context.Context, steps []*pb.TaskStepSpec, taskVars ...map[string]any) ([]*taskservice.StepSpec, error) {
+	var vars map[string]any
+	if len(taskVars) > 0 {
+		vars = taskVars[0]
+	}
+	return s.resolveSteps(ctx, steps, vars)
+}
+func (s *Service) resolveSteps(ctx context.Context, steps []*pb.TaskStepSpec, vars map[string]any) ([]*taskservice.StepSpec, error) {
+	plan, _, err := s.resolveTaskPlan(ctx, pb.TaskOrdering_TASK_ORDERING_DEPENDENCY, steps, vars)
+	return plan, err
+}
+func (s *Service) resolveSequentialPlan(ctx context.Context, steps []*pb.TaskStepSpec, vars map[string]any) ([]*taskservice.StepSpec, error) {
+	plan, _, err := s.resolveTaskPlan(ctx, pb.TaskOrdering_TASK_ORDERING_SEQUENTIAL, steps, vars)
+	return plan, err
 }

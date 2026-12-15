@@ -27,6 +27,8 @@ import { type Ref, computed, inject, ref } from 'vue';
 
 import { useRoute } from 'vue-router';
 
+import { ROUTE_NAMES, routePaths } from '@/router/constants';
+
 import type { RouteLocationRaw } from 'vue-router';
 
 /**
@@ -133,7 +135,14 @@ export function useBreadcrumb() {
     return (metaBreadcrumb as Array<{ label: string; to?: RouteLocationRaw }>).map(
       (item): BreadcrumbItem => ({
         label: resolveDynamicLabel(item.label, { spaceName, envName, componentName }),
-        ...(item.to ? { to: item.to } : {}),
+        ...(item.to
+          ? {
+              to:
+                typeof item.to === 'object' && 'name' in item.to && item.to.name === ROUTE_NAMES.MARKET
+                  ? routePaths.componentMarket(typeof route.query.spaceId === 'string' ? route.query.spaceId : '')
+                  : item.to,
+            }
+          : {}),
       }),
     );
   });

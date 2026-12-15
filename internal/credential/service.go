@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	pb "github.com/Tencent/bk-env-governance/api/proto/credential"
 	"github.com/Tencent/bk-env-governance/pkg/auth"
 	"github.com/Tencent/bk-env-governance/pkg/crypto"
 	"github.com/Tencent/bk-env-governance/pkg/store/credential"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Status constants define credential lifecycle states.
@@ -91,6 +92,14 @@ func (s *Service) CreateCredential(
 		return nil, ErrCredentialTypeNotFound
 	}
 
+	// rainbow 凭证只允许空间下唯一。
+	// WARNING: 应用层 check-then-act，未使用 DB 唯一约束；并发 Create 仍可能出现多条 active 记录。
+	if req.Type == model.CredTypeRainbow {
+		if err := s.validateActiveUniqueness(ctx, spaceID, model.CredTypeRainbow, 0); err != nil {
+			return nil, err
+		}
+	}
+
 	// Encrypt credential data
 	dataJSON, err := json.Marshal(StructToMap(req.Data))
 	if err != nil {
@@ -114,7 +123,7 @@ func (s *Service) CreateCredential(
 		Data: model.CredentialData{
 			Encrypted:       encryptedData,
 			EncryptionKeyID: keyID,
-			Algorithm:       "AES-256-GCM",
+			Algorithm:       s.encryption.Algorithm(),
 		},
 		Scope:    ConvertScopeFromProto(req.Scope),
 		Rotation: ConvertRotationFromProto(req.Rotation),
@@ -296,6 +305,7 @@ func (s *Service) UpdateCredential(
 
 		cred.Data.Encrypted = encryptedData
 		cred.Data.EncryptionKeyID = keyID
+		cred.Data.Algorithm = s.encryption.Algorithm()
 	}
 
 	cred.UpdatedBy = auth.GetOperator(ctx)
@@ -371,7 +381,7 @@ func (s *Service) ListCredentials(
 		opts.Filters["provider"] = req.Provider
 	}
 	if req.Keyword != "" {
-		opts.Filters["keyword"] = req.Keyword
+		opts.Keyword = req.Keyword
 	}
 
 	credentials, total, err := s.store.ListBySpace(ctx, spaceID, opts)
@@ -411,6 +421,13 @@ func (s *Service) EnableCredential(
 	cred, err := s.getCredentialByIDAndSpace(ctx, credID, spaceID)
 	if err != nil {
 		return nil, err
+	}
+
+	if cred.Type == model.CredTypeRainbow {
+		// WARNING: 同 Create，应用层校验存在 check-then-act 竞态窗口。
+		if err := s.validateActiveUniqueness(ctx, spaceID, model.CredTypeRainbow, credID); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := s.store.UpdateStatus(ctx, credID, StatusActive); err != nil {
@@ -629,6 +646,7 @@ func (s *Service) RecordRotation(
 
 		cred.Data.Encrypted = encryptedData
 		cred.Data.EncryptionKeyID = keyID
+		cred.Data.Algorithm = s.encryption.Algorithm()
 	}
 
 	// Update rotation timestamps
@@ -851,6 +869,23 @@ func (s *Service) ListUsageLogs(
 		Page:     int32(opts.Page),
 		PageSize: int32(opts.PageSize),
 	}, nil
+}
+
+// validateActiveUniqueness 校验 space 下同 type 是否已有其他 active 凭证。
+// excludeCredID > 0 时排除该凭证（Enable 场景）；0 表示不排除（Create 场景）。
+func (s *Service) validateActiveUniqueness(
+	ctx context.Context,
+	spaceID, credType string,
+	excludeCredID uint64,
+) error {
+	activeExists, err := s.store.ExistsActiveByType(ctx, spaceID, credType, excludeCredID)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInternalError, err)
+	}
+	if activeExists {
+		return ErrCredentialActiveExists
+	}
+	return nil
 }
 
 // recordUsage is a helper to record credential usage.

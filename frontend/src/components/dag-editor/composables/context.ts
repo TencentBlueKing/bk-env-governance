@@ -43,6 +43,7 @@ export type { DagCanvasExposed };
 
 export interface DagEditorContext {
   allNodes: Ref<DagNode[]>;
+  bcsProjectCode: Ref<string>;
   bkBizId: Ref<null | number>;
   canvas: ShallowRef<DagCanvasExposed | null>;
   canvasEdges: ComputedRef<DagEdge[]>;
@@ -83,6 +84,7 @@ export function createDagEditorContext(
   environmentId: Ref<string>,
   isReadOnly: Ref<boolean>,
   bkBizId?: Ref<null | number>,
+  bcsProjectCode?: Ref<string>,
 ): DagEditorContext {
   const allNodes = ref<DagNode[]>([]);
   const nodes = ref<DagNode[]>([]);
@@ -129,6 +131,7 @@ export function createDagEditorContext(
 
   return {
     allNodes,
+    bcsProjectCode: bcsProjectCode ?? ref(''),
     bkBizId,
     spaceId,
     environmentId,

@@ -1,4 +1,4 @@
-import { ROUTE_NAMES } from '../constants';
+import { ROUTE_NAMES, routePaths } from '../constants';
 import i18n from '@/i18n';
 
 /*
@@ -33,6 +33,10 @@ const t = i18n.global.t;
 export const auditRoutes: RouteRecordRaw[] = [
   {
     path: '/spaces/:spaceId/audit',
+    redirect: to => routePaths.audit(String(to.params.spaceId)),
+  },
+  {
+    path: '/audit',
     name: ROUTE_NAMES.AUDIT,
     component: () => import('@/views/audit/AuditLog.vue'),
     meta: {

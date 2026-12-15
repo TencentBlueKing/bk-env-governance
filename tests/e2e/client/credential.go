@@ -114,3 +114,19 @@ func (c *CredentialClient) ListCredentialTypes(ctx context.Context, provider str
 	}
 	return c.client.DoJSON(ctx, "GET", path, nil)
 }
+
+// GetData 请求已下线的明文读取路由，仅用于断言网关不再暴露该接口。
+func (c *CredentialClient) GetData(
+	ctx context.Context,
+	spaceID, credentialID string,
+	payload map[string]interface{},
+) (*Response, error) {
+	path := fmt.Sprintf("/api/v1/spaces/%s/credentials/%s/data", spaceID, credentialID)
+	return c.client.DoJSON(ctx, "POST", path, payload)
+}
+
+// Verify checks whether credential ciphertext can be decrypted.
+func (c *CredentialClient) Verify(ctx context.Context, spaceID, credentialID string) (*Response, error) {
+	path := fmt.Sprintf("/api/v1/spaces/%s/credentials/%s/verify", spaceID, credentialID)
+	return c.client.DoJSON(ctx, "POST", path, map[string]interface{}{})
+}

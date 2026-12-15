@@ -209,11 +209,13 @@ async function runGenerate(options: Record<string, unknown>): Promise<void> {
   // 统计结果
   const created = results.filter(r => r.success && r.created).length;
   const updated = results.filter(r => r.success && r.overwritten).length;
+  const skipped = results.filter(r => r.success && r.skipped).length;
   const failed = results.filter(r => !r.success).length;
 
   console.log(chalk.green(`\n✓ Code generation completed!`));
   console.log(chalk.gray(`  Created: ${created} file(s)`));
   console.log(chalk.gray(`  Updated: ${updated} file(s)`));
+  console.log(chalk.gray(`  Skipped (unchanged): ${skipped} file(s)`));
 
   if (failed > 0) {
     console.log(chalk.red(`  Failed: ${failed} file(s)`));

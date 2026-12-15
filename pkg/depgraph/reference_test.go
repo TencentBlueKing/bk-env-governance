@@ -172,6 +172,15 @@ func TestReferenceValidator_ValidateReferences(t *testing.T) {
 			declaredRefs: nil,
 			wantValid:    true,
 		},
+		{
+			// .self.* 语法不受支持，应使用 {{ .宿主组件名.字段 }} 形式自引用
+			name: "self_语法不受支持应报未声明依赖",
+			config: map[string]any{
+				"cluster": "{{ .self.cluster_id }}",
+			},
+			declaredRefs: nil,
+			wantValid:    false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -207,6 +216,16 @@ func TestReferenceValidator_ValidateReferencesWithDeps(t *testing.T) {
 	assert.False(t, result.IsValid)
 	assert.Len(t, result.Errors, 1)
 	assert.Equal(t, ErrCodeRefNodeNotFound, result.Errors[0].Code)
+
+	// 测试 nodeID 参数：当传递 nodeID 时，错误信息应包含组件名
+	resultWithNodeID := validator.ValidateReferencesWithDeps(config, depsIncomplete, "my-component")
+	assert.False(t, resultWithNodeID.IsValid)
+	assert.Contains(t, resultWithNodeID.Errors[0].Message, "my-component")
+
+	// 测试无 nodeID 参数：错误信息不包含组件名
+	resultNoNodeID := validator.ValidateReferencesWithDeps(config, depsIncomplete)
+	assert.False(t, resultNoNodeID.IsValid)
+	assert.NotContains(t, resultNoNodeID.Errors[0].Message, "my-component")
 }
 
 func TestReferenceValidator_GetUsedRefs(t *testing.T) {

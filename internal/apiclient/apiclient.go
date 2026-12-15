@@ -22,6 +22,7 @@ import (
 	"github.com/Tencent/bk-env-governance/internal/apiclient/space"
 	"github.com/Tencent/bk-env-governance/internal/apiclient/task"
 	"github.com/Tencent/bk-env-governance/internal/apiclient/variable"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 )
 
 // Client is the top-level API client that wraps all service-specific clients.
@@ -187,11 +188,18 @@ type APIError struct {
 }
 
 // Error implements the error interface with a human-readable format.
+// The gateway parses the service code out of the message into details, so a
+// detail whose code and text both already appear in Message carries nothing
+// new and is skipped. This covers both emitted shapes, "CODE: text" and
+// "[CODE] text".
 func (e *APIError) Error() string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("API error [%d] %s: %s", e.StatusCode, e.Code, e.Message))
+	b.WriteString(fmt.Sprintf("API error [%d] %s: %s", e.StatusCode, e.Code, redact.RedactText(e.Message)))
 	for _, d := range e.Details {
-		b.WriteString(fmt.Sprintf("\n  %s: %s", d.Code, d.Message))
+		if strings.Contains(e.Message, d.Code) && strings.Contains(e.Message, d.Message) {
+			continue
+		}
+		b.WriteString(fmt.Sprintf("\n  %s: %s", d.Code, redact.RedactText(d.Message)))
 	}
 	return b.String()
 }
@@ -276,11 +284,12 @@ func parseAPIError(body []byte, statusCode int) *APIError {
 		}
 	}
 
-	// Fallback for non-standard errors
+	// Fallback for non-standard errors: truncate and redact before surfacing.
 	msg := string(body)
 	if len(msg) > 200 {
 		msg = msg[:200] + "..."
 	}
+	msg = redact.RedactText(msg)
 	return &APIError{
 		StatusCode: statusCode,
 		Code:       "UNKNOWN",

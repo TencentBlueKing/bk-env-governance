@@ -65,7 +65,7 @@ func TestAudit_CreateSpace_Success(t *testing.T) {
 	stub := &auditStubClient{done: make(chan struct{}, 4)}
 	ah := audithelper.NewHelper(stub, applog.NewNop())
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore), WithAuditHelper(ah))
+	svc := NewService(WithStore(mockStore), WithMemberStore(&listByUserMemberStore{}), WithAuditHelper(ah))
 
 	mockStore.On("Exists", mock.Anything, "new-space").Return(false, nil)
 	mockStore.On("Create", mock.Anything, mock.AnythingOfType("*model.Space")).Return(nil)
@@ -76,6 +76,7 @@ func TestAudit_CreateSpace_Success(t *testing.T) {
 		DisplayName: "N",
 		Description: "d",
 		BkBizId:     1,
+		Managers:    []string{"alice"},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, resp.Space)
@@ -104,6 +105,7 @@ func TestAudit_CreateSpace_FailedWhenExists(t *testing.T) {
 		DisplayName: "D",
 		Description: "x",
 		BkBizId:     1,
+		Managers:    []string{"alice"},
 	})
 	require.Error(t, err)
 	waitAudit(t, stub.done)
@@ -117,7 +119,7 @@ func TestAudit_UpdateSpace_Success_WithBeforeAfter(t *testing.T) {
 	stub := &auditStubClient{done: make(chan struct{}, 4)}
 	ah := audithelper.NewHelper(stub, applog.NewNop())
 	mockStore := new(MockSpaceStore)
-	svc := NewService(WithStore(mockStore), WithAuditHelper(ah))
+	svc := NewService(WithStore(mockStore), WithAuditHelper(ah), WithSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	existing := &model.Space{
 		SpaceID:     "sp-1",

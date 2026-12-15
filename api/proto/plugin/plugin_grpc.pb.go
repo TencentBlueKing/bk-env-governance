@@ -1494,19 +1494,26 @@ var ComponentPluginService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	PluginResourceService_ListRegions_FullMethodName               = "/plugin.PluginResourceService/ListRegions"
-	PluginResourceService_ListVpcs_FullMethodName                  = "/plugin.PluginResourceService/ListVpcs"
-	PluginResourceService_ListSubnets_FullMethodName               = "/plugin.PluginResourceService/ListSubnets"
-	PluginResourceService_ListZones_FullMethodName                 = "/plugin.PluginResourceService/ListZones"
-	PluginResourceService_ListBusinessGroups_FullMethodName        = "/plugin.PluginResourceService/ListBusinessGroups"
-	PluginResourceService_SearchBusinessDepartments_FullMethodName = "/plugin.PluginResourceService/SearchBusinessDepartments"
-	PluginResourceService_SearchOperationProducts_FullMethodName   = "/plugin.PluginResourceService/SearchOperationProducts"
-	PluginResourceService_SearchBusinessLevel1_FullMethodName      = "/plugin.PluginResourceService/SearchBusinessLevel1"
-	PluginResourceService_SearchBusinessLevel2_FullMethodName      = "/plugin.PluginResourceService/SearchBusinessLevel2"
-	PluginResourceService_SearchBusinesses_FullMethodName          = "/plugin.PluginResourceService/SearchBusinesses"
-	PluginResourceService_ListCommonCountries_FullMethodName       = "/plugin.PluginResourceService/ListCommonCountries"
-	PluginResourceService_ListCommonProvinces_FullMethodName       = "/plugin.PluginResourceService/ListCommonProvinces"
-	PluginResourceService_ListCommonISPs_FullMethodName            = "/plugin.PluginResourceService/ListCommonISPs"
+	PluginResourceService_ListRegions_FullMethodName                = "/plugin.PluginResourceService/ListRegions"
+	PluginResourceService_ListVpcs_FullMethodName                   = "/plugin.PluginResourceService/ListVpcs"
+	PluginResourceService_ListSubnets_FullMethodName                = "/plugin.PluginResourceService/ListSubnets"
+	PluginResourceService_ListZones_FullMethodName                  = "/plugin.PluginResourceService/ListZones"
+	PluginResourceService_ListAccounts_FullMethodName               = "/plugin.PluginResourceService/ListAccounts"
+	PluginResourceService_ListBusinessGroups_FullMethodName         = "/plugin.PluginResourceService/ListBusinessGroups"
+	PluginResourceService_SearchBusinessDepartments_FullMethodName  = "/plugin.PluginResourceService/SearchBusinessDepartments"
+	PluginResourceService_SearchOperationProducts_FullMethodName    = "/plugin.PluginResourceService/SearchOperationProducts"
+	PluginResourceService_SearchBusinessLevel1_FullMethodName       = "/plugin.PluginResourceService/SearchBusinessLevel1"
+	PluginResourceService_SearchBusinessLevel2_FullMethodName       = "/plugin.PluginResourceService/SearchBusinessLevel2"
+	PluginResourceService_SearchBusinesses_FullMethodName           = "/plugin.PluginResourceService/SearchBusinesses"
+	PluginResourceService_ListCommonCountries_FullMethodName        = "/plugin.PluginResourceService/ListCommonCountries"
+	PluginResourceService_ListCommonProvinces_FullMethodName        = "/plugin.PluginResourceService/ListCommonProvinces"
+	PluginResourceService_ListCommonISPs_FullMethodName             = "/plugin.PluginResourceService/ListCommonISPs"
+	PluginResourceService_ListTcaplusSchemaBranches_FullMethodName  = "/plugin.PluginResourceService/ListTcaplusSchemaBranches"
+	PluginResourceService_ListTcaplusSchemaVersions_FullMethodName  = "/plugin.PluginResourceService/ListTcaplusSchemaVersions"
+	PluginResourceService_ListTcaplusSchemaArtifacts_FullMethodName = "/plugin.PluginResourceService/ListTcaplusSchemaArtifacts"
+	PluginResourceService_ListTcaplusSets_FullMethodName            = "/plugin.PluginResourceService/ListTcaplusSets"
+	PluginResourceService_ListBkSopsTemplates_FullMethodName        = "/plugin.PluginResourceService/ListBkSopsTemplates"
+	PluginResourceService_GetBkSopsTemplateInfo_FullMethodName      = "/plugin.PluginResourceService/GetBkSopsTemplateInfo"
 )
 
 // PluginResourceServiceClient is the client API for PluginResourceService service.
@@ -1523,6 +1530,8 @@ type PluginResourceServiceClient interface {
 	// 查询子网列表，按业务ID、区域、VPC、可用区过滤
 	ListSubnets(ctx context.Context, in *ListSubnetsRequest, opts ...grpc.CallOption) (*ListSubnetsResponse, error)
 	ListZones(ctx context.Context, in *ListZonesRequest, opts ...grpc.CallOption) (*ListZonesResponse, error)
+	// 查询业务下可用云账号列表（用于组件创建时选择云账号）
+	ListAccounts(ctx context.Context, in *ListAccountsRequest, opts ...grpc.CallOption) (*ListAccountsResponse, error)
 	// 查询 CMDB 事业群列表
 	ListBusinessGroups(ctx context.Context, in *ListBusinessGroupsRequest, opts ...grpc.CallOption) (*ListBusinessGroupsResponse, error)
 	// 搜索 CMDB 业务部门
@@ -1541,6 +1550,20 @@ type PluginResourceServiceClient interface {
 	ListCommonProvinces(ctx context.Context, in *ListCommonProvincesRequest, opts ...grpc.CallOption) (*ListCommonProvincesResponse, error)
 	// 查询运营商编码列表
 	ListCommonISPs(ctx context.Context, in *ListCommonISPsRequest, opts ...grpc.CallOption) (*ListCommonISPsResponse, error)
+	// 查询 Tcaplus 表结构 branch 目录列表。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：携带 credentialId 时由 gateway 先校验空间读权限。
+	ListTcaplusSchemaBranches(ctx context.Context, in *ListTcaplusSchemaBranchesRequest, opts ...grpc.CallOption) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus 表结构 version 目录列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaVersions(ctx context.Context, in *ListTcaplusSchemaVersionsRequest, opts ...grpc.CallOption) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus 表结构 artifact 文件列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaArtifacts(ctx context.Context, in *ListTcaplusSchemaArtifactsRequest, opts ...grpc.CallOption) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus OMS Set（集群）列表，用于 set_id 下拉选择。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：由 gateway 先校验空间读权限，再按请求中的空间级凭证访问 OMS。
+	ListTcaplusSets(ctx context.Context, in *ListTcaplusSetsRequest, opts ...grpc.CallOption) (*ListTcaplusSetsResponse, error)
+	// 查询标准运维(bksops)业务下的流程模板列表，用于 bksops-hook 模板下拉
+	ListBkSopsTemplates(ctx context.Context, in *ListBkSopsTemplatesRequest, opts ...grpc.CallOption) (*ListBkSopsTemplatesResponse, error)
+	// 查询标准运维(bksops)模板的自定义全局变量，用于 bksops-hook 常量表单渲染
+	GetBkSopsTemplateInfo(ctx context.Context, in *GetBkSopsTemplateInfoRequest, opts ...grpc.CallOption) (*GetBkSopsTemplateInfoResponse, error)
 }
 
 type pluginResourceServiceClient struct {
@@ -1585,6 +1608,16 @@ func (c *pluginResourceServiceClient) ListZones(ctx context.Context, in *ListZon
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListZonesResponse)
 	err := c.cc.Invoke(ctx, PluginResourceService_ListZones_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceServiceClient) ListAccounts(ctx context.Context, in *ListAccountsRequest, opts ...grpc.CallOption) (*ListAccountsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAccountsResponse)
+	err := c.cc.Invoke(ctx, PluginResourceService_ListAccounts_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1681,6 +1714,66 @@ func (c *pluginResourceServiceClient) ListCommonISPs(ctx context.Context, in *Li
 	return out, nil
 }
 
+func (c *pluginResourceServiceClient) ListTcaplusSchemaBranches(ctx context.Context, in *ListTcaplusSchemaBranchesRequest, opts ...grpc.CallOption) (*ListTcaplusSchemaNodesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTcaplusSchemaNodesResponse)
+	err := c.cc.Invoke(ctx, PluginResourceService_ListTcaplusSchemaBranches_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceServiceClient) ListTcaplusSchemaVersions(ctx context.Context, in *ListTcaplusSchemaVersionsRequest, opts ...grpc.CallOption) (*ListTcaplusSchemaNodesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTcaplusSchemaNodesResponse)
+	err := c.cc.Invoke(ctx, PluginResourceService_ListTcaplusSchemaVersions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceServiceClient) ListTcaplusSchemaArtifacts(ctx context.Context, in *ListTcaplusSchemaArtifactsRequest, opts ...grpc.CallOption) (*ListTcaplusSchemaNodesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTcaplusSchemaNodesResponse)
+	err := c.cc.Invoke(ctx, PluginResourceService_ListTcaplusSchemaArtifacts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceServiceClient) ListTcaplusSets(ctx context.Context, in *ListTcaplusSetsRequest, opts ...grpc.CallOption) (*ListTcaplusSetsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTcaplusSetsResponse)
+	err := c.cc.Invoke(ctx, PluginResourceService_ListTcaplusSets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceServiceClient) ListBkSopsTemplates(ctx context.Context, in *ListBkSopsTemplatesRequest, opts ...grpc.CallOption) (*ListBkSopsTemplatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBkSopsTemplatesResponse)
+	err := c.cc.Invoke(ctx, PluginResourceService_ListBkSopsTemplates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceServiceClient) GetBkSopsTemplateInfo(ctx context.Context, in *GetBkSopsTemplateInfoRequest, opts ...grpc.CallOption) (*GetBkSopsTemplateInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBkSopsTemplateInfoResponse)
+	err := c.cc.Invoke(ctx, PluginResourceService_GetBkSopsTemplateInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginResourceServiceServer is the server API for PluginResourceService service.
 // All implementations must embed UnimplementedPluginResourceServiceServer
 // for forward compatibility.
@@ -1695,6 +1788,8 @@ type PluginResourceServiceServer interface {
 	// 查询子网列表，按业务ID、区域、VPC、可用区过滤
 	ListSubnets(context.Context, *ListSubnetsRequest) (*ListSubnetsResponse, error)
 	ListZones(context.Context, *ListZonesRequest) (*ListZonesResponse, error)
+	// 查询业务下可用云账号列表（用于组件创建时选择云账号）
+	ListAccounts(context.Context, *ListAccountsRequest) (*ListAccountsResponse, error)
 	// 查询 CMDB 事业群列表
 	ListBusinessGroups(context.Context, *ListBusinessGroupsRequest) (*ListBusinessGroupsResponse, error)
 	// 搜索 CMDB 业务部门
@@ -1713,6 +1808,20 @@ type PluginResourceServiceServer interface {
 	ListCommonProvinces(context.Context, *ListCommonProvincesRequest) (*ListCommonProvincesResponse, error)
 	// 查询运营商编码列表
 	ListCommonISPs(context.Context, *ListCommonISPsRequest) (*ListCommonISPsResponse, error)
+	// 查询 Tcaplus 表结构 branch 目录列表。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：携带 credentialId 时由 gateway 先校验空间读权限。
+	ListTcaplusSchemaBranches(context.Context, *ListTcaplusSchemaBranchesRequest) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus 表结构 version 目录列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaVersions(context.Context, *ListTcaplusSchemaVersionsRequest) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus 表结构 artifact 文件列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaArtifacts(context.Context, *ListTcaplusSchemaArtifactsRequest) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus OMS Set（集群）列表，用于 set_id 下拉选择。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：由 gateway 先校验空间读权限，再按请求中的空间级凭证访问 OMS。
+	ListTcaplusSets(context.Context, *ListTcaplusSetsRequest) (*ListTcaplusSetsResponse, error)
+	// 查询标准运维(bksops)业务下的流程模板列表，用于 bksops-hook 模板下拉
+	ListBkSopsTemplates(context.Context, *ListBkSopsTemplatesRequest) (*ListBkSopsTemplatesResponse, error)
+	// 查询标准运维(bksops)模板的自定义全局变量，用于 bksops-hook 常量表单渲染
+	GetBkSopsTemplateInfo(context.Context, *GetBkSopsTemplateInfoRequest) (*GetBkSopsTemplateInfoResponse, error)
 	mustEmbedUnimplementedPluginResourceServiceServer()
 }
 
@@ -1734,6 +1843,9 @@ func (UnimplementedPluginResourceServiceServer) ListSubnets(context.Context, *Li
 }
 func (UnimplementedPluginResourceServiceServer) ListZones(context.Context, *ListZonesRequest) (*ListZonesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListZones not implemented")
+}
+func (UnimplementedPluginResourceServiceServer) ListAccounts(context.Context, *ListAccountsRequest) (*ListAccountsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAccounts not implemented")
 }
 func (UnimplementedPluginResourceServiceServer) ListBusinessGroups(context.Context, *ListBusinessGroupsRequest) (*ListBusinessGroupsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListBusinessGroups not implemented")
@@ -1761,6 +1873,24 @@ func (UnimplementedPluginResourceServiceServer) ListCommonProvinces(context.Cont
 }
 func (UnimplementedPluginResourceServiceServer) ListCommonISPs(context.Context, *ListCommonISPsRequest) (*ListCommonISPsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListCommonISPs not implemented")
+}
+func (UnimplementedPluginResourceServiceServer) ListTcaplusSchemaBranches(context.Context, *ListTcaplusSchemaBranchesRequest) (*ListTcaplusSchemaNodesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTcaplusSchemaBranches not implemented")
+}
+func (UnimplementedPluginResourceServiceServer) ListTcaplusSchemaVersions(context.Context, *ListTcaplusSchemaVersionsRequest) (*ListTcaplusSchemaNodesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTcaplusSchemaVersions not implemented")
+}
+func (UnimplementedPluginResourceServiceServer) ListTcaplusSchemaArtifacts(context.Context, *ListTcaplusSchemaArtifactsRequest) (*ListTcaplusSchemaNodesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTcaplusSchemaArtifacts not implemented")
+}
+func (UnimplementedPluginResourceServiceServer) ListTcaplusSets(context.Context, *ListTcaplusSetsRequest) (*ListTcaplusSetsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTcaplusSets not implemented")
+}
+func (UnimplementedPluginResourceServiceServer) ListBkSopsTemplates(context.Context, *ListBkSopsTemplatesRequest) (*ListBkSopsTemplatesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBkSopsTemplates not implemented")
+}
+func (UnimplementedPluginResourceServiceServer) GetBkSopsTemplateInfo(context.Context, *GetBkSopsTemplateInfoRequest) (*GetBkSopsTemplateInfoResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetBkSopsTemplateInfo not implemented")
 }
 func (UnimplementedPluginResourceServiceServer) mustEmbedUnimplementedPluginResourceServiceServer() {}
 func (UnimplementedPluginResourceServiceServer) testEmbeddedByValue()                               {}
@@ -1851,6 +1981,24 @@ func _PluginResourceService_ListZones_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PluginResourceServiceServer).ListZones(ctx, req.(*ListZonesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginResourceService_ListAccounts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAccountsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginResourceServiceServer).ListAccounts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginResourceService_ListAccounts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginResourceServiceServer).ListAccounts(ctx, req.(*ListAccountsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2017,6 +2165,114 @@ func _PluginResourceService_ListCommonISPs_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginResourceService_ListTcaplusSchemaBranches_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTcaplusSchemaBranchesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginResourceServiceServer).ListTcaplusSchemaBranches(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginResourceService_ListTcaplusSchemaBranches_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginResourceServiceServer).ListTcaplusSchemaBranches(ctx, req.(*ListTcaplusSchemaBranchesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginResourceService_ListTcaplusSchemaVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTcaplusSchemaVersionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginResourceServiceServer).ListTcaplusSchemaVersions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginResourceService_ListTcaplusSchemaVersions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginResourceServiceServer).ListTcaplusSchemaVersions(ctx, req.(*ListTcaplusSchemaVersionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginResourceService_ListTcaplusSchemaArtifacts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTcaplusSchemaArtifactsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginResourceServiceServer).ListTcaplusSchemaArtifacts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginResourceService_ListTcaplusSchemaArtifacts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginResourceServiceServer).ListTcaplusSchemaArtifacts(ctx, req.(*ListTcaplusSchemaArtifactsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginResourceService_ListTcaplusSets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTcaplusSetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginResourceServiceServer).ListTcaplusSets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginResourceService_ListTcaplusSets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginResourceServiceServer).ListTcaplusSets(ctx, req.(*ListTcaplusSetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginResourceService_ListBkSopsTemplates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBkSopsTemplatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginResourceServiceServer).ListBkSopsTemplates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginResourceService_ListBkSopsTemplates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginResourceServiceServer).ListBkSopsTemplates(ctx, req.(*ListBkSopsTemplatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginResourceService_GetBkSopsTemplateInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBkSopsTemplateInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginResourceServiceServer).GetBkSopsTemplateInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginResourceService_GetBkSopsTemplateInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginResourceServiceServer).GetBkSopsTemplateInfo(ctx, req.(*GetBkSopsTemplateInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PluginResourceService_ServiceDesc is the grpc.ServiceDesc for PluginResourceService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2039,6 +2295,10 @@ var PluginResourceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListZones",
 			Handler:    _PluginResourceService_ListZones_Handler,
+		},
+		{
+			MethodName: "ListAccounts",
+			Handler:    _PluginResourceService_ListAccounts_Handler,
 		},
 		{
 			MethodName: "ListBusinessGroups",
@@ -2075,6 +2335,30 @@ var PluginResourceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListCommonISPs",
 			Handler:    _PluginResourceService_ListCommonISPs_Handler,
+		},
+		{
+			MethodName: "ListTcaplusSchemaBranches",
+			Handler:    _PluginResourceService_ListTcaplusSchemaBranches_Handler,
+		},
+		{
+			MethodName: "ListTcaplusSchemaVersions",
+			Handler:    _PluginResourceService_ListTcaplusSchemaVersions_Handler,
+		},
+		{
+			MethodName: "ListTcaplusSchemaArtifacts",
+			Handler:    _PluginResourceService_ListTcaplusSchemaArtifacts_Handler,
+		},
+		{
+			MethodName: "ListTcaplusSets",
+			Handler:    _PluginResourceService_ListTcaplusSets_Handler,
+		},
+		{
+			MethodName: "ListBkSopsTemplates",
+			Handler:    _PluginResourceService_ListBkSopsTemplates_Handler,
+		},
+		{
+			MethodName: "GetBkSopsTemplateInfo",
+			Handler:    _PluginResourceService_GetBkSopsTemplateInfo_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

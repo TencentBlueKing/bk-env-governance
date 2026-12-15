@@ -14,8 +14,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/Tencent/bk-env-governance/pkg/component/bklogin"
 	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bklogin"
 )
 
 // generateTestRSAKey creates a 2048-bit RSA key pair for use in tests.
@@ -110,6 +110,12 @@ func TestParseApigwJWT_Success(t *testing.T) {
 	}
 	if result.AppCode != "my-app" {
 		t.Errorf("AppCode: got %q, want %q", result.AppCode, "my-app")
+	}
+	if !result.AppVerified {
+		t.Errorf("AppVerified: got false, want true")
+	}
+	if !result.UserVerified {
+		t.Errorf("UserVerified: got false, want true")
 	}
 }
 

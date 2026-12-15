@@ -4,9 +4,10 @@
  *
  * Source: plugin.proto
  * Package: plugin
- * Generated: 2026-05-15T04:08:49.246Z
+ * Generated: 2026-11-06T09:38:28.862Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   ListRegionsRequest,
@@ -17,6 +18,8 @@ import type {
   ListSubnetsResponse,
   ListZonesRequest,
   ListZonesResponse,
+  ListAccountsRequest,
+  ListAccountsResponse,
   ListBusinessGroupsRequest,
   ListBusinessGroupsResponse,
   SearchBusinessDepartmentsRequest,
@@ -35,6 +38,16 @@ import type {
   ListCommonProvincesResponse,
   ListCommonISPsRequest,
   ListCommonISPsResponse,
+  ListTcaplusSchemaBranchesRequest,
+  ListTcaplusSchemaNodesResponse,
+  ListTcaplusSchemaVersionsRequest,
+  ListTcaplusSchemaArtifactsRequest,
+  ListTcaplusSetsRequest,
+  ListTcaplusSetsResponse,
+  ListBkSopsTemplatesRequest,
+  ListBkSopsTemplatesResponse,
+  GetBkSopsTemplateInfoRequest,
+  GetBkSopsTemplateInfoResponse,
 } from './types';
 
 /**
@@ -43,13 +56,18 @@ import type {
  * HTTP: GET /api/v1/plugin-resources/regions
  *
  * @param request - 请求参数 (ListRegionsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListRegionsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListRegions(request: ListRegionsRequest): Promise<ListRegionsResponse> {
+export async function ListRegions(
+  request: ListRegionsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListRegionsResponse> {
   const url = '/api/v1/plugin-resources/regions';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -63,13 +81,15 @@ export async function ListRegions(request: ListRegionsRequest): Promise<ListRegi
  * HTTP: GET /api/v1/plugin-resources/vpcs
  *
  * @param request - 请求参数 (ListVpcsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListVpcsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListVpcs(request: ListVpcsRequest): Promise<ListVpcsResponse> {
+export async function ListVpcs(request: ListVpcsRequest, options?: AxiosRequestConfig): Promise<ListVpcsResponse> {
   const url = '/api/v1/plugin-resources/vpcs';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -83,13 +103,18 @@ export async function ListVpcs(request: ListVpcsRequest): Promise<ListVpcsRespon
  * HTTP: GET /api/v1/plugin-resources/subnets
  *
  * @param request - 请求参数 (ListSubnetsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListSubnetsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListSubnets(request: ListSubnetsRequest): Promise<ListSubnetsResponse> {
+export async function ListSubnets(
+  request: ListSubnetsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListSubnetsResponse> {
   const url = '/api/v1/plugin-resources/subnets';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -103,17 +128,44 @@ export async function ListSubnets(request: ListSubnetsRequest): Promise<ListSubn
  * HTTP: GET /api/v1/plugin-resources/zones
  *
  * @param request - 请求参数 (ListZonesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListZonesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListZones(request: ListZonesRequest): Promise<ListZonesResponse> {
+export async function ListZones(request: ListZonesRequest, options?: AxiosRequestConfig): Promise<ListZonesResponse> {
   const url = '/api/v1/plugin-resources/zones';
 
   const config = {
+    ...options,
     params: request,
   };
 
   const response = await httpClient.get<ListZonesResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询业务下可用云账号列表（用于组件创建时选择云账号）
+ *
+ * HTTP: GET /api/v1/plugin-resources/accounts
+ *
+ * @param request - 请求参数 (ListAccountsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListAccountsResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListAccounts(
+  request: ListAccountsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListAccountsResponse> {
+  const url = '/api/v1/plugin-resources/accounts';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<ListAccountsResponse>(url, config);
   return response.data;
 }
 
@@ -123,13 +175,18 @@ export async function ListZones(request: ListZonesRequest): Promise<ListZonesRes
  * HTTP: GET /api/v1/plugin-resources/cmdb/business-groups
  *
  * @param request - 请求参数 (ListBusinessGroupsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListBusinessGroupsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListBusinessGroups(request: ListBusinessGroupsRequest): Promise<ListBusinessGroupsResponse> {
+export async function ListBusinessGroups(
+  request: ListBusinessGroupsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListBusinessGroupsResponse> {
   const url = '/api/v1/plugin-resources/cmdb/business-groups';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -143,15 +200,18 @@ export async function ListBusinessGroups(request: ListBusinessGroupsRequest): Pr
  * HTTP: GET /api/v1/plugin-resources/cmdb/business-departments
  *
  * @param request - 请求参数 (SearchBusinessDepartmentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SearchBusinessDepartmentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function SearchBusinessDepartments(
   request: SearchBusinessDepartmentsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<SearchBusinessDepartmentsResponse> {
   const url = '/api/v1/plugin-resources/cmdb/business-departments';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -165,15 +225,18 @@ export async function SearchBusinessDepartments(
  * HTTP: GET /api/v1/plugin-resources/cmdb/operation-products
  *
  * @param request - 请求参数 (SearchOperationProductsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SearchOperationProductsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function SearchOperationProducts(
   request: SearchOperationProductsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<SearchOperationProductsResponse> {
   const url = '/api/v1/plugin-resources/cmdb/operation-products';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -187,15 +250,18 @@ export async function SearchOperationProducts(
  * HTTP: GET /api/v1/plugin-resources/cmdb/business-level1
  *
  * @param request - 请求参数 (SearchBusinessLevel1Request)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SearchBusinessLevel1Response>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function SearchBusinessLevel1(
   request: SearchBusinessLevel1Request,
+  options?: AxiosRequestConfig,
 ): Promise<SearchBusinessLevel1Response> {
   const url = '/api/v1/plugin-resources/cmdb/business-level1';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -209,15 +275,18 @@ export async function SearchBusinessLevel1(
  * HTTP: GET /api/v1/plugin-resources/cmdb/business-level2
  *
  * @param request - 请求参数 (SearchBusinessLevel2Request)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SearchBusinessLevel2Response>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function SearchBusinessLevel2(
   request: SearchBusinessLevel2Request,
+  options?: AxiosRequestConfig,
 ): Promise<SearchBusinessLevel2Response> {
   const url = '/api/v1/plugin-resources/cmdb/business-level2';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -231,13 +300,18 @@ export async function SearchBusinessLevel2(
  * HTTP: GET /api/v1/bkcmdb/businesses
  *
  * @param request - 请求参数 (SearchBusinessesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SearchBusinessesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function SearchBusinesses(request: SearchBusinessesRequest): Promise<SearchBusinessesResponse> {
+export async function SearchBusinesses(
+  request: SearchBusinessesRequest,
+  options?: AxiosRequestConfig,
+): Promise<SearchBusinessesResponse> {
   const url = '/api/v1/bkcmdb/businesses';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -251,13 +325,18 @@ export async function SearchBusinesses(request: SearchBusinessesRequest): Promis
  * HTTP: GET /api/v1/plugin-resources/common/countries
  *
  * @param request - 请求参数 (ListCommonCountriesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListCommonCountriesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListCommonCountries(request: ListCommonCountriesRequest): Promise<ListCommonCountriesResponse> {
+export async function ListCommonCountries(
+  request: ListCommonCountriesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListCommonCountriesResponse> {
   const url = '/api/v1/plugin-resources/common/countries';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -271,13 +350,18 @@ export async function ListCommonCountries(request: ListCommonCountriesRequest): 
  * HTTP: GET /api/v1/plugin-resources/common/provinces
  *
  * @param request - 请求参数 (ListCommonProvincesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListCommonProvincesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListCommonProvinces(request: ListCommonProvincesRequest): Promise<ListCommonProvincesResponse> {
+export async function ListCommonProvinces(
+  request: ListCommonProvincesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListCommonProvincesResponse> {
   const url = '/api/v1/plugin-resources/common/provinces';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -291,17 +375,174 @@ export async function ListCommonProvinces(request: ListCommonProvincesRequest): 
  * HTTP: GET /api/v1/plugin-resources/common/isps
  *
  * @param request - 请求参数 (ListCommonISPsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListCommonISPsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListCommonISPs(request: ListCommonISPsRequest): Promise<ListCommonISPsResponse> {
+export async function ListCommonISPs(
+  request: ListCommonISPsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListCommonISPsResponse> {
   const url = '/api/v1/plugin-resources/common/isps';
 
   const config = {
+    ...options,
     params: request,
   };
 
   const response = await httpClient.get<ListCommonISPsResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询 Tcaplus 表结构 branch 目录列表。
+ * 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：携带 credentialId 时由 gateway 先校验空间读权限。
+ *
+ * HTTP: GET /ListTcaplusSchemaBranches
+ *
+ * @param request - 请求参数 (ListTcaplusSchemaBranchesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListTcaplusSchemaNodesResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListTcaplusSchemaBranches(
+  request: ListTcaplusSchemaBranchesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListTcaplusSchemaNodesResponse> {
+  const url = '/ListTcaplusSchemaBranches';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<ListTcaplusSchemaNodesResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询 Tcaplus 表结构 version 目录列表，调用约束同 ListTcaplusSchemaBranches。
+ *
+ * HTTP: GET /ListTcaplusSchemaVersions
+ *
+ * @param request - 请求参数 (ListTcaplusSchemaVersionsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListTcaplusSchemaNodesResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListTcaplusSchemaVersions(
+  request: ListTcaplusSchemaVersionsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListTcaplusSchemaNodesResponse> {
+  const url = '/ListTcaplusSchemaVersions';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<ListTcaplusSchemaNodesResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询 Tcaplus 表结构 artifact 文件列表，调用约束同 ListTcaplusSchemaBranches。
+ *
+ * HTTP: GET /ListTcaplusSchemaArtifacts
+ *
+ * @param request - 请求参数 (ListTcaplusSchemaArtifactsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListTcaplusSchemaNodesResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListTcaplusSchemaArtifacts(
+  request: ListTcaplusSchemaArtifactsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListTcaplusSchemaNodesResponse> {
+  const url = '/ListTcaplusSchemaArtifacts';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<ListTcaplusSchemaNodesResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询 Tcaplus OMS Set（集群）列表，用于 set_id 下拉选择。
+ * 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：由 gateway 先校验空间读权限，再按请求中的空间级凭证访问 OMS。
+ *
+ * HTTP: GET /ListTcaplusSets
+ *
+ * @param request - 请求参数 (ListTcaplusSetsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListTcaplusSetsResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListTcaplusSets(
+  request: ListTcaplusSetsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListTcaplusSetsResponse> {
+  const url = '/ListTcaplusSets';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<ListTcaplusSetsResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询标准运维(bksops)业务下的流程模板列表，用于 bksops-hook 模板下拉
+ *
+ * HTTP: GET /api/v1/plugin-resources/bksops/templates
+ *
+ * @param request - 请求参数 (ListBkSopsTemplatesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListBkSopsTemplatesResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListBkSopsTemplates(
+  request: ListBkSopsTemplatesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListBkSopsTemplatesResponse> {
+  const url = '/api/v1/plugin-resources/bksops/templates';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<ListBkSopsTemplatesResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询标准运维(bksops)模板的自定义全局变量，用于 bksops-hook 常量表单渲染
+ *
+ * HTTP: GET /api/v1/plugin-resources/bksops/template-info
+ *
+ * @param request - 请求参数 (GetBkSopsTemplateInfoRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<GetBkSopsTemplateInfoResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function GetBkSopsTemplateInfo(
+  request: GetBkSopsTemplateInfoRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetBkSopsTemplateInfoResponse> {
+  const url = '/api/v1/plugin-resources/bksops/template-info';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<GetBkSopsTemplateInfoResponse>(url, config);
   return response.data;
 }
 
@@ -313,6 +554,7 @@ export const pluginresourceserviceApi = {
   ListVpcs,
   ListSubnets,
   ListZones,
+  ListAccounts,
   ListBusinessGroups,
   SearchBusinessDepartments,
   SearchOperationProducts,
@@ -322,6 +564,12 @@ export const pluginresourceserviceApi = {
   ListCommonCountries,
   ListCommonProvinces,
   ListCommonISPs,
+  ListTcaplusSchemaBranches,
+  ListTcaplusSchemaVersions,
+  ListTcaplusSchemaArtifacts,
+  ListTcaplusSets,
+  ListBkSopsTemplates,
+  GetBkSopsTemplateInfo,
 };
 
 export default pluginresourceserviceApi;

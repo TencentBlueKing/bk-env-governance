@@ -1,24 +1,30 @@
 <template>
-  <div class="w-full rounded-[2px] overflow-visible">
-    <div class="flex items-center text-[14px] font-bold text-[#4D4F56] leading-[32px] bg-[#F5F7FA] h-[32px] pl-[16px]">
-      <slot name="title">{{ title }}</slot>
-      <bk-button
-        v-if="showEditIcon"
-        v-bk-tooltips="editTooltip"
-        class="ml-[10px]"
-        :class="{ '!hover:text-[#3A84FF]': !editDisabled }"
-        :disabled="editDisabled"
-        text
-        @click="handleEdit"
-      >
-        <EditLine />
-        <span class="text-[12px] font-400 mt-[1px]">{{ $t('编辑') }}</span>
-      </bk-button>
+  <section class="w-full bg-white border border-border rounded-[4px] overflow-visible">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-line-soft min-h-[44px]">
+      <div class="flex items-center gap-2 min-w-0">
+        <h2 class="m-0 text-[14px] font-semibold text-title leading-[20px]">
+          <slot name="title">{{ title }}</slot>
+        </h2>
+        <bk-button
+          v-if="showEditIcon"
+          v-bk-tooltips="editTooltip"
+          class="!text-[12px]"
+          :class="{ '!hover:text-[#3A84FF]': !editDisabled }"
+          :disabled="editDisabled"
+          text
+          theme="primary"
+          @click="handleEdit"
+        >
+          <EditLine class="mr-0.5" />
+          <span>{{ $t('编辑') }}</span>
+        </bk-button>
+      </div>
+      <slot name="extra"></slot>
     </div>
-    <div class="p-[16px]">
+    <div class="p-4">
       <slot></slot>
     </div>
-  </div>
+  </section>
 </template>
 <script lang="ts" setup>
   import { computed } from 'vue';

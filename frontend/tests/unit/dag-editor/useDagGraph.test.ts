@@ -6,6 +6,11 @@ import { useDagGraph } from '@/components/dag-editor/composables/useDagGraph';
 
 import type { DagCanvasExposed, GraphEventCallbacks } from '@/components/dag-editor/types';
 
+vi.mock('vue', async () => {
+  const vue = await vi.importActual<typeof import('vue')>('vue');
+  return { ...vue, onBeforeUnmount: vi.fn() };
+});
+
 const createCanvasStub = () => {
   let callbacks: GraphEventCallbacks | null = null;
   const cellStub = { setData: vi.fn() };
@@ -72,5 +77,45 @@ describe('useDagGraph', () => {
     canvasStub.getCallbacks()?.onNodeClick?.('node-b');
 
     expect(connectSpy).toHaveBeenCalledWith({ sourceId: 'node-a', targetId: 'node-b' });
+  });
+
+  it('画布首次可见时优先使用调用方的视口适配', () => {
+    vi.useFakeTimers();
+    const ctx = createDagEditorContext(ref('space-1'), ref('env-1'), ref(true));
+    const onFirstVisible = vi.fn();
+    const graph = useDagGraph(ctx, { onFirstVisible });
+    const canvasStub = createCanvasStub();
+    let size = { clientWidth: 0, clientHeight: 0 };
+    vi.mocked(canvasStub.canvas.getGraph).mockImplementation(() => ({ container: size }) as never);
+
+    graph.handleGraphReady(canvasStub.canvas);
+    ctx.nodes.value = [{ id: 'a' } as never];
+    size = { clientWidth: 1200, clientHeight: 700 };
+    canvasStub.getCallbacks()?.onResize?.();
+    vi.runAllTimers();
+
+    expect(onFirstVisible).toHaveBeenCalledTimes(1);
+    expect(canvasStub.canvas.zoomToFit).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('调用方接管的节点事件不触发选中与打开配置', () => {
+    const ctx = createDagEditorContext(ref('space-1'), ref('env-1'), ref(true));
+    const interceptNodeEvent = vi.fn((_type: 'click' | 'dblclick', nodeId: string) => nodeId === 'group');
+    const graph = useDagGraph(ctx, { interceptNodeEvent });
+    const canvasStub = createCanvasStub();
+    const dblclickSpy = vi.fn();
+    ctx.on('node:dblclick', dblclickSpy);
+
+    graph.handleGraphReady(canvasStub.canvas);
+    canvasStub.getCallbacks()?.onNodeClick?.('group');
+    canvasStub.getCallbacks()?.onNodeDblclick?.('group');
+    expect(ctx.selectedNodeId.value).toBeNull();
+    expect(dblclickSpy).not.toHaveBeenCalled();
+
+    canvasStub.getCallbacks()?.onNodeClick?.('instance');
+    canvasStub.getCallbacks()?.onNodeDblclick?.('instance');
+    expect(ctx.selectedNodeId.value).toBe('instance');
+    expect(dblclickSpy).toHaveBeenCalledWith('instance');
   });
 });

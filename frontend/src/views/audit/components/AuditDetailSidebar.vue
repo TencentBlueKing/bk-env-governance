@@ -20,27 +20,51 @@
           <div class="flex items-center justify-between text-3">
             <span class="text-text-light">{{ t('分类') }}</span>
             <bk-tag v-if="log.category">
-              {{ log.category }}
+              {{ getAuditCategoryLabel(log.category, t) }}
             </bk-tag>
             <span v-else>-</span>
           </div>
           <div class="flex items-center justify-between text-3">
             <span class="text-text-light">{{ t('动作') }}</span>
-            <bk-tag :theme="getActionTheme(log.action)">
-              {{ log.action || '-' }}
-            </bk-tag>
+            <div class="flex items-center gap-1.5">
+              <bk-tag :theme="getAuditActionTheme(log.action)">
+                {{ getAuditActionLabel(log.action, t) }}
+              </bk-tag>
+              <bk-tag
+                v-if="log.isSensitive"
+                theme="danger"
+              >
+                {{ t('敏感操作') }}
+              </bk-tag>
+            </div>
           </div>
           <div class="flex items-center justify-between text-3">
             <span class="text-text-light">{{ t('资源类型') }}</span>
-            <span class="text-content">{{ log.resourceType || '-' }}</span>
+            <span class="text-content">
+              {{ getAuditResourceTypeLabel(log.resourceType, t) }}
+            </span>
           </div>
           <div class="flex items-center justify-between text-3">
             <span class="text-text-light">{{ t('资源 ID') }}</span>
-            <span class="text-content">{{ log.resourceId || '-' }}</span>
+            <span class="text-content font-mono">{{ log.resourceId || '-' }}</span>
           </div>
           <div class="flex items-center justify-between text-3">
             <span class="text-text-light">{{ t('资源名称') }}</span>
-            <span class="text-primary">{{ log.resourceName || '-' }}</span>
+            <span class="text-primary font-mono">{{ log.resourceName || '-' }}</span>
+          </div>
+          <div
+            v-if="log.requestId"
+            class="flex items-center justify-between gap-4 text-3"
+          >
+            <span class="text-text-light shrink-0">{{ t('请求 ID') }}</span>
+            <span class="text-content font-mono break-all text-right">{{ log.requestId }}</span>
+          </div>
+          <div
+            v-if="log.traceId"
+            class="flex items-center justify-between gap-4 text-3"
+          >
+            <span class="text-text-light shrink-0">{{ t('链路 ID') }}</span>
+            <span class="text-content font-mono break-all text-right">{{ log.traceId }}</span>
           </div>
         </div>
       </section>
@@ -59,7 +83,14 @@
           </div>
           <div class="flex items-center justify-between text-3">
             <span class="text-text-light">{{ t('IP 地址') }}</span>
-            <span class="text-content">{{ log.operator?.ipAddress || '-' }}</span>
+            <span class="text-content font-mono">{{ log.operator?.ipAddress || '-' }}</span>
+          </div>
+          <div
+            v-if="log.operator?.userAgent"
+            class="flex flex-col gap-1 text-3"
+          >
+            <span class="text-text-light">User-Agent</span>
+            <span class="text-content font-mono break-all">{{ log.operator.userAgent }}</span>
           </div>
         </div>
       </section>
@@ -70,8 +101,8 @@
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between text-3">
             <span class="text-text-light">{{ t('结果') }}</span>
-            <bk-tag :theme="getResultTheme(log.result)">
-              {{ log.result || '-' }}
+            <bk-tag :theme="getAuditResultTheme(log.result)">
+              {{ getAuditResultLabel(log.result, t) }}
             </bk-tag>
           </div>
           <div
@@ -126,9 +157,9 @@
               <span class="text-text-light">{{ t('状态') }}</span>
               <bk-tag
                 v-if="taskStatusMap[entry.taskId]"
-                :theme="getTaskStatusTheme(taskStatusMap[entry.taskId])"
+                :theme="getAuditTaskStatusTheme(taskStatusMap[entry.taskId])"
               >
-                {{ getTaskStatusText(taskStatusMap[entry.taskId]) }}
+                {{ getAuditTaskStatusLabel(taskStatusMap[entry.taskId], t) }}
               </bk-tag>
               <span
                 v-else
@@ -168,6 +199,21 @@
         </div>
       </section>
 
+      <!-- 操作元数据 -->
+      <section v-if="metadataEntries.length > 0">
+        <h4 class="text-3.5 font-500 text-title mb-3">{{ t('操作上下文') }}</h4>
+        <div class="bg-bg rounded-sm p-3 flex flex-col gap-2">
+          <div
+            v-for="entry in metadataEntries"
+            :key="entry.key"
+            class="flex items-start justify-between gap-4 text-3"
+          >
+            <span class="text-text-light shrink-0">{{ entry.label }}</span>
+            <span class="text-content font-mono break-all text-right">{{ entry.value }}</span>
+          </div>
+        </div>
+      </section>
+
       <!-- 标签 -->
       <section v-if="log.labels && Object.keys(log.labels).length > 0">
         <h4 class="text-3.5 font-500 text-title mb-3">{{ t('标签') }}</h4>
@@ -197,6 +243,17 @@
 
   import { useI18n } from 'vue-i18n';
 
+  import {
+    formatMetadataEntries,
+    getAuditActionLabel,
+    getAuditActionTheme,
+    getAuditCategoryLabel,
+    getAuditResourceTypeLabel,
+    getAuditResultLabel,
+    getAuditResultTheme,
+    getAuditTaskStatusLabel,
+    getAuditTaskStatusTheme,
+  } from '../auditMeta';
   import { getAuditTaskEntries } from '../auditTaskStatus';
   import { formatJson } from '@/utils/common';
   import { formatTime } from '@/utils/time';
@@ -231,60 +288,11 @@
     return getAuditTaskEntries(props.log);
   });
 
+  const metadataEntries = computed(() => formatMetadataEntries(props.log?.metadata, t));
+
   const taskStatusMap = computed(() => props.taskStatusMap || {});
 
   const handleClose = () => {
     isVisible.value = false;
-  };
-
-  // 动作标签
-  const getActionTheme = (action?: string): string => {
-    const map: Record<string, string> = {
-      create: 'success',
-      update: '',
-      delete: 'danger',
-      deploy: 'warning',
-    };
-    return map[action || ''] ?? '';
-  };
-
-  // 结果标签
-  const getResultTheme = (result?: string): string => {
-    const map: Record<string, string> = {
-      success: 'success',
-      failed: 'danger',
-      denied: 'warning',
-    };
-    return map[result || ''] ?? '';
-  };
-
-  const getTaskStatusTheme = (status?: string): string => {
-    const map: Record<string, string> = {
-      success: 'success',
-      failed: 'danger',
-      running: 'warning',
-      pending: 'warning',
-      paused: '',
-      init: '',
-      cancelled: '',
-      canceled: '',
-    };
-    return map[status || ''] ?? '';
-  };
-
-  const getTaskStatusText = (status?: string): string => {
-    const map: Record<string, string> = {
-      success: t('成功'),
-      failed: t('失败'),
-      running: t('执行中'),
-      pending: t('排队中'),
-      paused: t('已暂停'),
-      init: t('未开始'),
-      cancelled: t('已取消'),
-      canceled: t('已取消'),
-      finished: t('已完成'),
-      rolledback: t('已回滚'),
-    };
-    return map[status || ''] || status || '-';
   };
 </script>

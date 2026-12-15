@@ -4,9 +4,10 @@
  *
  * Source: component.proto
  * Package: component
- * Generated: 2026-05-15T04:08:49.242Z
+ * Generated: 2026-12-08T11:45:55.709Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   RegisterTemplateRequest,
@@ -24,6 +25,8 @@ import type {
   CreateInstanceResponse,
   UpdateInstanceRequest,
   UpdateInstanceResponse,
+  DiscardDraftRequest,
+  DiscardDraftResponse,
   GetInstanceRequest,
   GetInstanceResponse,
   ListInstancesRequest,
@@ -44,6 +47,19 @@ import type {
   ExecuteActionResponse,
   ListAvailableActionsRequest,
   ListAvailableActionsResponse,
+  CreateConsoleSessionRequest,
+  CreateConsoleSessionResponse,
+  CreateSpaceScopedComponentRequest,
+  CreateSpaceScopedComponentResponse,
+  GetSpaceScopedComponentRequest,
+  GetSpaceScopedComponentResponse,
+  UpdateSpaceScopedComponentRequest,
+  UpdateSpaceScopedComponentResponse,
+  DeleteSpaceScopedComponentRequest,
+  ListSpaceScopedComponentsRequest,
+  ListSpaceScopedComponentsResponse,
+  DeploySpaceScopedComponentRequest,
+  DeploySpaceScopedComponentResponse,
   CreateSharedInstanceRequest,
   CreateSharedInstanceResponse,
   ReferenceSharedInstanceRequest,
@@ -67,14 +83,18 @@ import type {
  * HTTP: POST /api/v1/spaces/{spaceId}/component-templates
  *
  * @param request - 请求参数 (RegisterTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RegisterTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RegisterTemplate(request: RegisterTemplateRequest): Promise<RegisterTemplateResponse> {
+export async function RegisterTemplate(
+  request: RegisterTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<RegisterTemplateResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/component-templates`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<RegisterTemplateResponse>(url, body);
+  const response = await httpClient.post<RegisterTemplateResponse>(url, body, options);
   return response.data;
 }
 
@@ -84,14 +104,18 @@ export async function RegisterTemplate(request: RegisterTemplateRequest): Promis
  * HTTP: PUT /api/v1/component-templates/{templateId}
  *
  * @param request - 请求参数 (UpdateTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateTemplate(request: UpdateTemplateRequest): Promise<UpdateTemplateResponse> {
+export async function UpdateTemplate(
+  request: UpdateTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateTemplateResponse> {
   const url = `/api/v1/component-templates/${request.templateId}`;
 
   const { templateId, ...body } = request;
-  const response = await httpClient.put<UpdateTemplateResponse>(url, body);
+  const response = await httpClient.put<UpdateTemplateResponse>(url, body, options);
   return response.data;
 }
 
@@ -101,14 +125,19 @@ export async function UpdateTemplate(request: UpdateTemplateRequest): Promise<Up
  * HTTP: GET /api/v1/component-templates/{templateId}
  *
  * @param request - 请求参数 (GetTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetTemplate(request: GetTemplateRequest): Promise<GetTemplateResponse> {
+export async function GetTemplate(
+  request: GetTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetTemplateResponse> {
   const url = `/api/v1/component-templates/${request.templateId}`;
 
   const { templateId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -122,14 +151,19 @@ export async function GetTemplate(request: GetTemplateRequest): Promise<GetTempl
  * HTTP: GET /api/v1/spaces/{spaceId}/component-templates
  *
  * @param request - 请求参数 (ListTemplatesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListTemplatesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListTemplates(request: ListTemplatesRequest): Promise<ListTemplatesResponse> {
+export async function ListTemplates(
+  request: ListTemplatesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListTemplatesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/component-templates`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -143,14 +177,18 @@ export async function ListTemplates(request: ListTemplatesRequest): Promise<List
  * HTTP: PATCH /api/v1/component-templates/{templateId}/enabled
  *
  * @param request - 请求参数 (SetTemplateEnabledRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function SetTemplateEnabled(request: SetTemplateEnabledRequest): Promise<void> {
+export async function SetTemplateEnabled(
+  request: SetTemplateEnabledRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/component-templates/${request.templateId}/enabled`;
 
   const { templateId, ...body } = request;
-  await httpClient.patch(url, body);
+  await httpClient.patch(url, body, options);
 }
 
 /**
@@ -159,14 +197,18 @@ export async function SetTemplateEnabled(request: SetTemplateEnabledRequest): Pr
  * HTTP: PATCH /api/v1/component-templates/{templateId}/status
  *
  * @param request - 请求参数 (SetTemplateStatusRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function SetTemplateStatus(request: SetTemplateStatusRequest): Promise<void> {
+export async function SetTemplateStatus(
+  request: SetTemplateStatusRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/component-templates/${request.templateId}/status`;
 
   const { templateId, ...body } = request;
-  await httpClient.patch(url, body);
+  await httpClient.patch(url, body, options);
 }
 
 /**
@@ -175,14 +217,16 @@ export async function SetTemplateStatus(request: SetTemplateStatusRequest): Prom
  * HTTP: DELETE /api/v1/component-templates/{templateId}
  *
  * @param request - 请求参数 (DeleteTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteTemplate(request: DeleteTemplateRequest): Promise<void> {
+export async function DeleteTemplate(request: DeleteTemplateRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/component-templates/${request.templateId}`;
 
   const { templateId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -190,19 +234,24 @@ export async function DeleteTemplate(request: DeleteTemplateRequest): Promise<vo
 }
 
 /**
- * 创建组件实例
+ * 创建组件实例。
+ * 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
  *
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/components
  *
  * @param request - 请求参数 (CreateInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateInstanceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateInstance(request: CreateInstanceRequest): Promise<CreateInstanceResponse> {
+export async function CreateInstance(
+  request: CreateInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateInstanceResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/components`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<CreateInstanceResponse>(url, body);
+  const response = await httpClient.post<CreateInstanceResponse>(url, body, options);
   return response.data;
 }
 
@@ -212,14 +261,39 @@ export async function CreateInstance(request: CreateInstanceRequest): Promise<Cr
  * HTTP: PUT /api/v1/components/{componentId}
  *
  * @param request - 请求参数 (UpdateInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateInstanceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateInstance(request: UpdateInstanceRequest): Promise<UpdateInstanceResponse> {
+export async function UpdateInstance(
+  request: UpdateInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateInstanceResponse> {
   const url = `/api/v1/components/${request.componentId}`;
 
   const { componentId, ...body } = request;
-  const response = await httpClient.put<UpdateInstanceResponse>(url, body);
+  const response = await httpClient.put<UpdateInstanceResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * 放弃组件草稿：草稿配置恢复为当前生效配置
+ *
+ * HTTP: POST /api/v1/components/{componentId}/discard-draft
+ *
+ * @param request - 请求参数 (DiscardDraftRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<DiscardDraftResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function DiscardDraft(
+  request: DiscardDraftRequest,
+  options?: AxiosRequestConfig,
+): Promise<DiscardDraftResponse> {
+  const url = `/api/v1/components/${request.componentId}/discard-draft`;
+
+  const { componentId, ...body } = request;
+  const response = await httpClient.post<DiscardDraftResponse>(url, body, options);
   return response.data;
 }
 
@@ -229,14 +303,19 @@ export async function UpdateInstance(request: UpdateInstanceRequest): Promise<Up
  * HTTP: GET /api/v1/components/{componentId}
  *
  * @param request - 请求参数 (GetInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetInstanceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetInstance(request: GetInstanceRequest): Promise<GetInstanceResponse> {
+export async function GetInstance(
+  request: GetInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetInstanceResponse> {
   const url = `/api/v1/components/${request.componentId}`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -245,19 +324,25 @@ export async function GetInstance(request: GetInstanceRequest): Promise<GetInsta
 }
 
 /**
- * 查询组件实例列表
+ * 查询组件实例列表。
+ * 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
  *
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}/components
  *
  * @param request - 请求参数 (ListInstancesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListInstancesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListInstances(request: ListInstancesRequest): Promise<ListInstancesResponse> {
+export async function ListInstances(
+  request: ListInstancesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListInstancesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/components`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -271,14 +356,16 @@ export async function ListInstances(request: ListInstancesRequest): Promise<List
  * HTTP: DELETE /api/v1/components/{componentId}
  *
  * @param request - 请求参数 (DeleteInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteInstance(request: DeleteInstanceRequest): Promise<void> {
+export async function DeleteInstance(request: DeleteInstanceRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/components/${request.componentId}`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -291,14 +378,18 @@ export async function DeleteInstance(request: DeleteInstanceRequest): Promise<vo
  * HTTP: POST /api/v1/spaces/{spaceId}/components/import
  *
  * @param request - 请求参数 (ImportInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ImportInstanceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ImportInstance(request: ImportInstanceRequest): Promise<ImportInstanceResponse> {
+export async function ImportInstance(
+  request: ImportInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<ImportInstanceResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/components/import`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<ImportInstanceResponse>(url, body);
+  const response = await httpClient.post<ImportInstanceResponse>(url, body, options);
   return response.data;
 }
 
@@ -308,14 +399,18 @@ export async function ImportInstance(request: ImportInstanceRequest): Promise<Im
  * HTTP: POST /api/v1/components/{componentId}/sync-status
  *
  * @param request - 请求参数 (SyncInstanceStatusRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SyncInstanceStatusResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function SyncInstanceStatus(request: SyncInstanceStatusRequest): Promise<SyncInstanceStatusResponse> {
+export async function SyncInstanceStatus(
+  request: SyncInstanceStatusRequest,
+  options?: AxiosRequestConfig,
+): Promise<SyncInstanceStatusResponse> {
   const url = `/api/v1/components/${request.componentId}/sync-status`;
 
   const { componentId, ...body } = request;
-  const response = await httpClient.post<SyncInstanceStatusResponse>(url, body);
+  const response = await httpClient.post<SyncInstanceStatusResponse>(url, body, options);
   return response.data;
 }
 
@@ -325,14 +420,18 @@ export async function SyncInstanceStatus(request: SyncInstanceStatusRequest): Pr
  * HTTP: POST /api/v1/components/{componentId}/health-check
  *
  * @param request - 请求参数 (HealthCheckRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<HealthCheckResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function HealthCheck(request: HealthCheckRequest): Promise<HealthCheckResponse> {
+export async function HealthCheck(
+  request: HealthCheckRequest,
+  options?: AxiosRequestConfig,
+): Promise<HealthCheckResponse> {
   const url = `/api/v1/components/${request.componentId}/health-check`;
 
   const { componentId, ...body } = request;
-  const response = await httpClient.post<HealthCheckResponse>(url, body);
+  const response = await httpClient.post<HealthCheckResponse>(url, body, options);
   return response.data;
 }
 
@@ -342,13 +441,17 @@ export async function HealthCheck(request: HealthCheckRequest): Promise<HealthCh
  * HTTP: POST /api/v1/components/batch-health-check
  *
  * @param request - 请求参数 (BatchHealthCheckRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchHealthCheckResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function BatchHealthCheck(request: BatchHealthCheckRequest): Promise<BatchHealthCheckResponse> {
+export async function BatchHealthCheck(
+  request: BatchHealthCheckRequest,
+  options?: AxiosRequestConfig,
+): Promise<BatchHealthCheckResponse> {
   const url = '/api/v1/components/batch-health-check';
 
-  const response = await httpClient.post<BatchHealthCheckResponse>(url, request);
+  const response = await httpClient.post<BatchHealthCheckResponse>(url, request, options);
   return response.data;
 }
 
@@ -358,14 +461,18 @@ export async function BatchHealthCheck(request: BatchHealthCheckRequest): Promis
  * HTTP: PUT /api/v1/components/{componentId}/output-values
  *
  * @param request - 请求参数 (UpdateOutputValuesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateOutputValues(request: UpdateOutputValuesRequest): Promise<void> {
+export async function UpdateOutputValues(
+  request: UpdateOutputValuesRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/components/${request.componentId}/output-values`;
 
   const { componentId, ...body } = request;
-  await httpClient.put(url, body);
+  await httpClient.put(url, body, options);
 }
 
 /**
@@ -374,14 +481,19 @@ export async function UpdateOutputValues(request: UpdateOutputValuesRequest): Pr
  * HTTP: GET /api/v1/components/{componentId}/output-values
  *
  * @param request - 请求参数 (GetOutputValuesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetOutputValuesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetOutputValues(request: GetOutputValuesRequest): Promise<GetOutputValuesResponse> {
+export async function GetOutputValues(
+  request: GetOutputValuesRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetOutputValuesResponse> {
   const url = `/api/v1/components/${request.componentId}/output-values`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -395,14 +507,18 @@ export async function GetOutputValues(request: GetOutputValuesRequest): Promise<
  * HTTP: POST /api/v1/components/{componentId}/actions/{actionName}
  *
  * @param request - 请求参数 (ExecuteActionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ExecuteActionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ExecuteAction(request: ExecuteActionRequest): Promise<ExecuteActionResponse> {
+export async function ExecuteAction(
+  request: ExecuteActionRequest,
+  options?: AxiosRequestConfig,
+): Promise<ExecuteActionResponse> {
   const url = `/api/v1/components/${request.componentId}/actions/${request.actionName}`;
 
   const { componentId, actionName, ...body } = request;
-  const response = await httpClient.post<ExecuteActionResponse>(url, body);
+  const response = await httpClient.post<ExecuteActionResponse>(url, body, options);
   return response.data;
 }
 
@@ -412,16 +528,19 @@ export async function ExecuteAction(request: ExecuteActionRequest): Promise<Exec
  * HTTP: GET /api/v1/components/{componentId}/actions
  *
  * @param request - 请求参数 (ListAvailableActionsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListAvailableActionsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ListAvailableActions(
   request: ListAvailableActionsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ListAvailableActionsResponse> {
   const url = `/api/v1/components/${request.componentId}/actions`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -430,54 +549,114 @@ export async function ListAvailableActions(
 }
 
 /**
- * 创建共享组件
+ * 创建沙箱实例 WebConsole 临时会话（仅服务端校验归属与权限并申请短效链接）
  *
- * HTTP: POST /api/v1/spaces/{spaceId}/shared-components
+ * HTTP: POST /api/v1/spaces/{spaceId}/components/{componentId}/console-sessions
  *
- * @param request - 请求参数 (CreateSharedInstanceRequest)
- * @returns Promise<CreateSharedInstanceResponse>
+ * @param request - 请求参数 (CreateConsoleSessionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<CreateConsoleSessionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateSharedInstance(
-  request: CreateSharedInstanceRequest,
-): Promise<CreateSharedInstanceResponse> {
-  const url = `/api/v1/spaces/${request.spaceId}/shared-components`;
+export async function CreateConsoleSession(
+  request: CreateConsoleSessionRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateConsoleSessionResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/components/${request.componentId}/console-sessions`;
 
-  const { spaceId, ...body } = request;
-  const response = await httpClient.post<CreateSharedInstanceResponse>(url, body);
+  const { spaceId, componentId, ...body } = request;
+  const response = await httpClient.post<CreateConsoleSessionResponse>(url, body, options);
   return response.data;
 }
 
 /**
- * 引用共享组件
+ * 创建空间级组件（支持共享）。
+ * 创建 space-scoped 组件时优先使用本接口，而非 CreateInstance。
  *
- * HTTP: POST /api/v1/shared-components/{componentId}/references
+ * HTTP: POST /api/v1/spaces/{spaceId}/space-scoped-components
  *
- * @param request - 请求参数 (ReferenceSharedInstanceRequest)
- * @returns Promise<google.protobuf.Empty>
+ * @param request - 请求参数 (CreateSpaceScopedComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<CreateSpaceScopedComponentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ReferenceSharedInstance(request: ReferenceSharedInstanceRequest): Promise<void> {
-  const url = `/api/v1/shared-components/${request.componentId}/references`;
+export async function CreateSpaceScopedComponent(
+  request: CreateSpaceScopedComponentRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateSpaceScopedComponentResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/space-scoped-components`;
 
-  const { componentId, ...body } = request;
-  await httpClient.post(url, body);
+  const { spaceId, ...body } = request;
+  const response = await httpClient.post<CreateSpaceScopedComponentResponse>(url, body, options);
+  return response.data;
 }
 
 /**
- * 取消引用共享组件
+ * 获取空间级组件详情
  *
- * HTTP: DELETE /api/v1/shared-components/{componentId}/references/{environmentId}
+ * HTTP: GET /api/v1/spaces/{spaceId}/space-scoped-components/{componentId}
  *
- * @param request - 请求参数 (UnreferenceSharedInstanceRequest)
+ * @param request - 请求参数 (GetSpaceScopedComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<GetSpaceScopedComponentResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function GetSpaceScopedComponent(
+  request: GetSpaceScopedComponentRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetSpaceScopedComponentResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/space-scoped-components/${request.componentId}`;
+
+  const { spaceId, componentId, ...params } = request;
+  const config = {
+    ...options,
+    params,
+  };
+
+  const response = await httpClient.get<GetSpaceScopedComponentResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 更新空间级组件
+ *
+ * HTTP: PUT /api/v1/spaces/{spaceId}/space-scoped-components/{componentId}
+ *
+ * @param request - 请求参数 (UpdateSpaceScopedComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<UpdateSpaceScopedComponentResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function UpdateSpaceScopedComponent(
+  request: UpdateSpaceScopedComponentRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateSpaceScopedComponentResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/space-scoped-components/${request.componentId}`;
+
+  const { spaceId, componentId, ...body } = request;
+  const response = await httpClient.put<UpdateSpaceScopedComponentResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * 删除空间级组件
+ *
+ * HTTP: DELETE /api/v1/spaces/{spaceId}/space-scoped-components/{componentId}
+ *
+ * @param request - 请求参数 (DeleteSpaceScopedComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UnreferenceSharedInstance(request: UnreferenceSharedInstanceRequest): Promise<void> {
-  const url = `/api/v1/shared-components/${request.componentId}/references/${request.environmentId}`;
+export async function DeleteSpaceScopedComponent(
+  request: DeleteSpaceScopedComponentRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
+  const url = `/api/v1/spaces/${request.spaceId}/space-scoped-components/${request.componentId}`;
 
-  const { componentId, environmentId, ...params } = request;
+  const { spaceId, componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -485,19 +664,139 @@ export async function UnreferenceSharedInstance(request: UnreferenceSharedInstan
 }
 
 /**
- * 查询共享组件列表
+ * 查询空间级组件列表。
+ * 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+ *
+ * HTTP: GET /api/v1/spaces/{spaceId}/space-scoped-components
+ *
+ * @param request - 请求参数 (ListSpaceScopedComponentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListSpaceScopedComponentsResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListSpaceScopedComponents(
+  request: ListSpaceScopedComponentsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListSpaceScopedComponentsResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/space-scoped-components`;
+
+  const { spaceId, ...params } = request;
+  const config = {
+    ...options,
+    params,
+  };
+
+  const response = await httpClient.get<ListSpaceScopedComponentsResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 部署空间级组件：创建并启动单组件 Task，驱动组件产出真实状态与 OutputValues。
+ * 空间级组件没有归属环境，无法被 DeployEnvironment 编排，本接口是其专属部署入口。
+ *
+ * HTTP: POST /api/v1/spaces/{spaceId}/space-scoped-components/{componentId}/deploy
+ *
+ * @param request - 请求参数 (DeploySpaceScopedComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<DeploySpaceScopedComponentResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function DeploySpaceScopedComponent(
+  request: DeploySpaceScopedComponentRequest,
+  options?: AxiosRequestConfig,
+): Promise<DeploySpaceScopedComponentResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/space-scoped-components/${request.componentId}/deploy`;
+
+  const { spaceId, componentId, ...body } = request;
+  const response = await httpClient.post<DeploySpaceScopedComponentResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * Deprecated: 请迁移至 SpaceScoped* 系列接口
+ *
+ * HTTP: POST /api/v1/spaces/{spaceId}/shared-components
+ *
+ * @param request - 请求参数 (CreateSharedInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<CreateSharedInstanceResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function CreateSharedInstance(
+  request: CreateSharedInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateSharedInstanceResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/shared-components`;
+
+  const { spaceId, ...body } = request;
+  const response = await httpClient.post<CreateSharedInstanceResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * Deprecated: 请迁移至 SpaceScoped* 系列接口
+ *
+ * HTTP: POST /api/v1/shared-components/{componentId}/references
+ *
+ * @param request - 请求参数 (ReferenceSharedInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<google.protobuf.Empty>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ReferenceSharedInstance(
+  request: ReferenceSharedInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
+  const url = `/api/v1/shared-components/${request.componentId}/references`;
+
+  const { componentId, ...body } = request;
+  await httpClient.post(url, body, options);
+}
+
+/**
+ * Deprecated: 请迁移至 SpaceScoped* 系列接口
+ *
+ * HTTP: DELETE /api/v1/shared-components/{componentId}/references/{environmentId}
+ *
+ * @param request - 请求参数 (UnreferenceSharedInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<google.protobuf.Empty>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function UnreferenceSharedInstance(
+  request: UnreferenceSharedInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
+  const url = `/api/v1/shared-components/${request.componentId}/references/${request.environmentId}`;
+
+  const { componentId, environmentId, ...params } = request;
+  const config = {
+    ...options,
+    params,
+  };
+
+  await httpClient.delete(url, config);
+}
+
+/**
+ * Deprecated: 请迁移至 SpaceScoped* 系列接口
  *
  * HTTP: GET /api/v1/spaces/{spaceId}/shared-components
  *
  * @param request - 请求参数 (ListSharedInstancesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListSharedInstancesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListSharedInstances(request: ListSharedInstancesRequest): Promise<ListSharedInstancesResponse> {
+export async function ListSharedInstances(
+  request: ListSharedInstancesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListSharedInstancesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/shared-components`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -511,16 +810,18 @@ export async function ListSharedInstances(request: ListSharedInstancesRequest): 
  * HTTP: POST /api/v1/environments/{environmentId}/components/derive
  *
  * @param request - 请求参数 (CreateDerivedInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateDerivedInstanceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function CreateDerivedInstance(
   request: CreateDerivedInstanceRequest,
+  options?: AxiosRequestConfig,
 ): Promise<CreateDerivedInstanceResponse> {
   const url = `/api/v1/environments/${request.environmentId}/components/derive`;
 
   const { environmentId, ...body } = request;
-  const response = await httpClient.post<CreateDerivedInstanceResponse>(url, body);
+  const response = await httpClient.post<CreateDerivedInstanceResponse>(url, body, options);
   return response.data;
 }
 
@@ -530,14 +831,18 @@ export async function CreateDerivedInstance(
  * HTTP: PUT /api/v1/components/{componentId}/derivation-config
  *
  * @param request - 请求参数 (UpdateDerivedConfigRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateDerivedConfigResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateDerivedConfig(request: UpdateDerivedConfigRequest): Promise<UpdateDerivedConfigResponse> {
+export async function UpdateDerivedConfig(
+  request: UpdateDerivedConfigRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateDerivedConfigResponse> {
   const url = `/api/v1/components/${request.componentId}/derivation-config`;
 
   const { componentId, ...body } = request;
-  const response = await httpClient.put<UpdateDerivedConfigResponse>(url, body);
+  const response = await httpClient.put<UpdateDerivedConfigResponse>(url, body, options);
   return response.data;
 }
 
@@ -547,14 +852,19 @@ export async function UpdateDerivedConfig(request: UpdateDerivedConfigRequest): 
  * HTTP: DELETE /api/v1/components/{componentId}/derived
  *
  * @param request - 请求参数 (DeleteDerivedInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteDerivedInstance(request: DeleteDerivedInstanceRequest): Promise<void> {
+export async function DeleteDerivedInstance(
+  request: DeleteDerivedInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/components/${request.componentId}/derived`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -567,16 +877,19 @@ export async function DeleteDerivedInstance(request: DeleteDerivedInstanceReques
  * HTTP: GET /api/v1/components/{sourceComponentId}/derived-instances
  *
  * @param request - 请求参数 (ListDerivedInstancesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListDerivedInstancesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ListDerivedInstances(
   request: ListDerivedInstancesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ListDerivedInstancesResponse> {
   const url = `/api/v1/components/${request.sourceComponentId}/derived-instances`;
 
   const { sourceComponentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -590,16 +903,19 @@ export async function ListDerivedInstances(
  * HTTP: GET /api/v1/spaces/{spaceId}/derivable-components
  *
  * @param request - 请求参数 (ListDerivableComponentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListDerivableComponentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ListDerivableComponents(
   request: ListDerivableComponentsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ListDerivableComponentsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/derivable-components`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -620,6 +936,7 @@ export const componentserviceApi = {
   DeleteTemplate,
   CreateInstance,
   UpdateInstance,
+  DiscardDraft,
   GetInstance,
   ListInstances,
   DeleteInstance,
@@ -631,6 +948,13 @@ export const componentserviceApi = {
   GetOutputValues,
   ExecuteAction,
   ListAvailableActions,
+  CreateConsoleSession,
+  CreateSpaceScopedComponent,
+  GetSpaceScopedComponent,
+  UpdateSpaceScopedComponent,
+  DeleteSpaceScopedComponent,
+  ListSpaceScopedComponents,
+  DeploySpaceScopedComponent,
   CreateSharedInstance,
   ReferenceSharedInstance,
   UnreferenceSharedInstance,

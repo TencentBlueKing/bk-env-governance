@@ -17,6 +17,24 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// BcsProject BCS 容器项目（授权列表项）
+type BcsProject struct {
+	ProjectCode *string `json:"projectCode,omitempty"`
+	ProjectId   *string `json:"projectId,omitempty"`
+	ProjectName *string `json:"projectName,omitempty"`
+}
+
+// BkccBusiness 蓝鲸 CC 业务信息
+type BkccBusiness struct {
+	BkBizDeveloper  *string `json:"bkBizDeveloper,omitempty"`
+	BkBizId         *string `json:"bkBizId,omitempty"`
+	BkBizMaintainer *string `json:"bkBizMaintainer,omitempty"`
+	BkBizName       *string `json:"bkBizName,omitempty"`
+	BkBizProductor  *string `json:"bkBizProductor,omitempty"`
+	BkBizTester     *string `json:"bkBizTester,omitempty"`
+	Level2BizId     *string `json:"level2BizId,omitempty"`
+}
+
 // CheckSpaceQuotaRequest 校验空间配额请求
 type CheckSpaceQuotaRequest struct {
 	Increment    *int32  `json:"increment,omitempty"`
@@ -32,14 +50,41 @@ type CheckSpaceQuotaResponse struct {
 	Remaining *int32 `json:"remaining,omitempty"`
 }
 
+// CreateSpaceBcsProject 创建空间时的 BCS 容器项目来源。省略整段即不指定。
+type CreateSpaceBcsProject struct {
+	ProjectCode *string `json:"projectCode,omitempty"`
+	ProjectName *string `json:"projectName,omitempty"`
+	SourceType  *string `json:"sourceType,omitempty"`
+}
+
+// CreateSpaceNumberRangeRequest 追加空间专用号段请求
+type CreateSpaceNumberRangeRequest struct {
+	EndNumber        *int32  `json:"endNumber,omitempty"`
+	SpaceId          *string `json:"spaceId,omitempty"`
+	StartNumber      *int32  `json:"startNumber,omitempty"`
+	VerificationNote *string `json:"verificationNote,omitempty"`
+}
+
+// CreateSpaceNumberRangeResponse 追加空间专用号段响应
+type CreateSpaceNumberRangeResponse struct {
+	// Range 空间专用环境号段
+	Range *SpaceNumberRange `json:"range,omitempty"`
+
+	// Summary 空间号段容量汇总
+	Summary *SpaceNumberingSummary `json:"summary,omitempty"`
+}
+
 // CreateSpaceRequest 创建空间请求
 type CreateSpaceRequest struct {
-	BkBizId     *int32             `json:"bkBizId,omitempty"`
-	Description *string            `json:"description,omitempty"`
-	DisplayName *string            `json:"displayName,omitempty"`
-	Labels      *map[string]string `json:"labels,omitempty"`
-	Name        *string            `json:"name,omitempty"`
-	Owner       *string            `json:"owner,omitempty"`
+	// BcsProject 创建空间时的 BCS 容器项目来源。省略整段即不指定。
+	BcsProject  *CreateSpaceBcsProject `json:"bcsProject,omitempty"`
+	BkBizId     *int32                 `json:"bkBizId,omitempty"`
+	Description *string                `json:"description,omitempty"`
+	DisplayName *string                `json:"displayName,omitempty"`
+	Labels      *map[string]string     `json:"labels,omitempty"`
+	Managers    *[]string              `json:"managers,omitempty"`
+	Name        *string                `json:"name,omitempty"`
+	Owner       *string                `json:"owner,omitempty"`
 
 	// Quota 空间配额
 	Quota *SpaceQuota `json:"quota,omitempty"`
@@ -47,8 +92,8 @@ type CreateSpaceRequest struct {
 
 // CreateSpaceResponse 创建空间响应
 type CreateSpaceResponse struct {
-	// Space 空间信息
-	Space *Space `json:"space,omitempty"`
+	// Space 空间详情
+	Space *SpaceDetail `json:"space,omitempty"`
 }
 
 // DisableSpaceRequest 禁用空间请求
@@ -61,20 +106,30 @@ type DisableSpaceRequest struct {
 type DisableSpaceResponse struct {
 	AffectedEnvironments *int32 `json:"affectedEnvironments,omitempty"`
 
-	// Space 空间信息
-	Space *Space `json:"space,omitempty"`
+	// Space 空间详情
+	Space *SpaceDetail `json:"space,omitempty"`
 }
 
 // EnableSpaceResponse 启用空间响应
 type EnableSpaceResponse struct {
-	// Space 空间信息
-	Space *Space `json:"space,omitempty"`
+	// Space 空间详情
+	Space *SpaceDetail `json:"space,omitempty"`
+}
+
+// GetSpaceNumberingResponse 查询空间编号配置响应
+type GetSpaceNumberingResponse struct {
+	// Config 空间环境编号配置
+	Config *SpaceNumberingConfig `json:"config,omitempty"`
+	Ranges *[]SpaceNumberRange   `json:"ranges,omitempty"`
+
+	// Summary 空间号段容量汇总
+	Summary *SpaceNumberingSummary `json:"summary,omitempty"`
 }
 
 // GetSpaceResponse 获取空间响应
 type GetSpaceResponse struct {
-	// Space 空间信息
-	Space *Space `json:"space,omitempty"`
+	// Space 空间详情
+	Space *SpaceDetail `json:"space,omitempty"`
 }
 
 // GetSpaceStatisticsResponse 获取空间统计响应
@@ -93,12 +148,23 @@ type GoogleProtobufAny struct {
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
+// ListAuthorizedBcsProjectsResponse 列出当前用户在指定业务下有权限的 BCS 项目响应
+type ListAuthorizedBcsProjectsResponse struct {
+	Projects *[]BcsProject `json:"projects,omitempty"`
+}
+
 // ListSpacesResponse 查询空间列表响应
 type ListSpacesResponse struct {
 	Page     *int32   `json:"page,omitempty"`
 	PageSize *int32   `json:"pageSize,omitempty"`
 	Spaces   *[]Space `json:"spaces,omitempty"`
 	Total    *int32   `json:"total,omitempty"`
+}
+
+// SearchBkccBusinessesResponse 搜索蓝鲸 CC 业务响应
+type SearchBkccBusinessesResponse struct {
+	Businesses *[]BkccBusiness `json:"businesses,omitempty"`
+	Count      *int32          `json:"count,omitempty"`
 }
 
 // Space 空间信息
@@ -122,6 +188,70 @@ type Space struct {
 	Status     *string          `json:"status,omitempty"`
 	UpdatedAt  *time.Time       `json:"updatedAt,omitempty"`
 	UpdatedBy  *string          `json:"updatedBy,omitempty"`
+}
+
+// SpaceDetail 空间详情
+type SpaceDetail struct {
+	BcsProjectCodes *[]string          `json:"bcsProjectCodes,omitempty"`
+	BkBizId         *int32             `json:"bkBizId,omitempty"`
+	CreatedAt       *time.Time         `json:"createdAt,omitempty"`
+	CreatedBy       *string            `json:"createdBy,omitempty"`
+	Description     *string            `json:"description,omitempty"`
+	DisplayName     *string            `json:"displayName,omitempty"`
+	Id              *string            `json:"id,omitempty"`
+	Labels          *map[string]string `json:"labels,omitempty"`
+	Name            *string            `json:"name,omitempty"`
+	Owner           *string            `json:"owner,omitempty"`
+
+	// Quota 空间配额
+	Quota   *SpaceQuota `json:"quota,omitempty"`
+	SpaceId *string     `json:"spaceId,omitempty"`
+
+	// Statistics 空间统计
+	Statistics *SpaceStatistics `json:"statistics,omitempty"`
+	Status     *string          `json:"status,omitempty"`
+	UpdatedAt  *time.Time       `json:"updatedAt,omitempty"`
+	UpdatedBy  *string          `json:"updatedBy,omitempty"`
+}
+
+// SpaceNumberRange 空间专用环境号段
+type SpaceNumberRange struct {
+	AllocatedCount         *string    `json:"allocatedCount,omitempty"`
+	CoolingCount           *string    `json:"coolingCount,omitempty"`
+	CreatedAt              *time.Time `json:"createdAt,omitempty"`
+	CreatedBy              *string    `json:"createdBy,omitempty"`
+	Enabled                *bool      `json:"enabled,omitempty"`
+	EndNumber              *int32     `json:"endNumber,omitempty"`
+	MaxContiguousAvailable *string    `json:"maxContiguousAvailable,omitempty"`
+	RangeId                *string    `json:"rangeId,omitempty"`
+	RemainingCount         *string    `json:"remainingCount,omitempty"`
+	SpaceId                *string    `json:"spaceId,omitempty"`
+	StartNumber            *int32     `json:"startNumber,omitempty"`
+	TotalCount             *string    `json:"totalCount,omitempty"`
+	UpdatedAt              *time.Time `json:"updatedAt,omitempty"`
+	UpdatedBy              *string    `json:"updatedBy,omitempty"`
+	VerificationNote       *string    `json:"verificationNote,omitempty"`
+}
+
+// SpaceNumberingConfig 空间环境编号配置
+type SpaceNumberingConfig struct {
+	CanManage       *bool      `json:"canManage,omitempty"`
+	CooldownSeconds *int32     `json:"cooldownSeconds,omitempty"`
+	Enabled         *bool      `json:"enabled,omitempty"`
+	ExternalScope   *string    `json:"externalScope,omitempty"`
+	MaxCount        *int32     `json:"maxCount,omitempty"`
+	SpaceId         *string    `json:"spaceId,omitempty"`
+	UpdatedAt       *time.Time `json:"updatedAt,omitempty"`
+	UpdatedBy       *string    `json:"updatedBy,omitempty"`
+}
+
+// SpaceNumberingSummary 空间号段容量汇总
+type SpaceNumberingSummary struct {
+	AllocatedCount         *string `json:"allocatedCount,omitempty"`
+	CoolingCount           *string `json:"coolingCount,omitempty"`
+	MaxContiguousAvailable *string `json:"maxContiguousAvailable,omitempty"`
+	RemainingCount         *string `json:"remainingCount,omitempty"`
+	TotalCount             *string `json:"totalCount,omitempty"`
 }
 
 // SpaceQuota 空间配额
@@ -150,6 +280,37 @@ type Status struct {
 	Message *string `json:"message,omitempty"`
 }
 
+// UpdateSpaceNumberRangeRequest 暂停/恢复空间号段请求
+type UpdateSpaceNumberRangeRequest struct {
+	Enabled *bool   `json:"enabled,omitempty"`
+	RangeId *string `json:"rangeId,omitempty"`
+	SpaceId *string `json:"spaceId,omitempty"`
+}
+
+// UpdateSpaceNumberRangeResponse 暂停/恢复空间号段响应
+type UpdateSpaceNumberRangeResponse struct {
+	// Range 空间专用环境号段
+	Range *SpaceNumberRange `json:"range,omitempty"`
+
+	// Summary 空间号段容量汇总
+	Summary *SpaceNumberingSummary `json:"summary,omitempty"`
+}
+
+// UpdateSpaceNumberingRequest 更新空间编号配置请求
+type UpdateSpaceNumberingRequest struct {
+	CooldownSeconds *int32  `json:"cooldownSeconds,omitempty"`
+	Enabled         *bool   `json:"enabled,omitempty"`
+	ExternalScope   *string `json:"externalScope,omitempty"`
+	MaxCount        *int32  `json:"maxCount,omitempty"`
+	SpaceId         *string `json:"spaceId,omitempty"`
+}
+
+// UpdateSpaceNumberingResponse 更新空间编号配置响应
+type UpdateSpaceNumberingResponse struct {
+	// Config 空间环境编号配置
+	Config *SpaceNumberingConfig `json:"config,omitempty"`
+}
+
 // UpdateSpaceQuotaRequest 更新空间配额请求
 type UpdateSpaceQuotaRequest struct {
 	// Quota 空间配额
@@ -159,8 +320,8 @@ type UpdateSpaceQuotaRequest struct {
 
 // UpdateSpaceQuotaResponse 更新空间配额响应
 type UpdateSpaceQuotaResponse struct {
-	// Space 空间信息
-	Space *Space `json:"space,omitempty"`
+	// Space 空间详情
+	Space *SpaceDetail `json:"space,omitempty"`
 }
 
 // UpdateSpaceRequest 更新空间请求
@@ -175,8 +336,19 @@ type UpdateSpaceRequest struct {
 
 // UpdateSpaceResponse 更新空间响应
 type UpdateSpaceResponse struct {
-	// Space 空间信息
-	Space *Space `json:"space,omitempty"`
+	// Space 空间详情
+	Space *SpaceDetail `json:"space,omitempty"`
+}
+
+// SpaceServiceListAuthorizedBcsProjectsParams defines parameters for SpaceServiceListAuthorizedBcsProjects.
+type SpaceServiceListAuthorizedBcsProjectsParams struct {
+	BkBizId *int32 `form:"bkBizId,omitempty" json:"bkBizId,omitempty"`
+}
+
+// SpaceServiceSearchBkccBusinessesParams defines parameters for SpaceServiceSearchBkccBusinesses.
+type SpaceServiceSearchBkccBusinessesParams struct {
+	Keyword *string `form:"keyword,omitempty" json:"keyword,omitempty"`
+	BkBizId *string `form:"bkBizId,omitempty" json:"bkBizId,omitempty"`
 }
 
 // SpaceServiceListSpacesParams defines parameters for SpaceServiceListSpaces.
@@ -189,6 +361,7 @@ type SpaceServiceListSpacesParams struct {
 	SortBy    *string `form:"sortBy,omitempty" json:"sortBy,omitempty"`
 	SortOrder *string `form:"sortOrder,omitempty" json:"sortOrder,omitempty"`
 	BkBizId   *int32  `form:"bkBizId,omitempty" json:"bkBizId,omitempty"`
+	Name      *string `form:"name,omitempty" json:"name,omitempty"`
 }
 
 // SpaceServiceDeleteSpaceParams defines parameters for SpaceServiceDeleteSpace.
@@ -214,6 +387,15 @@ type SpaceServiceUpdateSpaceJSONRequestBody = UpdateSpaceRequest
 
 // SpaceServiceDisableSpaceJSONRequestBody defines body for SpaceServiceDisableSpace for application/json ContentType.
 type SpaceServiceDisableSpaceJSONRequestBody = DisableSpaceRequest
+
+// SpaceServiceUpdateSpaceNumberingJSONRequestBody defines body for SpaceServiceUpdateSpaceNumbering for application/json ContentType.
+type SpaceServiceUpdateSpaceNumberingJSONRequestBody = UpdateSpaceNumberingRequest
+
+// SpaceServiceCreateSpaceNumberRangeJSONRequestBody defines body for SpaceServiceCreateSpaceNumberRange for application/json ContentType.
+type SpaceServiceCreateSpaceNumberRangeJSONRequestBody = CreateSpaceNumberRangeRequest
+
+// SpaceServiceUpdateSpaceNumberRangeJSONRequestBody defines body for SpaceServiceUpdateSpaceNumberRange for application/json ContentType.
+type SpaceServiceUpdateSpaceNumberRangeJSONRequestBody = UpdateSpaceNumberRangeRequest
 
 // SpaceServiceUpdateSpaceQuotaJSONRequestBody defines body for SpaceServiceUpdateSpaceQuota for application/json ContentType.
 type SpaceServiceUpdateSpaceQuotaJSONRequestBody = UpdateSpaceQuotaRequest
@@ -362,6 +544,12 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+	// SpaceServiceListAuthorizedBcsProjects request
+	SpaceServiceListAuthorizedBcsProjects(ctx context.Context, params *SpaceServiceListAuthorizedBcsProjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SpaceServiceSearchBkccBusinesses request
+	SpaceServiceSearchBkccBusinesses(ctx context.Context, params *SpaceServiceSearchBkccBusinessesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SpaceServiceListSpaces request
 	SpaceServiceListSpaces(ctx context.Context, params *SpaceServiceListSpacesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -389,6 +577,24 @@ type ClientInterface interface {
 	// SpaceServiceEnableSpace request
 	SpaceServiceEnableSpace(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SpaceServiceGetSpaceNumbering request
+	SpaceServiceGetSpaceNumbering(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SpaceServiceUpdateSpaceNumberingWithBody request with any body
+	SpaceServiceUpdateSpaceNumberingWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SpaceServiceUpdateSpaceNumbering(ctx context.Context, spaceId string, body SpaceServiceUpdateSpaceNumberingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SpaceServiceCreateSpaceNumberRangeWithBody request with any body
+	SpaceServiceCreateSpaceNumberRangeWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SpaceServiceCreateSpaceNumberRange(ctx context.Context, spaceId string, body SpaceServiceCreateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SpaceServiceUpdateSpaceNumberRangeWithBody request with any body
+	SpaceServiceUpdateSpaceNumberRangeWithBody(ctx context.Context, spaceId string, rangeId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SpaceServiceUpdateSpaceNumberRange(ctx context.Context, spaceId string, rangeId string, body SpaceServiceUpdateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SpaceServiceUpdateSpaceQuotaWithBody request with any body
 	SpaceServiceUpdateSpaceQuotaWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -401,6 +607,30 @@ type ClientInterface interface {
 
 	// SpaceServiceGetSpaceStatistics request
 	SpaceServiceGetSpaceStatistics(ctx context.Context, spaceId string, params *SpaceServiceGetSpaceStatisticsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+func (c *Client) SpaceServiceListAuthorizedBcsProjects(ctx context.Context, params *SpaceServiceListAuthorizedBcsProjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceListAuthorizedBcsProjectsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SpaceServiceSearchBkccBusinesses(ctx context.Context, params *SpaceServiceSearchBkccBusinessesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceSearchBkccBusinessesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 func (c *Client) SpaceServiceListSpaces(ctx context.Context, params *SpaceServiceListSpacesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -523,6 +753,90 @@ func (c *Client) SpaceServiceEnableSpace(ctx context.Context, spaceId string, re
 	return c.Client.Do(req)
 }
 
+func (c *Client) SpaceServiceGetSpaceNumbering(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceGetSpaceNumberingRequest(c.Server, spaceId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SpaceServiceUpdateSpaceNumberingWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceUpdateSpaceNumberingRequestWithBody(c.Server, spaceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SpaceServiceUpdateSpaceNumbering(ctx context.Context, spaceId string, body SpaceServiceUpdateSpaceNumberingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceUpdateSpaceNumberingRequest(c.Server, spaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SpaceServiceCreateSpaceNumberRangeWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceCreateSpaceNumberRangeRequestWithBody(c.Server, spaceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SpaceServiceCreateSpaceNumberRange(ctx context.Context, spaceId string, body SpaceServiceCreateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceCreateSpaceNumberRangeRequest(c.Server, spaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SpaceServiceUpdateSpaceNumberRangeWithBody(ctx context.Context, spaceId string, rangeId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceUpdateSpaceNumberRangeRequestWithBody(c.Server, spaceId, rangeId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SpaceServiceUpdateSpaceNumberRange(ctx context.Context, spaceId string, rangeId string, body SpaceServiceUpdateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceServiceUpdateSpaceNumberRangeRequest(c.Server, spaceId, rangeId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) SpaceServiceUpdateSpaceQuotaWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSpaceServiceUpdateSpaceQuotaRequestWithBody(c.Server, spaceId, contentType, body)
 	if err != nil {
@@ -581,6 +895,120 @@ func (c *Client) SpaceServiceGetSpaceStatistics(ctx context.Context, spaceId str
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewSpaceServiceListAuthorizedBcsProjectsRequest generates requests for SpaceServiceListAuthorizedBcsProjects
+func NewSpaceServiceListAuthorizedBcsProjectsRequest(server string, params *SpaceServiceListAuthorizedBcsProjectsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/extapi/bcs/authorized-projects")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.BkBizId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bkBizId", *params.BkBizId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSpaceServiceSearchBkccBusinessesRequest generates requests for SpaceServiceSearchBkccBusinesses
+func NewSpaceServiceSearchBkccBusinessesRequest(server string, params *SpaceServiceSearchBkccBusinessesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/extapi/bkcc/businesses")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Keyword != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "keyword", *params.Keyword, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.BkBizId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bkBizId", *params.BkBizId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewSpaceServiceListSpacesRequest generates requests for SpaceServiceListSpaces
@@ -720,6 +1148,22 @@ func NewSpaceServiceListSpacesRequest(server string, params *SpaceServiceListSpa
 		if params.BkBizId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bkBizId", *params.BkBizId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", *params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -1024,6 +1468,188 @@ func NewSpaceServiceEnableSpaceRequest(server string, spaceId string) (*http.Req
 	return req, nil
 }
 
+// NewSpaceServiceGetSpaceNumberingRequest generates requests for SpaceServiceGetSpaceNumbering
+func NewSpaceServiceGetSpaceNumberingRequest(server string, spaceId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/numbering", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSpaceServiceUpdateSpaceNumberingRequest calls the generic SpaceServiceUpdateSpaceNumbering builder with application/json body
+func NewSpaceServiceUpdateSpaceNumberingRequest(server string, spaceId string, body SpaceServiceUpdateSpaceNumberingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSpaceServiceUpdateSpaceNumberingRequestWithBody(server, spaceId, "application/json", bodyReader)
+}
+
+// NewSpaceServiceUpdateSpaceNumberingRequestWithBody generates requests for SpaceServiceUpdateSpaceNumbering with any type of body
+func NewSpaceServiceUpdateSpaceNumberingRequestWithBody(server string, spaceId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/numbering", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSpaceServiceCreateSpaceNumberRangeRequest calls the generic SpaceServiceCreateSpaceNumberRange builder with application/json body
+func NewSpaceServiceCreateSpaceNumberRangeRequest(server string, spaceId string, body SpaceServiceCreateSpaceNumberRangeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSpaceServiceCreateSpaceNumberRangeRequestWithBody(server, spaceId, "application/json", bodyReader)
+}
+
+// NewSpaceServiceCreateSpaceNumberRangeRequestWithBody generates requests for SpaceServiceCreateSpaceNumberRange with any type of body
+func NewSpaceServiceCreateSpaceNumberRangeRequestWithBody(server string, spaceId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/numbering/ranges", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSpaceServiceUpdateSpaceNumberRangeRequest calls the generic SpaceServiceUpdateSpaceNumberRange builder with application/json body
+func NewSpaceServiceUpdateSpaceNumberRangeRequest(server string, spaceId string, rangeId string, body SpaceServiceUpdateSpaceNumberRangeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSpaceServiceUpdateSpaceNumberRangeRequestWithBody(server, spaceId, rangeId, "application/json", bodyReader)
+}
+
+// NewSpaceServiceUpdateSpaceNumberRangeRequestWithBody generates requests for SpaceServiceUpdateSpaceNumberRange with any type of body
+func NewSpaceServiceUpdateSpaceNumberRangeRequestWithBody(server string, spaceId string, rangeId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rangeId", rangeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/numbering/ranges/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewSpaceServiceUpdateSpaceQuotaRequest calls the generic SpaceServiceUpdateSpaceQuota builder with application/json body
 func NewSpaceServiceUpdateSpaceQuotaRequest(server string, spaceId string, body SpaceServiceUpdateSpaceQuotaJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -1217,6 +1843,12 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+	// SpaceServiceListAuthorizedBcsProjectsWithResponse request
+	SpaceServiceListAuthorizedBcsProjectsWithResponse(ctx context.Context, params *SpaceServiceListAuthorizedBcsProjectsParams, reqEditors ...RequestEditorFn) (*SpaceServiceListAuthorizedBcsProjectsResponse, error)
+
+	// SpaceServiceSearchBkccBusinessesWithResponse request
+	SpaceServiceSearchBkccBusinessesWithResponse(ctx context.Context, params *SpaceServiceSearchBkccBusinessesParams, reqEditors ...RequestEditorFn) (*SpaceServiceSearchBkccBusinessesResponse, error)
+
 	// SpaceServiceListSpacesWithResponse request
 	SpaceServiceListSpacesWithResponse(ctx context.Context, params *SpaceServiceListSpacesParams, reqEditors ...RequestEditorFn) (*SpaceServiceListSpacesResponse, error)
 
@@ -1244,6 +1876,24 @@ type ClientWithResponsesInterface interface {
 	// SpaceServiceEnableSpaceWithResponse request
 	SpaceServiceEnableSpaceWithResponse(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*SpaceServiceEnableSpaceResponse, error)
 
+	// SpaceServiceGetSpaceNumberingWithResponse request
+	SpaceServiceGetSpaceNumberingWithResponse(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*SpaceServiceGetSpaceNumberingResponse, error)
+
+	// SpaceServiceUpdateSpaceNumberingWithBodyWithResponse request with any body
+	SpaceServiceUpdateSpaceNumberingWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberingResponse, error)
+
+	SpaceServiceUpdateSpaceNumberingWithResponse(ctx context.Context, spaceId string, body SpaceServiceUpdateSpaceNumberingJSONRequestBody, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberingResponse, error)
+
+	// SpaceServiceCreateSpaceNumberRangeWithBodyWithResponse request with any body
+	SpaceServiceCreateSpaceNumberRangeWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceCreateSpaceNumberRangeResponse, error)
+
+	SpaceServiceCreateSpaceNumberRangeWithResponse(ctx context.Context, spaceId string, body SpaceServiceCreateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*SpaceServiceCreateSpaceNumberRangeResponse, error)
+
+	// SpaceServiceUpdateSpaceNumberRangeWithBodyWithResponse request with any body
+	SpaceServiceUpdateSpaceNumberRangeWithBodyWithResponse(ctx context.Context, spaceId string, rangeId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberRangeResponse, error)
+
+	SpaceServiceUpdateSpaceNumberRangeWithResponse(ctx context.Context, spaceId string, rangeId string, body SpaceServiceUpdateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberRangeResponse, error)
+
 	// SpaceServiceUpdateSpaceQuotaWithBodyWithResponse request with any body
 	SpaceServiceUpdateSpaceQuotaWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceQuotaResponse, error)
 
@@ -1256,6 +1906,52 @@ type ClientWithResponsesInterface interface {
 
 	// SpaceServiceGetSpaceStatisticsWithResponse request
 	SpaceServiceGetSpaceStatisticsWithResponse(ctx context.Context, spaceId string, params *SpaceServiceGetSpaceStatisticsParams, reqEditors ...RequestEditorFn) (*SpaceServiceGetSpaceStatisticsResponse, error)
+}
+
+type SpaceServiceListAuthorizedBcsProjectsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListAuthorizedBcsProjectsResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceServiceListAuthorizedBcsProjectsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceServiceListAuthorizedBcsProjectsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SpaceServiceSearchBkccBusinessesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *SearchBkccBusinessesResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceServiceSearchBkccBusinessesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceServiceSearchBkccBusinessesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
 }
 
 type SpaceServiceListSpacesResponse struct {
@@ -1418,6 +2114,98 @@ func (r SpaceServiceEnableSpaceResponse) StatusCode() int {
 	return 0
 }
 
+type SpaceServiceGetSpaceNumberingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetSpaceNumberingResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceServiceGetSpaceNumberingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceServiceGetSpaceNumberingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SpaceServiceUpdateSpaceNumberingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UpdateSpaceNumberingResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceServiceUpdateSpaceNumberingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceServiceUpdateSpaceNumberingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SpaceServiceCreateSpaceNumberRangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CreateSpaceNumberRangeResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceServiceCreateSpaceNumberRangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceServiceCreateSpaceNumberRangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SpaceServiceUpdateSpaceNumberRangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UpdateSpaceNumberRangeResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceServiceUpdateSpaceNumberRangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceServiceUpdateSpaceNumberRangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type SpaceServiceUpdateSpaceQuotaResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1485,6 +2273,24 @@ func (r SpaceServiceGetSpaceStatisticsResponse) StatusCode() int {
 		return r.HTTPResponse.StatusCode
 	}
 	return 0
+}
+
+// SpaceServiceListAuthorizedBcsProjectsWithResponse request returning *SpaceServiceListAuthorizedBcsProjectsResponse
+func (c *ClientWithResponses) SpaceServiceListAuthorizedBcsProjectsWithResponse(ctx context.Context, params *SpaceServiceListAuthorizedBcsProjectsParams, reqEditors ...RequestEditorFn) (*SpaceServiceListAuthorizedBcsProjectsResponse, error) {
+	rsp, err := c.SpaceServiceListAuthorizedBcsProjects(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceListAuthorizedBcsProjectsResponse(rsp)
+}
+
+// SpaceServiceSearchBkccBusinessesWithResponse request returning *SpaceServiceSearchBkccBusinessesResponse
+func (c *ClientWithResponses) SpaceServiceSearchBkccBusinessesWithResponse(ctx context.Context, params *SpaceServiceSearchBkccBusinessesParams, reqEditors ...RequestEditorFn) (*SpaceServiceSearchBkccBusinessesResponse, error) {
+	rsp, err := c.SpaceServiceSearchBkccBusinesses(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceSearchBkccBusinessesResponse(rsp)
 }
 
 // SpaceServiceListSpacesWithResponse request returning *SpaceServiceListSpacesResponse
@@ -1574,6 +2380,66 @@ func (c *ClientWithResponses) SpaceServiceEnableSpaceWithResponse(ctx context.Co
 	return ParseSpaceServiceEnableSpaceResponse(rsp)
 }
 
+// SpaceServiceGetSpaceNumberingWithResponse request returning *SpaceServiceGetSpaceNumberingResponse
+func (c *ClientWithResponses) SpaceServiceGetSpaceNumberingWithResponse(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*SpaceServiceGetSpaceNumberingResponse, error) {
+	rsp, err := c.SpaceServiceGetSpaceNumbering(ctx, spaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceGetSpaceNumberingResponse(rsp)
+}
+
+// SpaceServiceUpdateSpaceNumberingWithBodyWithResponse request with arbitrary body returning *SpaceServiceUpdateSpaceNumberingResponse
+func (c *ClientWithResponses) SpaceServiceUpdateSpaceNumberingWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberingResponse, error) {
+	rsp, err := c.SpaceServiceUpdateSpaceNumberingWithBody(ctx, spaceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceUpdateSpaceNumberingResponse(rsp)
+}
+
+func (c *ClientWithResponses) SpaceServiceUpdateSpaceNumberingWithResponse(ctx context.Context, spaceId string, body SpaceServiceUpdateSpaceNumberingJSONRequestBody, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberingResponse, error) {
+	rsp, err := c.SpaceServiceUpdateSpaceNumbering(ctx, spaceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceUpdateSpaceNumberingResponse(rsp)
+}
+
+// SpaceServiceCreateSpaceNumberRangeWithBodyWithResponse request with arbitrary body returning *SpaceServiceCreateSpaceNumberRangeResponse
+func (c *ClientWithResponses) SpaceServiceCreateSpaceNumberRangeWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceCreateSpaceNumberRangeResponse, error) {
+	rsp, err := c.SpaceServiceCreateSpaceNumberRangeWithBody(ctx, spaceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceCreateSpaceNumberRangeResponse(rsp)
+}
+
+func (c *ClientWithResponses) SpaceServiceCreateSpaceNumberRangeWithResponse(ctx context.Context, spaceId string, body SpaceServiceCreateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*SpaceServiceCreateSpaceNumberRangeResponse, error) {
+	rsp, err := c.SpaceServiceCreateSpaceNumberRange(ctx, spaceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceCreateSpaceNumberRangeResponse(rsp)
+}
+
+// SpaceServiceUpdateSpaceNumberRangeWithBodyWithResponse request with arbitrary body returning *SpaceServiceUpdateSpaceNumberRangeResponse
+func (c *ClientWithResponses) SpaceServiceUpdateSpaceNumberRangeWithBodyWithResponse(ctx context.Context, spaceId string, rangeId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberRangeResponse, error) {
+	rsp, err := c.SpaceServiceUpdateSpaceNumberRangeWithBody(ctx, spaceId, rangeId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceUpdateSpaceNumberRangeResponse(rsp)
+}
+
+func (c *ClientWithResponses) SpaceServiceUpdateSpaceNumberRangeWithResponse(ctx context.Context, spaceId string, rangeId string, body SpaceServiceUpdateSpaceNumberRangeJSONRequestBody, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceNumberRangeResponse, error) {
+	rsp, err := c.SpaceServiceUpdateSpaceNumberRange(ctx, spaceId, rangeId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceServiceUpdateSpaceNumberRangeResponse(rsp)
+}
+
 // SpaceServiceUpdateSpaceQuotaWithBodyWithResponse request with arbitrary body returning *SpaceServiceUpdateSpaceQuotaResponse
 func (c *ClientWithResponses) SpaceServiceUpdateSpaceQuotaWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SpaceServiceUpdateSpaceQuotaResponse, error) {
 	rsp, err := c.SpaceServiceUpdateSpaceQuotaWithBody(ctx, spaceId, contentType, body, reqEditors...)
@@ -1615,6 +2481,72 @@ func (c *ClientWithResponses) SpaceServiceGetSpaceStatisticsWithResponse(ctx con
 		return nil, err
 	}
 	return ParseSpaceServiceGetSpaceStatisticsResponse(rsp)
+}
+
+// ParseSpaceServiceListAuthorizedBcsProjectsResponse parses an HTTP response from a SpaceServiceListAuthorizedBcsProjectsWithResponse call
+func ParseSpaceServiceListAuthorizedBcsProjectsResponse(rsp *http.Response) (*SpaceServiceListAuthorizedBcsProjectsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceServiceListAuthorizedBcsProjectsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListAuthorizedBcsProjectsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSpaceServiceSearchBkccBusinessesResponse parses an HTTP response from a SpaceServiceSearchBkccBusinessesWithResponse call
+func ParseSpaceServiceSearchBkccBusinessesResponse(rsp *http.Response) (*SpaceServiceSearchBkccBusinessesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceServiceSearchBkccBusinessesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SearchBkccBusinessesResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseSpaceServiceListSpacesResponse parses an HTTP response from a SpaceServiceListSpacesWithResponse call
@@ -1824,6 +2756,138 @@ func ParseSpaceServiceEnableSpaceResponse(rsp *http.Response) (*SpaceServiceEnab
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest EnableSpaceResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSpaceServiceGetSpaceNumberingResponse parses an HTTP response from a SpaceServiceGetSpaceNumberingWithResponse call
+func ParseSpaceServiceGetSpaceNumberingResponse(rsp *http.Response) (*SpaceServiceGetSpaceNumberingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceServiceGetSpaceNumberingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetSpaceNumberingResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSpaceServiceUpdateSpaceNumberingResponse parses an HTTP response from a SpaceServiceUpdateSpaceNumberingWithResponse call
+func ParseSpaceServiceUpdateSpaceNumberingResponse(rsp *http.Response) (*SpaceServiceUpdateSpaceNumberingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceServiceUpdateSpaceNumberingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateSpaceNumberingResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSpaceServiceCreateSpaceNumberRangeResponse parses an HTTP response from a SpaceServiceCreateSpaceNumberRangeWithResponse call
+func ParseSpaceServiceCreateSpaceNumberRangeResponse(rsp *http.Response) (*SpaceServiceCreateSpaceNumberRangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceServiceCreateSpaceNumberRangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreateSpaceNumberRangeResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSpaceServiceUpdateSpaceNumberRangeResponse parses an HTTP response from a SpaceServiceUpdateSpaceNumberRangeWithResponse call
+func ParseSpaceServiceUpdateSpaceNumberRangeResponse(rsp *http.Response) (*SpaceServiceUpdateSpaceNumberRangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceServiceUpdateSpaceNumberRangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateSpaceNumberRangeResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

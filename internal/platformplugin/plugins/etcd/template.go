@@ -20,9 +20,10 @@ var EtcdTemplateMeta = plugin.ComponentTemplateMeta{
 	Name:          "etcd",
 	DisplayName:   "Etcd 集群",
 	Description:   "基于 Kubernetes StatefulSet 部署的托管 etcd 集群，提供 headless Service、持久化存储和统一健康状态。",
-	Version:       "v1.0.3",
+	Version:       "v1.0.4",
 	Category:      plugin.CategoryMiddleware,
 	ComponentType: types.ComponentTypeEtcd,
+	Layer:         "component",
 	Tags: []string{
 		"etcd",
 		"kubernetes",

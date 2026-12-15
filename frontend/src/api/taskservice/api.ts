@@ -4,9 +4,10 @@
  *
  * Source: task.proto
  * Package: task
- * Generated: 2026-05-15T04:08:49.247Z
+ * Generated: 2026-09-18T02:32:10.135Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   CreateTaskRequest,
@@ -31,13 +32,17 @@ import type {
  * HTTP: POST /api/v1/tasks
  *
  * @param request - 请求参数 (CreateTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateTaskResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateTask(request: CreateTaskRequest): Promise<CreateTaskResponse> {
+export async function CreateTask(
+  request: CreateTaskRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateTaskResponse> {
   const url = '/api/v1/tasks';
 
-  const response = await httpClient.post<CreateTaskResponse>(url, request);
+  const response = await httpClient.post<CreateTaskResponse>(url, request, options);
   return response.data;
 }
 
@@ -47,14 +52,16 @@ export async function CreateTask(request: CreateTaskRequest): Promise<CreateTask
  * HTTP: GET /api/v1/tasks/{taskId}
  *
  * @param request - 请求参数 (GetTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetTaskResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetTask(request: GetTaskRequest): Promise<GetTaskResponse> {
+export async function GetTask(request: GetTaskRequest, options?: AxiosRequestConfig): Promise<GetTaskResponse> {
   const url = `/api/v1/tasks/${request.taskId}`;
 
   const { taskId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -68,13 +75,15 @@ export async function GetTask(request: GetTaskRequest): Promise<GetTaskResponse>
  * HTTP: GET /api/v1/tasks
  *
  * @param request - 请求参数 (ListTasksRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListTasksResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListTasks(request: ListTasksRequest): Promise<ListTasksResponse> {
+export async function ListTasks(request: ListTasksRequest, options?: AxiosRequestConfig): Promise<ListTasksResponse> {
   const url = '/api/v1/tasks';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -88,14 +97,15 @@ export async function ListTasks(request: ListTasksRequest): Promise<ListTasksRes
  * HTTP: POST /api/v1/tasks/{taskId}/start
  *
  * @param request - 请求参数 (StartTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function StartTask(request: StartTaskRequest): Promise<void> {
+export async function StartTask(request: StartTaskRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/tasks/${request.taskId}/start`;
 
   const { taskId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -104,14 +114,15 @@ export async function StartTask(request: StartTaskRequest): Promise<void> {
  * HTTP: POST /api/v1/tasks/{taskId}/cancel
  *
  * @param request - 请求参数 (CancelTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CancelTask(request: CancelTaskRequest): Promise<void> {
+export async function CancelTask(request: CancelTaskRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/tasks/${request.taskId}/cancel`;
 
   const { taskId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -120,14 +131,15 @@ export async function CancelTask(request: CancelTaskRequest): Promise<void> {
  * HTTP: POST /api/v1/tasks/{taskId}/pause
  *
  * @param request - 请求参数 (PauseTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function PauseTask(request: PauseTaskRequest): Promise<void> {
+export async function PauseTask(request: PauseTaskRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/tasks/${request.taskId}/pause`;
 
   const { taskId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -136,14 +148,15 @@ export async function PauseTask(request: PauseTaskRequest): Promise<void> {
  * HTTP: POST /api/v1/tasks/{taskId}/resume
  *
  * @param request - 请求参数 (ResumeTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ResumeTask(request: ResumeTaskRequest): Promise<void> {
+export async function ResumeTask(request: ResumeTaskRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/tasks/${request.taskId}/resume`;
 
   const { taskId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -152,14 +165,15 @@ export async function ResumeTask(request: ResumeTaskRequest): Promise<void> {
  * HTTP: POST /api/v1/tasks/{taskId}/retry
  *
  * @param request - 请求参数 (RetryTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RetryTaskResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RetryTask(request: RetryTaskRequest): Promise<RetryTaskResponse> {
+export async function RetryTask(request: RetryTaskRequest, options?: AxiosRequestConfig): Promise<RetryTaskResponse> {
   const url = `/api/v1/tasks/${request.taskId}/retry`;
 
   const { taskId, ...body } = request;
-  const response = await httpClient.post<RetryTaskResponse>(url, body);
+  const response = await httpClient.post<RetryTaskResponse>(url, body, options);
   return response.data;
 }
 
@@ -169,14 +183,18 @@ export async function RetryTask(request: RetryTaskRequest): Promise<RetryTaskRes
  * HTTP: POST /api/v1/tasks/{taskId}/rollback
  *
  * @param request - 请求参数 (RollbackTaskRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RollbackTaskResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RollbackTask(request: RollbackTaskRequest): Promise<RollbackTaskResponse> {
+export async function RollbackTask(
+  request: RollbackTaskRequest,
+  options?: AxiosRequestConfig,
+): Promise<RollbackTaskResponse> {
   const url = `/api/v1/tasks/${request.taskId}/rollback`;
 
   const { taskId, ...body } = request;
-  const response = await httpClient.post<RollbackTaskResponse>(url, body);
+  const response = await httpClient.post<RollbackTaskResponse>(url, body, options);
   return response.data;
 }
 

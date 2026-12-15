@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/component"
+	hooktemplate "github.com/Tencent/bk-env-governance/internal/hook/template"
 	componentstore "github.com/Tencent/bk-env-governance/pkg/store/component"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 )
@@ -23,20 +24,17 @@ func TestCreateInstance_Validation(t *testing.T) {
 	s := NewService()
 
 	_, err := s.CreateInstance(ctx, &pb.CreateInstanceRequest{})
-	st, _ := status.FromError(err)
-	assert.Equal(t, codes.InvalidArgument, st.Code())
+	assert.ErrorIs(t, err, ErrInstanceNameRequired)
 
-	_, err = s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "bad-name-1", TemplateId: "t", SpaceId: "s"})
+	_, err = s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "bad name", TemplateId: "t", SpaceId: "s"})
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "CMP-VAL-010")
 
 	_, err = s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "_mysql", SpaceId: "s"})
-	st, _ = status.FromError(err)
-	assert.Equal(t, codes.InvalidArgument, st.Code())
+	assert.ErrorIs(t, err, ErrInstanceNameInvalid)
 
 	_, err = s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "_mysql", TemplateId: "t"})
-	st, _ = status.FromError(err)
-	assert.Equal(t, codes.InvalidArgument, st.Code())
+	assert.ErrorIs(t, err, ErrInstanceNameInvalid)
 }
 
 func TestCreateInstance_NameMustStartWithLetter(t *testing.T) {
@@ -54,7 +52,6 @@ func TestCreateInstance_NameMustStartWithLetter(t *testing.T) {
 	tests := []string{
 		"_mysql",
 		"1mysql",
-		"mysql-k8s",
 	}
 
 	for _, name := range tests {
@@ -79,6 +76,7 @@ func TestCreateInstance_AllowsNamesStartingWithLetterThenLettersDigitsOrUndersco
 
 			sp.On("GetBySpaceID", mock.Anything, "s").Return(&model.Space{SpaceID: "s"}, nil).Once()
 			tplS.On("GetByTemplateID", mock.Anything, "t").Return(publishedTemplate("t"), nil).Once()
+			inst.On("ExistsSpaceScopedName", mock.Anything, "s", name).Return(false, nil).Once()
 			inst.On("Create", mock.Anything, mock.AnythingOfType("*model.ComponentInstance")).Return(nil).Once()
 			sp.On("IncrementComponentCountBySpaceID", mock.Anything, "s", 1).Return(nil).Once()
 
@@ -89,13 +87,21 @@ func TestCreateInstance_AllowsNamesStartingWithLetterThenLettersDigitsOrUndersco
 	}
 }
 
+func TestCreateInstance_RejectsHyphenatedName(t *testing.T) {
+	ctx := context.Background()
+	s := NewService()
+	_, err := s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "mysql-k8s", TemplateId: "t", SpaceId: "s"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "CMP-VAL-010")
+}
+
 func TestImportInstance_NameMustStartWithLetter(t *testing.T) {
 	ctx := context.Background()
 	s := NewService()
 	externalInfo, _ := structpb.NewStruct(map[string]any{"id": "ext-1"})
 
 	_, err := s.ImportInstance(ctx, &pb.ImportInstanceRequest{
-		Name:         "mysql-ks",
+		Name:         "mysql ks",
 		TemplateId:   "t",
 		SpaceId:      "s",
 		ExternalInfo: externalInfo,
@@ -114,6 +120,7 @@ func TestImportInstance_AllowsNamesStartingWithLetterThenLettersDigitsOrUndersco
 
 	sp.On("GetBySpaceID", mock.Anything, "s").Return(&model.Space{SpaceID: "s"}, nil).Once()
 	tplS.On("GetByTemplateID", mock.Anything, "t").Return(publishedTemplate("t"), nil).Once()
+	inst.On("ExistsSpaceScopedName", mock.Anything, "s", "mysql_k8s").Return(false, nil).Once()
 	inst.On("Create", mock.Anything, mock.AnythingOfType("*model.ComponentInstance")).Return(nil).Once()
 	sp.On("IncrementComponentCountBySpaceID", mock.Anything, "s", 1).Return(nil).Once()
 
@@ -137,22 +144,19 @@ func TestCreateInstance_SpaceAndTemplate(t *testing.T) {
 
 	sp.On("GetBySpaceID", mock.Anything, "s1").Return(nil, nil).Once()
 	_, err := s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "mysql_k8s", TemplateId: "tpl-x", SpaceId: "s1"})
-	st, _ := status.FromError(err)
-	assert.Equal(t, codes.NotFound, st.Code())
+	assert.ErrorIs(t, err, ErrSpaceNotFound)
 
 	sp.On("GetBySpaceID", mock.Anything, "s2").Return(&model.Space{SpaceID: "s2"}, nil).Once()
 	tpl.On("GetByTemplateID", mock.Anything, "tpl-x").Return(nil, nil).Once()
 	_, err = s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "mysql_k8s", TemplateId: "tpl-x", SpaceId: "s2"})
-	st, _ = status.FromError(err)
-	assert.Equal(t, codes.NotFound, st.Code())
+	assert.ErrorIs(t, err, ErrTemplateNotFound)
 
 	draft := publishedTemplate("tpl-d")
 	draft.Status = model.StatusDraft
 	sp.On("GetBySpaceID", mock.Anything, "s3").Return(&model.Space{SpaceID: "s3"}, nil).Once()
 	tpl.On("GetByTemplateID", mock.Anything, "tpl-d").Return(draft, nil).Once()
 	_, err = s.CreateInstance(ctx, &pb.CreateInstanceRequest{Name: "mysql_k8s", TemplateId: "tpl-d", SpaceId: "s3"})
-	st, _ = status.FromError(err)
-	assert.Equal(t, codes.FailedPrecondition, st.Code())
+	assert.ErrorIs(t, err, ErrTemplateNotPublished)
 }
 
 func TestCreateInstance_WithEnvironment_Success(t *testing.T) {
@@ -212,8 +216,7 @@ func TestCreateInstance_DuplicateNameInEnvironment(t *testing.T) {
 	_, err := s.CreateInstance(ctx, &pb.CreateInstanceRequest{
 		Name: "mysql_k8s", TemplateId: "tpl-dup", SpaceId: "s5", EnvironmentId: "env-7",
 	})
-	st, _ := status.FromError(err)
-	assert.Equal(t, codes.AlreadyExists, st.Code())
+	assert.ErrorIs(t, err, ErrInstanceNameExists)
 }
 
 func TestCreateInstance_WithDeps_BuildsGraph(t *testing.T) {
@@ -242,6 +245,12 @@ func TestCreateInstance_WithDeps_BuildsGraph(t *testing.T) {
 	inst.On("ListBySpace", mock.Anything, "s6", mock.MatchedBy(func(o *componentstore.ListOptions) bool {
 		return o.Filters["environment_id"] == uint64(99)
 	})).Return([]*model.ComponentInstance{otherNode}, int64(1), nil)
+	inst.On("ListSpaceScoped", mock.Anything, "s6", mock.AnythingOfType("*component.ListOptions")).
+		Return([]*model.ComponentInstance{}, int64(0), nil)
+	inst.On("GetByComponentID", mock.Anything, "other").Return(otherNode, nil)
+	inst.On("ListByComponentIDs", mock.Anything, mock.MatchedBy(func(ids []string) bool {
+		return len(ids) == 1 && ids[0] == "other"
+	})).Return([]*model.ComponentInstance{otherNode}, nil)
 	inst.On("Create", mock.Anything, mock.AnythingOfType("*model.ComponentInstance")).Return(nil)
 	sp.On("IncrementComponentCountBySpaceID", mock.Anything, "s6", 1).Return(nil)
 	en.On("UpdateComponentCount", mock.Anything, uint64(99), 1).Return(nil)
@@ -263,19 +272,41 @@ func TestGetInstance(t *testing.T) {
 	s := NewService(WithInstanceStore(inst))
 
 	_, err := s.GetInstance(ctx, &pb.GetInstanceRequest{})
-	st, _ := status.FromError(err)
-	assert.Equal(t, codes.InvalidArgument, st.Code())
+	assert.ErrorIs(t, err, ErrInvalidID)
 
 	inst.On("GetByComponentID", mock.Anything, "c1").Return(nil, nil).Once()
 	_, err = s.GetInstance(ctx, &pb.GetInstanceRequest{ComponentId: "c1"})
-	st, _ = status.FromError(err)
-	assert.Equal(t, codes.NotFound, st.Code())
+	assert.ErrorIs(t, err, ErrInstanceNotFound)
 
 	m := &model.ComponentInstance{BaseModel: model.BaseModel{ID: 1}, ComponentID: "c1", Name: "n"}
 	inst.On("GetByComponentID", mock.Anything, "c1").Return(m, nil).Once()
 	resp, err := s.GetInstance(ctx, &pb.GetInstanceRequest{ComponentId: "c1"})
 	assert.NoError(t, err)
 	assert.Equal(t, "c1", resp.Instance.ComponentId)
+}
+
+func TestUpdateInstance_RequiresTransactionalStore(t *testing.T) {
+	ctx := context.Background()
+	baseStore := new(mockInstanceStore)
+	storeWithoutTransaction := struct {
+		componentstore.ComponentInstanceStore
+	}{ComponentInstanceStore: baseStore}
+	s := NewService(WithInstanceStore(storeWithoutTransaction))
+	existing := &model.ComponentInstance{
+		BaseModel:   model.BaseModel{ID: 1},
+		ComponentID: "component-1",
+		DisplayName: "before",
+	}
+	baseStore.On("GetByComponentID", mock.Anything, "component-1").Return(existing, nil).Maybe()
+	baseStore.On("Update", mock.Anything, mock.Anything).Return(nil).Maybe()
+
+	_, err := s.UpdateInstance(ctx, &pb.UpdateInstanceRequest{
+		ComponentId: "component-1",
+		DisplayName: "after",
+	})
+
+	require.Equal(t, codes.Internal, status.Code(err))
+	baseStore.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 }
 
 func TestUpdateInstance_MirrorComponentRefToName(t *testing.T) {
@@ -406,21 +437,127 @@ func TestUpdateInstance_CommittedRejectsChangedInputConfig(t *testing.T) {
 	inst.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 }
 
+func TestUpdateInstance_CommittedRejectsNestedHooks(t *testing.T) {
+	ctx := context.Background()
+	inst := new(mockInstanceStore)
+	s := NewService(WithInstanceStore(inst))
+
+	existing := &model.ComponentInstance{
+		BaseModel:   model.BaseModel{ID: 7},
+		ComponentID: "cid-hook-only",
+		Name:        "mysql",
+		InputConfig: model.JSON(`{"port":3306}`),
+		Metadata:    model.JSON(`{"retry_control":{"create_committed":true}}`),
+	}
+	inst.On("GetByComponentID", mock.Anything, "cid-hook-only").Return(existing, nil)
+
+	cfg, _ := structpb.NewStruct(map[string]any{
+		"port": float64(3306),
+		"hooks": []any{
+			map[string]any{
+				"name":           "hk-notify",
+				"hookEvent":      model.HookEventAfterCreate,
+				"orderIndex":     float64(0),
+				"templateRef":    "http-hook",
+				"inputConfig":    map[string]any{"url": "https://example.com/callback"},
+				"required":       true,
+				"timeoutSeconds": float64(15),
+				"retryCount":     float64(1),
+			},
+		},
+	})
+	_, err := s.UpdateInstance(ctx, &pb.UpdateInstanceRequest{
+		ComponentId: "cid-hook-only",
+		InputConfig: cfg,
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "inputConfig.hooks")
+	inst.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+}
+
+func TestUpdateInstance_HooksOnlyPreservesEffectiveResourceConfig(t *testing.T) {
+	ctx := context.Background()
+	inst := new(mockInstanceStore)
+	registry := hooktemplate.NewRegistry()
+	require.NoError(t, registry.Register(hooktemplate.BuiltinHTTPTemplate()))
+	s := NewService(WithInstanceStore(inst), WithHookTemplateRegistry(registry))
+
+	existing := &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 9},
+		ComponentID:   "cid-hooks-only",
+		Name:          "cluster",
+		ComponentType: "cluster",
+		InputConfig: model.JSON(`{
+			"cluster_id":"BCS-K8S-15967",
+			"provider":"system",
+			"hooks":[{
+				"name":"old-hook",
+				"hookEvent":"afterUpdate",
+				"templateRef":"http-hook",
+				"inputConfig":{"url":"https://example.invalid/old"}
+			}]
+		}`),
+		Metadata: model.JSON(`{"retry_control":{"create_committed":true}}`),
+	}
+	inst.On("GetByComponentID", mock.Anything, "cid-hooks-only").Return(existing, nil)
+
+	var saved *model.ComponentInstance
+	inst.On("Update", mock.Anything, mock.AnythingOfType("*model.ComponentInstance")).
+		Run(func(args mock.Arguments) {
+			saved = args.Get(1).(*model.ComponentInstance)
+		}).
+		Return(nil)
+
+	hookInput, err := structpb.NewStruct(map[string]any{"url": "https://example.invalid/new"})
+	require.NoError(t, err)
+	_, err = s.UpdateInstance(ctx, &pb.UpdateInstanceRequest{
+		ComponentId: "cid-hooks-only",
+		Hooks: []*pb.ComponentHookSpec{{
+			Name:           "new-hook",
+			HookEvent:      model.HookEventAfterUpdate,
+			TemplateRef:    "http-hook",
+			InputConfig:    hookInput,
+			TimeoutSeconds: 30,
+		}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, saved)
+	var desired map[string]any
+	require.NoError(t, json.Unmarshal(saved.DesiredConfig, &desired))
+	assert.Equal(t, "BCS-K8S-15967", desired["cluster_id"])
+	assert.Equal(t, "system", desired["provider"])
+	hooks, ok := desired["hooks"].([]any)
+	require.True(t, ok)
+	require.Len(t, hooks, 1)
+	hook, ok := hooks[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "new-hook", hook["name"])
+	assert.Equal(t, model.HookEventAfterUpdate, hook["hookEvent"])
+	assert.Equal(t, model.PendingChangeTypeConfigUpdate, saved.PendingChangeType)
+	assert.True(t, saved.HasPendingChanges)
+}
+
 func TestUpdateInstance_CommittedAllowsUpdateSchemaFields(t *testing.T) {
 	ctx := context.Background()
 	tplS := new(mockTemplateStore)
 	inst := new(mockInstanceStore)
-	s := NewService(WithTemplateStore(tplS), WithInstanceStore(inst))
+	registry := hooktemplate.NewRegistry()
+	require.NoError(t, registry.Register(hooktemplate.BuiltinHTTPTemplate()))
+	s := NewService(WithTemplateStore(tplS), WithInstanceStore(inst), WithHookTemplateRegistry(registry))
 
 	existing := &model.ComponentInstance{
-		BaseModel:     model.BaseModel{ID: 8},
-		ComponentID:   "cid-updatable",
-		Name:          "udns",
-		TemplateID:    "tpl-udns",
-		InstanceType:  "managed",
-		InputConfig:   model.JSON(`{"base_domain":"example.com","sub_domain":"api","operator":"old"}`),
-		DesiredConfig: model.JSON(`{"base_domain":"example.com","sub_domain":"api","operator":"old"}`),
-		Metadata:      model.JSON(`{"retry_control":{"create_committed":true}}`),
+		BaseModel:    model.BaseModel{ID: 8},
+		ComponentID:  "cid-updatable",
+		Name:         "udns",
+		TemplateID:   "tpl-udns",
+		InstanceType: "managed",
+		InputConfig: model.JSON(`{"base_domain":"example.com","sub_domain":"api","operator":"old",` +
+			`"hooks":[{"name":"hk-notify","hookEvent":"afterUpdate","orderIndex":0,"templateRef":"http-hook",` +
+			`"inputConfig":{"url":"https://example.com/callback"},"required":true,"timeoutSeconds":15,"retryCount":1}]}`),
+		DesiredConfig: model.JSON(`{"base_domain":"example.com","sub_domain":"api","operator":"old",` +
+			`"hooks":[{"name":"hk-notify","hookEvent":"afterUpdate","orderIndex":0,"templateRef":"http-hook",` +
+			`"inputConfig":{"url":"https://example.com/callback"},"required":true,"timeoutSeconds":15,"retryCount":1}]}`),
+		Metadata: model.JSON(`{"retry_control":{"create_committed":true}}`),
 	}
 	inst.On("GetByComponentID", mock.Anything, "cid-updatable").Return(existing, nil)
 
@@ -458,13 +595,21 @@ func TestUpdateInstance_CommittedAllowsUpdateSchemaFields(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	hookInput, err := structpb.NewStruct(map[string]any{"url": "https://example.com/callback"})
+	require.NoError(t, err)
 	_, err = s.UpdateInstance(ctx, &pb.UpdateInstanceRequest{
 		ComponentId: "cid-updatable",
 		InputConfig: cfg,
+		// 顶层 hooks 为最终集合；需显式重提，omitted 会清空。
+		Hooks: []*pb.ComponentHookSpec{{
+			Name: "hk-notify", HookEvent: model.HookEventAfterUpdate, TemplateRef: "http-hook",
+			InputConfig: hookInput, Required: true, TimeoutSeconds: 15, RetryCount: 1,
+		}},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, saved)
-	assert.JSONEq(t, `{"base_domain":"example.com","sub_domain":"api","operator":"new"}`, string(saved.DesiredConfig))
+	assert.Contains(t, string(saved.DesiredConfig), `"name":"hk-notify"`)
+	assert.Contains(t, string(saved.DesiredConfig), `"operator":"new"`)
 	assert.True(t, saved.HasPendingChanges)
 	assert.Equal(t, model.PendingChangeTypeConfigUpdate, saved.PendingChangeType)
 }
@@ -544,16 +689,15 @@ func TestDeleteInstance(t *testing.T) {
 	s := NewService(WithInstanceStore(inst))
 
 	err := s.DeleteInstance(ctx, &pb.DeleteInstanceRequest{})
-	st, _ := status.FromError(err)
-	assert.Equal(t, codes.InvalidArgument, st.Code())
+	assert.ErrorIs(t, err, ErrInvalidID)
 
 	inst.On("GetByComponentID", mock.Anything, "x").Return(nil, nil).Once()
 	err = s.DeleteInstance(ctx, &pb.DeleteInstanceRequest{ComponentId: "x"})
-	st, _ = status.FromError(err)
-	assert.Equal(t, codes.NotFound, st.Code())
+	assert.ErrorIs(t, err, ErrInstanceNotFound)
 
+	pendingEnvID := uint64(1)
 	pending := &model.ComponentInstance{
-		BaseModel: model.BaseModel{ID: 1}, ComponentID: "p1",
+		BaseModel: model.BaseModel{ID: 1}, ComponentID: "p1", EnvironmentID: &pendingEnvID,
 		HasPendingChanges: true, PendingChangeType: model.PendingChangeTypeRemove,
 	}
 	inst.On("GetByComponentID", mock.Anything, "p1").Return(pending, nil).Once()
@@ -568,6 +712,8 @@ func TestDeleteInstance(t *testing.T) {
 	inst.On("ListBySpace", mock.Anything, "s", mock.MatchedBy(func(o *componentstore.ListOptions) bool {
 		return o.Filters["environment_id"] == envID
 	})).Return([]*model.ComponentInstance{normal}, int64(1), nil)
+	inst.On("ListSpaceScoped", mock.Anything, "s", mock.AnythingOfType("*component.ListOptions")).
+		Return([]*model.ComponentInstance{}, int64(0), nil)
 	inst.On("MarkForRemoval", mock.Anything, uint64(2), mock.Anything).Return(nil)
 	assert.NoError(t, s.DeleteInstance(ctx, &pb.DeleteInstanceRequest{ComponentId: "p2"}))
 }
@@ -580,13 +726,11 @@ func TestListInstances(t *testing.T) {
 	s := NewService(WithInstanceStore(inst), WithSpaceStore(sp), WithEnvStore(en))
 
 	_, err := s.ListInstances(ctx, &pb.ListInstancesRequest{})
-	st, _ := status.FromError(err)
-	assert.Equal(t, codes.InvalidArgument, st.Code())
+	assert.ErrorIs(t, err, ErrSpaceRequired)
 
 	sp.On("GetBySpaceID", mock.Anything, "sx").Return(nil, nil).Once()
 	_, err = s.ListInstances(ctx, &pb.ListInstancesRequest{SpaceId: "sx"})
-	st, _ = status.FromError(err)
-	assert.Equal(t, codes.NotFound, st.Code())
+	assert.ErrorIs(t, err, ErrSpaceNotFound)
 
 	sp.On("GetBySpaceID", mock.Anything, "sy").Return(&model.Space{SpaceID: "sy"}, nil)
 	env := &model.Environment{BaseModel: model.BaseModel{ID: 8}, EnvironmentID: "e8"}
@@ -607,6 +751,34 @@ func TestListInstances(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.Equal(t, int32(1), resp.Total)
+}
+
+// TestListInstances_KeywordFiltersNameByEquality 锁定 keyword 的等值语义：
+// Store 对 Filters 做等值匹配，因此 keyword 是组件名精确匹配而非模糊搜索。
+// bkenv CLI 的 `get components --name` 依赖这一语义（其 help 与文档写明「精确匹配」），
+// 若改为模糊搜索，CLI 语义会静默变化。
+func TestListInstances_KeywordFiltersNameByEquality(t *testing.T) {
+	ctx := context.Background()
+	inst := new(mockInstanceStore)
+	sp := new(mockSpaceStore)
+	s := NewService(WithInstanceStore(inst), WithSpaceStore(sp))
+
+	sp.On("GetBySpaceID", mock.Anything, "s1").Return(&model.Space{SpaceID: "s1"}, nil)
+	inst.On("ListBySpace", mock.Anything, "s1", mock.MatchedBy(func(o *componentstore.ListOptions) bool {
+		return o.Filters["name"] == "rainbow-app-demo" &&
+			o.Filters["component_type"] == "rainbow_app" &&
+			o.Filters["environment_id"] == nil
+	})).Return([]*model.ComponentInstance{{BaseModel: model.BaseModel{ID: 1}, ComponentID: "c1"}}, int64(1), nil)
+
+	resp, err := s.ListInstances(ctx, &pb.ListInstancesRequest{
+		SpaceId:         "s1",
+		Keyword:         "rainbow-app-demo",
+		ComponentType:   "rainbow_app",
+		SpaceScopedOnly: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), resp.Total)
+	inst.AssertExpectations(t)
 }
 
 func TestImportInstance_AndOutputValues(t *testing.T) {
@@ -662,9 +834,9 @@ func TestStubRPCMethods(t *testing.T) {
 	_, err = s.BatchHealthCheck(ctx, &pb.BatchHealthCheckRequest{})
 	assert.NoError(t, err)
 	_, err = s.ExecuteAction(ctx, &pb.ExecuteActionRequest{})
-	assert.NoError(t, err)
+	assert.ErrorIs(t, err, ErrSpaceRequired)
 	_, err = s.ListAvailableActions(ctx, &pb.ListAvailableActionsRequest{})
-	assert.NoError(t, err)
+	assert.ErrorIs(t, err, ErrInvalidID)
 	_, err = s.CreateSharedInstance(ctx, &pb.CreateSharedInstanceRequest{})
 	assert.NoError(t, err)
 	assert.NoError(t, s.ReferenceSharedInstance(ctx, &pb.ReferenceSharedInstanceRequest{}))

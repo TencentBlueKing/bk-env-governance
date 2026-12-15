@@ -55,7 +55,9 @@ export class ApiGenerator extends BaseGenerator {
     const header = this.generateFileHeader(protoFile);
 
     // 生成导入语句
-    const imports = this.generateApiImports(service);
+    const typesDir = protoFile.fileName.toLowerCase() + 'service';
+    const typesPath = typesDir === service.name.toLowerCase() ? './types' : `../${typesDir}/types`;
+    const imports = this.generateApiImports(service, typesPath);
 
     // 生成 API 方法
     const methods = service.methods
@@ -82,8 +84,15 @@ export class ApiGenerator extends BaseGenerator {
   /**
    * 生成 API 导入语句
    */
-  private generateApiImports(service: ServiceDefinition): string {
+  private generateApiImports(service: ServiceDefinition, typesPath: string): string {
     const imports = [];
+
+    // 导入请求配置类型，供调用方按需覆盖超时、取消策略等
+    imports.push({
+      names: ['AxiosRequestConfig'],
+      from: 'axios',
+      isType: true,
+    });
 
     // 导入 HTTP 客户端
     imports.push({
@@ -104,7 +113,7 @@ export class ApiGenerator extends BaseGenerator {
     if (types.size > 0) {
       imports.push({
         names: Array.from(types),
-        from: './types',
+        from: typesPath,
         isType: true,
       });
     }
@@ -133,7 +142,8 @@ export class ApiGenerator extends BaseGenerator {
     const returnType = isEmptyResponse(method.responseType) ? 'void' : method.responseType;
 
     const signature = `export async function ${methodName}(
-  request: ${method.requestType}
+  request: ${method.requestType},
+  options?: AxiosRequestConfig
 ): Promise<${returnType}>`;
 
     // 生成方法体
@@ -169,10 +179,12 @@ export class ApiGenerator extends BaseGenerator {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         lines.push(`const { ${pathParams.join(', ')}, ...params } = request;`);
         lines.push('const config = {');
+        lines.push('  ...options,');
         lines.push('  params,');
         lines.push('};');
       } else {
         lines.push('const config = {');
+        lines.push('  ...options,');
         lines.push('  params: request,');
         lines.push('};');
       }
@@ -193,16 +205,16 @@ export class ApiGenerator extends BaseGenerator {
       if (httpAnnotation.body === '*' || !httpAnnotation.body) {
         // 整个请求对象作为 body（排除路径参数后）
         if (voidReturn) {
-          lines.push(`await httpClient.${httpMethod}(url, ${bodyVar});`);
+          lines.push(`await httpClient.${httpMethod}(url, ${bodyVar}, options);`);
         } else {
-          lines.push(`const response = await httpClient.${httpMethod}<${returnType}>(url, ${bodyVar});`);
+          lines.push(`const response = await httpClient.${httpMethod}<${returnType}>(url, ${bodyVar}, options);`);
         }
       } else {
         // 特定字段作为 body
         if (voidReturn) {
-          lines.push(`await httpClient.${httpMethod}(url, request.${httpAnnotation.body});`);
+          lines.push(`await httpClient.${httpMethod}(url, request.${httpAnnotation.body}, options);`);
         } else {
-          lines.push(`const response = await httpClient.${httpMethod}<${returnType}>(url, request.${httpAnnotation.body});`);
+          lines.push(`const response = await httpClient.${httpMethod}<${returnType}>(url, request.${httpAnnotation.body}, options);`);
         }
       }
     }

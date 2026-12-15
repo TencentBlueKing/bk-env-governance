@@ -1,0 +1,29 @@
+{
+  "component_type": "mysql",
+  "provider": "dbm",
+  "instance_type": "managed",
+  "display_name_prefix": "bdd-dbm-mysql-ha",
+  "async_deploy": true,
+  "requires_approval": true,
+  "delete_requires_disable": true,
+  "input_values": {
+    "bk_biz_id": "${BK_BIZ_ID}",
+    "deployment_mode": "ha",
+    "db_module_id": 16,
+    "cluster_name": "${DOMAIN_KEY}",
+    "spec": "standard"
+  },
+  "expected_output_fields": ["cluster_id", "domain", "port", "version", "ticket_id", "ticket_url"],
+  "validation_tests": {
+    "missing_required_field": {
+      "field": "bk_biz_id",
+      "input_values": {
+        "deployment_mode": "ha",
+        "db_module_id": 16,
+        "cluster_name": "test"
+      }
+    },
+    "invalid_provider": "invalid_provider",
+    "invalid_instance_type": "invalid_type"
+  }
+}

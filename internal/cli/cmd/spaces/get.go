@@ -96,9 +96,7 @@ func getSpacesList(cmd *cobra.Command, apiClient *apiclient.Client, p printer.Pr
 	}
 
 	params := &spaceapi.SpaceServiceListSpacesParams{}
-	if v, _ := cmd.Flags().GetString("status"); v != "" {
-		params.Status = &v
-	}
+	params.Status = cmdutil.OptionalStringFlag(cmd, "status")
 	pg := cmdutil.GetPagination(cmd)
 	params.Page = pg.Page
 	params.PageSize = pg.PageSize

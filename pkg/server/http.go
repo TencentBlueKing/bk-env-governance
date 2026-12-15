@@ -333,3 +333,28 @@ func StartHTTPGateway(
 	server.Start()
 	return server.Shutdown, nil
 }
+
+// GRPCStatus 返回错误的原始 gRPC 状态码与描述。
+// 当下游为 go-micro gRPC 服务时，原 status 会被包成 codes.Unknown 并将原码写入消息
+// 「rpc error: code = X desc = ...」；本函数会解包还原原始 code 与 desc，供上游服务透传错误码。
+func GRPCStatus(err error) (codes.Code, string) {
+	if err == nil {
+		return codes.OK, ""
+	}
+	st, ok := status.FromError(err)
+	if !ok {
+		return codes.Unknown, err.Error()
+	}
+	if st.Code() != codes.Unknown {
+		return st.Code(), st.Message()
+	}
+	return parseGRPCCodeFromMessage(st.Message())
+}
+
+// GRPCCode 返回错误的 gRPC 状态码。go-micro gRPC 服务端会把 handler 返回的 status 错误包成 Unknown，
+// 原状态码只保留在消息「rpc error: code = X desc = ...」里，此时从消息中解析（取最外层）。
+// 原生 gRPC 客户端调用 environment-server 等 go-micro 服务时，应使用本函数而非 status.Code 判断错误类型。
+func GRPCCode(err error) codes.Code {
+	code, _ := GRPCStatus(err)
+	return code
+}

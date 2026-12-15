@@ -86,6 +86,11 @@ EOF
 	cmd.Flags().String("name", "", "Environment name")
 	cmd.Flags().String("display-name", "", "Display name")
 	cmd.Flags().String("description", "", "Environment description")
+	cmd.Flags().Int32(
+		"number-count",
+		0,
+		"Request N contiguous positive environment numbers (space numbering must be enabled)",
+	)
 
 	return cmd
 }
@@ -104,6 +109,13 @@ func collectEnvironmentsCreateFlags(cmd *cobra.Command) (map[string]interface{},
 	}
 	if v, _ := cmd.Flags().GetString("description"); v != "" {
 		body["description"] = v
+	}
+	if cmd.Flags().Changed("number-count") {
+		count, _ := cmd.Flags().GetInt32("number-count")
+		if count <= 0 {
+			return nil, fmt.Errorf("--number-count must be a positive integer")
+		}
+		body["numbering"] = map[string]interface{}{"count": count}
 	}
 	return body, nil
 }

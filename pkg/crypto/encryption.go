@@ -29,10 +29,14 @@ type EncryptionService interface {
 
 	// RotateKey creates a new encryption key and returns its ID.
 	RotateKey() (newKeyID string, err error)
+
+	// Algorithm returns the algorithm identifier persisted with ciphertext
+	// (e.g. "simple", "SM4", "AES-GCM", "normal").
+	Algorithm() string
 }
 
-// SimpleEncryption implements a simple Base64-based encryption for development/testing.
-// In production, this should be replaced with AES-256-GCM or similar.
+// SimpleEncryption implements XOR + Base64 obfuscation for local development and tests.
+// Production credential encryption uses BKEncryption (SM4 / AES-GCM / Normal) via config.
 type SimpleEncryption struct {
 	mu           sync.RWMutex
 	currentKeyID string
@@ -106,6 +110,11 @@ func (e *SimpleEncryption) GetCurrentKeyID() string {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	return e.currentKeyID
+}
+
+// Algorithm returns the development/testing algorithm identifier.
+func (e *SimpleEncryption) Algorithm() string {
+	return "simple"
 }
 
 // RotateKey generates a new encryption key.

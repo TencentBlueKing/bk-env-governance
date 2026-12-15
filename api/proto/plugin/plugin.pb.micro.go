@@ -739,6 +739,8 @@ type PluginResourceService interface {
 	// 查询子网列表，按业务ID、区域、VPC、可用区过滤
 	ListSubnets(ctx context.Context, in *ListSubnetsRequest, opts ...client.CallOption) (*ListSubnetsResponse, error)
 	ListZones(ctx context.Context, in *ListZonesRequest, opts ...client.CallOption) (*ListZonesResponse, error)
+	// 查询业务下可用云账号列表（用于组件创建时选择云账号）
+	ListAccounts(ctx context.Context, in *ListAccountsRequest, opts ...client.CallOption) (*ListAccountsResponse, error)
 	// 查询 CMDB 事业群列表
 	ListBusinessGroups(ctx context.Context, in *ListBusinessGroupsRequest, opts ...client.CallOption) (*ListBusinessGroupsResponse, error)
 	// 搜索 CMDB 业务部门
@@ -757,6 +759,20 @@ type PluginResourceService interface {
 	ListCommonProvinces(ctx context.Context, in *ListCommonProvincesRequest, opts ...client.CallOption) (*ListCommonProvincesResponse, error)
 	// 查询运营商编码列表
 	ListCommonISPs(ctx context.Context, in *ListCommonISPsRequest, opts ...client.CallOption) (*ListCommonISPsResponse, error)
+	// 查询 Tcaplus 表结构 branch 目录列表。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：携带 credentialId 时由 gateway 先校验空间读权限。
+	ListTcaplusSchemaBranches(ctx context.Context, in *ListTcaplusSchemaBranchesRequest, opts ...client.CallOption) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus 表结构 version 目录列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaVersions(ctx context.Context, in *ListTcaplusSchemaVersionsRequest, opts ...client.CallOption) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus 表结构 artifact 文件列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaArtifacts(ctx context.Context, in *ListTcaplusSchemaArtifactsRequest, opts ...client.CallOption) (*ListTcaplusSchemaNodesResponse, error)
+	// 查询 Tcaplus OMS Set（集群）列表，用于 set_id 下拉选择。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：由 gateway 先校验空间读权限，再按请求中的空间级凭证访问 OMS。
+	ListTcaplusSets(ctx context.Context, in *ListTcaplusSetsRequest, opts ...client.CallOption) (*ListTcaplusSetsResponse, error)
+	// 查询标准运维(bksops)业务下的流程模板列表，用于 bksops-hook 模板下拉
+	ListBkSopsTemplates(ctx context.Context, in *ListBkSopsTemplatesRequest, opts ...client.CallOption) (*ListBkSopsTemplatesResponse, error)
+	// 查询标准运维(bksops)模板的自定义全局变量，用于 bksops-hook 常量表单渲染
+	GetBkSopsTemplateInfo(ctx context.Context, in *GetBkSopsTemplateInfoRequest, opts ...client.CallOption) (*GetBkSopsTemplateInfoResponse, error)
 }
 
 type pluginResourceService struct {
@@ -804,6 +820,16 @@ func (c *pluginResourceService) ListSubnets(ctx context.Context, in *ListSubnets
 func (c *pluginResourceService) ListZones(ctx context.Context, in *ListZonesRequest, opts ...client.CallOption) (*ListZonesResponse, error) {
 	req := c.c.NewRequest(c.name, "PluginResourceService.ListZones", in)
 	out := new(ListZonesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceService) ListAccounts(ctx context.Context, in *ListAccountsRequest, opts ...client.CallOption) (*ListAccountsResponse, error) {
+	req := c.c.NewRequest(c.name, "PluginResourceService.ListAccounts", in)
+	out := new(ListAccountsResponse)
 	err := c.c.Call(ctx, req, out, opts...)
 	if err != nil {
 		return nil, err
@@ -901,6 +927,66 @@ func (c *pluginResourceService) ListCommonISPs(ctx context.Context, in *ListComm
 	return out, nil
 }
 
+func (c *pluginResourceService) ListTcaplusSchemaBranches(ctx context.Context, in *ListTcaplusSchemaBranchesRequest, opts ...client.CallOption) (*ListTcaplusSchemaNodesResponse, error) {
+	req := c.c.NewRequest(c.name, "PluginResourceService.ListTcaplusSchemaBranches", in)
+	out := new(ListTcaplusSchemaNodesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceService) ListTcaplusSchemaVersions(ctx context.Context, in *ListTcaplusSchemaVersionsRequest, opts ...client.CallOption) (*ListTcaplusSchemaNodesResponse, error) {
+	req := c.c.NewRequest(c.name, "PluginResourceService.ListTcaplusSchemaVersions", in)
+	out := new(ListTcaplusSchemaNodesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceService) ListTcaplusSchemaArtifacts(ctx context.Context, in *ListTcaplusSchemaArtifactsRequest, opts ...client.CallOption) (*ListTcaplusSchemaNodesResponse, error) {
+	req := c.c.NewRequest(c.name, "PluginResourceService.ListTcaplusSchemaArtifacts", in)
+	out := new(ListTcaplusSchemaNodesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceService) ListTcaplusSets(ctx context.Context, in *ListTcaplusSetsRequest, opts ...client.CallOption) (*ListTcaplusSetsResponse, error) {
+	req := c.c.NewRequest(c.name, "PluginResourceService.ListTcaplusSets", in)
+	out := new(ListTcaplusSetsResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceService) ListBkSopsTemplates(ctx context.Context, in *ListBkSopsTemplatesRequest, opts ...client.CallOption) (*ListBkSopsTemplatesResponse, error) {
+	req := c.c.NewRequest(c.name, "PluginResourceService.ListBkSopsTemplates", in)
+	out := new(ListBkSopsTemplatesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginResourceService) GetBkSopsTemplateInfo(ctx context.Context, in *GetBkSopsTemplateInfoRequest, opts ...client.CallOption) (*GetBkSopsTemplateInfoResponse, error) {
+	req := c.c.NewRequest(c.name, "PluginResourceService.GetBkSopsTemplateInfo", in)
+	out := new(GetBkSopsTemplateInfoResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Server API for PluginResourceService service
 
 type PluginResourceServiceHandler interface {
@@ -910,6 +996,8 @@ type PluginResourceServiceHandler interface {
 	// 查询子网列表，按业务ID、区域、VPC、可用区过滤
 	ListSubnets(context.Context, *ListSubnetsRequest, *ListSubnetsResponse) error
 	ListZones(context.Context, *ListZonesRequest, *ListZonesResponse) error
+	// 查询业务下可用云账号列表（用于组件创建时选择云账号）
+	ListAccounts(context.Context, *ListAccountsRequest, *ListAccountsResponse) error
 	// 查询 CMDB 事业群列表
 	ListBusinessGroups(context.Context, *ListBusinessGroupsRequest, *ListBusinessGroupsResponse) error
 	// 搜索 CMDB 业务部门
@@ -928,6 +1016,20 @@ type PluginResourceServiceHandler interface {
 	ListCommonProvinces(context.Context, *ListCommonProvincesRequest, *ListCommonProvincesResponse) error
 	// 查询运营商编码列表
 	ListCommonISPs(context.Context, *ListCommonISPsRequest, *ListCommonISPsResponse) error
+	// 查询 Tcaplus 表结构 branch 目录列表。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：携带 credentialId 时由 gateway 先校验空间读权限。
+	ListTcaplusSchemaBranches(context.Context, *ListTcaplusSchemaBranchesRequest, *ListTcaplusSchemaNodesResponse) error
+	// 查询 Tcaplus 表结构 version 目录列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaVersions(context.Context, *ListTcaplusSchemaVersionsRequest, *ListTcaplusSchemaNodesResponse) error
+	// 查询 Tcaplus 表结构 artifact 文件列表，调用约束同 ListTcaplusSchemaBranches。
+	ListTcaplusSchemaArtifacts(context.Context, *ListTcaplusSchemaArtifactsRequest, *ListTcaplusSchemaNodesResponse) error
+	// 查询 Tcaplus OMS Set（集群）列表，用于 set_id 下拉选择。
+	// 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：由 gateway 先校验空间读权限，再按请求中的空间级凭证访问 OMS。
+	ListTcaplusSets(context.Context, *ListTcaplusSetsRequest, *ListTcaplusSetsResponse) error
+	// 查询标准运维(bksops)业务下的流程模板列表，用于 bksops-hook 模板下拉
+	ListBkSopsTemplates(context.Context, *ListBkSopsTemplatesRequest, *ListBkSopsTemplatesResponse) error
+	// 查询标准运维(bksops)模板的自定义全局变量，用于 bksops-hook 常量表单渲染
+	GetBkSopsTemplateInfo(context.Context, *GetBkSopsTemplateInfoRequest, *GetBkSopsTemplateInfoResponse) error
 }
 
 func RegisterPluginResourceServiceHandler(s server.Server, hdlr PluginResourceServiceHandler, opts ...server.HandlerOption) error {
@@ -936,6 +1038,7 @@ func RegisterPluginResourceServiceHandler(s server.Server, hdlr PluginResourceSe
 		ListVpcs(ctx context.Context, in *ListVpcsRequest, out *ListVpcsResponse) error
 		ListSubnets(ctx context.Context, in *ListSubnetsRequest, out *ListSubnetsResponse) error
 		ListZones(ctx context.Context, in *ListZonesRequest, out *ListZonesResponse) error
+		ListAccounts(ctx context.Context, in *ListAccountsRequest, out *ListAccountsResponse) error
 		ListBusinessGroups(ctx context.Context, in *ListBusinessGroupsRequest, out *ListBusinessGroupsResponse) error
 		SearchBusinessDepartments(ctx context.Context, in *SearchBusinessDepartmentsRequest, out *SearchBusinessDepartmentsResponse) error
 		SearchOperationProducts(ctx context.Context, in *SearchOperationProductsRequest, out *SearchOperationProductsResponse) error
@@ -945,6 +1048,12 @@ func RegisterPluginResourceServiceHandler(s server.Server, hdlr PluginResourceSe
 		ListCommonCountries(ctx context.Context, in *ListCommonCountriesRequest, out *ListCommonCountriesResponse) error
 		ListCommonProvinces(ctx context.Context, in *ListCommonProvincesRequest, out *ListCommonProvincesResponse) error
 		ListCommonISPs(ctx context.Context, in *ListCommonISPsRequest, out *ListCommonISPsResponse) error
+		ListTcaplusSchemaBranches(ctx context.Context, in *ListTcaplusSchemaBranchesRequest, out *ListTcaplusSchemaNodesResponse) error
+		ListTcaplusSchemaVersions(ctx context.Context, in *ListTcaplusSchemaVersionsRequest, out *ListTcaplusSchemaNodesResponse) error
+		ListTcaplusSchemaArtifacts(ctx context.Context, in *ListTcaplusSchemaArtifactsRequest, out *ListTcaplusSchemaNodesResponse) error
+		ListTcaplusSets(ctx context.Context, in *ListTcaplusSetsRequest, out *ListTcaplusSetsResponse) error
+		ListBkSopsTemplates(ctx context.Context, in *ListBkSopsTemplatesRequest, out *ListBkSopsTemplatesResponse) error
+		GetBkSopsTemplateInfo(ctx context.Context, in *GetBkSopsTemplateInfoRequest, out *GetBkSopsTemplateInfoResponse) error
 	}
 	type PluginResourceService struct {
 		pluginResourceService
@@ -971,6 +1080,10 @@ func (h *pluginResourceServiceHandler) ListSubnets(ctx context.Context, in *List
 
 func (h *pluginResourceServiceHandler) ListZones(ctx context.Context, in *ListZonesRequest, out *ListZonesResponse) error {
 	return h.PluginResourceServiceHandler.ListZones(ctx, in, out)
+}
+
+func (h *pluginResourceServiceHandler) ListAccounts(ctx context.Context, in *ListAccountsRequest, out *ListAccountsResponse) error {
+	return h.PluginResourceServiceHandler.ListAccounts(ctx, in, out)
 }
 
 func (h *pluginResourceServiceHandler) ListBusinessGroups(ctx context.Context, in *ListBusinessGroupsRequest, out *ListBusinessGroupsResponse) error {
@@ -1007,4 +1120,28 @@ func (h *pluginResourceServiceHandler) ListCommonProvinces(ctx context.Context, 
 
 func (h *pluginResourceServiceHandler) ListCommonISPs(ctx context.Context, in *ListCommonISPsRequest, out *ListCommonISPsResponse) error {
 	return h.PluginResourceServiceHandler.ListCommonISPs(ctx, in, out)
+}
+
+func (h *pluginResourceServiceHandler) ListTcaplusSchemaBranches(ctx context.Context, in *ListTcaplusSchemaBranchesRequest, out *ListTcaplusSchemaNodesResponse) error {
+	return h.PluginResourceServiceHandler.ListTcaplusSchemaBranches(ctx, in, out)
+}
+
+func (h *pluginResourceServiceHandler) ListTcaplusSchemaVersions(ctx context.Context, in *ListTcaplusSchemaVersionsRequest, out *ListTcaplusSchemaNodesResponse) error {
+	return h.PluginResourceServiceHandler.ListTcaplusSchemaVersions(ctx, in, out)
+}
+
+func (h *pluginResourceServiceHandler) ListTcaplusSchemaArtifacts(ctx context.Context, in *ListTcaplusSchemaArtifactsRequest, out *ListTcaplusSchemaNodesResponse) error {
+	return h.PluginResourceServiceHandler.ListTcaplusSchemaArtifacts(ctx, in, out)
+}
+
+func (h *pluginResourceServiceHandler) ListTcaplusSets(ctx context.Context, in *ListTcaplusSetsRequest, out *ListTcaplusSetsResponse) error {
+	return h.PluginResourceServiceHandler.ListTcaplusSets(ctx, in, out)
+}
+
+func (h *pluginResourceServiceHandler) ListBkSopsTemplates(ctx context.Context, in *ListBkSopsTemplatesRequest, out *ListBkSopsTemplatesResponse) error {
+	return h.PluginResourceServiceHandler.ListBkSopsTemplates(ctx, in, out)
+}
+
+func (h *pluginResourceServiceHandler) GetBkSopsTemplateInfo(ctx context.Context, in *GetBkSopsTemplateInfoRequest, out *GetBkSopsTemplateInfoResponse) error {
+	return h.PluginResourceServiceHandler.GetBkSopsTemplateInfo(ctx, in, out)
 }

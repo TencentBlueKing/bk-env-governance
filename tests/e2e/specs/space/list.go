@@ -139,6 +139,35 @@ func TestSpace_List_FilterByDisabled(t testctx.T) {
 	require.True(t, found, "disabled space should be in results")
 }
 
+// TestSpace_List_FilterByName 按空间名称等值过滤
+func TestSpace_List_FilterByName(t testctx.T) {
+	c := e2e.NewClient()
+	ctx := context.Background()
+
+	resp1, err := c.Space.Create(ctx, fixtures.NewSpacePayload())
+	require.NoError(t, err)
+	space1 := getMap(t, resp1.JSON, "space")
+	spaceID1 := getString(t, space1, "spaceId")
+	name1 := getString(t, space1, "name")
+	t.Cleanup(func() {
+		_, _ = c.Space.Delete(ctx, spaceID1, true)
+	})
+
+	_ = createSpaceWithCleanup(t)
+
+	resp, err := c.Space.ListWithOptions(ctx, 1, 100, &client.ListOptions{
+		Name: name1,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp.JSON)
+
+	spaces := getSlice(t, resp.JSON, "spaces")
+	require.Equal(t, 1, len(spaces))
+	got := spaces[0].(map[string]interface{})
+	require.Equal(t, name1, getString(t, got, "name"))
+	require.Equal(t, spaceID1, getString(t, got, "spaceId"))
+}
+
 // ==================== List 排序测试 ====================
 
 // TestSpace_List_SortByCreatedAtDesc 测试按创建时间降序排序
@@ -311,26 +340,26 @@ func TestSpace_List_SortByName(t testctx.T) {
 func TestSpace_List_CombinedFilters(t testctx.T) {
 	ctx := context.Background()
 
-	// Arrange: 使用特定 owner 创建多个空间，部分禁用
+	// Arrange: 创建后改 owner。Create 会用认证用户覆盖 payload 里的 owner，
+	// WithUser 也改不了 JWT 身份，所以不能靠请求头伪造负责人。
 	uniqueOwner := fmt.Sprintf("e2e-combo-owner-%d", time.Now().UnixNano())
-	c := e2e.NewClient().WithUser(uniqueOwner)
+	c := e2e.NewClient()
 
-	// 创建 active 空间
 	payload1 := fixtures.NewSpacePayload()
-	payload1["owner"] = uniqueOwner
 	resp1, err := c.Space.Create(ctx, payload1)
 	require.NoError(t, err)
 	space1 := getMap(t, resp1.JSON, "space")
 	spaceID1 := getString(t, space1, "spaceId")
+	_, err = c.Space.Update(ctx, spaceID1, map[string]interface{}{"owner": uniqueOwner})
+	require.NoError(t, err)
 
-	// 创建并禁用另一个空间
 	payload2 := fixtures.NewSpacePayload()
-	payload2["owner"] = uniqueOwner
 	resp2, err := c.Space.Create(ctx, payload2)
 	require.NoError(t, err)
 	space2 := getMap(t, resp2.JSON, "space")
 	spaceID2 := getString(t, space2, "spaceId")
-
+	_, err = c.Space.Update(ctx, spaceID2, map[string]interface{}{"owner": uniqueOwner})
+	require.NoError(t, err)
 	_, err = c.Space.Disable(ctx, spaceID2, false)
 	require.NoError(t, err)
 

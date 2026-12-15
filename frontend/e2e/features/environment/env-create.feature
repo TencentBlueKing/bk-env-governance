@@ -28,4 +28,7 @@ Feature: 创建环境
     When 我填写环境名称为"step-test-env"
     And 我填写环境显示名称为"步骤测试环境"
     And 我点击"下一步"按钮
-    Then 我应该看到 DAG 编辑器画布
+    Then 我应该看到"容器项目来源"
+    And 我不应该看到"保存画布"
+    When 我点击"创建环境"按钮
+    Then 当前路径应匹配"^/spaces/[^/]+/envs/[^/]+/components$"

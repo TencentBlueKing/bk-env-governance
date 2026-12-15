@@ -19,6 +19,7 @@ import (
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
 	platformplugin "github.com/Tencent/bk-env-governance/internal/platformplugin"
+	pluginconfig "github.com/Tencent/bk-env-governance/internal/platformplugin/config"
 	pluginregistry "github.com/Tencent/bk-env-governance/internal/platformplugin/plugin"
 	mysqlplugin "github.com/Tencent/bk-env-governance/internal/platformplugin/plugins/mysql"
 )
@@ -48,8 +49,8 @@ func newMySQLHandlerWithFakeClient(
 	factory := &fakeMySQLClientFactory{client: client}
 	pluginregistry.Register(mysqlplugin.New(factory, zap.NewNop()))
 
-	handler := platformplugin.NewHandler(&platformplugin.Config{
-		Plugin: platformplugin.PluginInfoConfig{
+	handler := platformplugin.NewHandler(&pluginconfig.Config{
+		Plugin: pluginconfig.PluginInfoConfig{
 			Name:    "platform-plugin",
 			Type:    "custom",
 			Version: "v1.0.0",

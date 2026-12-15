@@ -3,17 +3,105 @@ package component
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/stretchr/testify/mock"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/emptypb"
 
+	taskpb "github.com/Tencent/bk-env-governance/api/proto/task"
 	componentstore "github.com/Tencent/bk-env-governance/pkg/store/component"
 	envstore "github.com/Tencent/bk-env-governance/pkg/store/environment"
+	"github.com/Tencent/bk-env-governance/pkg/store/hookexecution"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	spacestore "github.com/Tencent/bk-env-governance/pkg/store/space"
 )
 
+// mockHookStore is a testify mock for hookexecution.Store.
+type mockHookStore struct {
+	mock.Mock
+}
+
+func (m *mockHookStore) Create(ctx context.Context, log *model.HookExecutionLog) error {
+	args := m.Called(ctx, log)
+	return args.Error(0)
+}
+
+func (m *mockHookStore) UpdateStatus(ctx context.Context, id uint64, update hookexecution.StatusUpdate) error {
+	args := m.Called(ctx, id, update)
+	return args.Error(0)
+}
+
+func (m *mockHookStore) LatestByComponent(ctx context.Context, componentID string) (*model.HookExecutionLog, error) {
+	args := m.Called(ctx, componentID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*model.HookExecutionLog), args.Error(1)
+}
+
+func (m *mockHookStore) LatestByHookNames(ctx context.Context, componentID string, hookNames []string) (map[string]*model.HookExecutionLog, error) {
+	args := m.Called(ctx, componentID, hookNames)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[string]*model.HookExecutionLog), args.Error(1)
+}
+
+func (m *mockHookStore) ListByEnvironment(ctx context.Context, environmentID uint64, opts *hookexecution.ListOptions) ([]*model.HookExecutionLog, int64, error) {
+	args := m.Called(ctx, environmentID, opts)
+	var list []*model.HookExecutionLog
+	if v := args.Get(0); v != nil {
+		list = v.([]*model.HookExecutionLog)
+	}
+	return list, args.Get(1).(int64), args.Error(2)
+}
+
+func (m *mockHookStore) ListByComponent(ctx context.Context, componentID string, opts *hookexecution.ListOptions) ([]*model.HookExecutionLog, int64, error) {
+	args := m.Called(ctx, componentID, opts)
+	var list []*model.HookExecutionLog
+	if v := args.Get(0); v != nil {
+		list = v.([]*model.HookExecutionLog)
+	}
+	return list, args.Get(1).(int64), args.Error(2)
+}
+
 type mockInstanceStore struct {
 	mock.Mock
+}
+
+func (m *mockInstanceStore) WithUpdateTransaction(
+	_ context.Context,
+	_ []uint64,
+	callback func(componentstore.ComponentInstanceStore) error,
+) error {
+	return callback(&mockTransactionBoundStore{
+		ComponentInstanceStore: m,
+		base:                   m,
+	})
+}
+
+type mockTransactionBoundStore struct {
+	componentstore.ComponentInstanceStore
+	base *mockInstanceStore
+}
+
+func (s *mockTransactionBoundStore) GetByComponentID(
+	ctx context.Context,
+	componentID string,
+) (*model.ComponentInstance, error) {
+	for _, expected := range s.base.ExpectedCalls {
+		if expected.Method != "GetByComponentID" ||
+			len(expected.Arguments) < 2 ||
+			expected.Arguments[1] != componentID {
+			continue
+		}
+		if expected.ReturnArguments.Get(0) == nil {
+			return nil, expected.ReturnArguments.Error(1)
+		}
+		return expected.ReturnArguments.Get(0).(*model.ComponentInstance), expected.ReturnArguments.Error(1)
+	}
+	return s.base.GetByComponentID(ctx, componentID)
 }
 
 func (m *mockInstanceStore) Create(ctx context.Context, instance *model.ComponentInstance) error {
@@ -47,6 +135,11 @@ func (m *mockInstanceStore) Update(ctx context.Context, instance *model.Componen
 
 func (m *mockInstanceStore) Delete(ctx context.Context, id uint64) error {
 	args := m.Called(ctx, id)
+	return args.Error(0)
+}
+
+func (m *mockInstanceStore) RestoreDeleted(ctx context.Context, instance *model.ComponentInstance) error {
+	args := m.Called(ctx, instance)
 	return args.Error(0)
 }
 
@@ -88,7 +181,7 @@ func (m *mockInstanceStore) ListByEnvironment(
 	return list, args.Get(1).(int64), args.Error(2)
 }
 
-func (m *mockInstanceStore) ListSharedBySpace(
+func (m *mockInstanceStore) ListSpaceScoped(
 	ctx context.Context,
 	spaceID string,
 	opts *componentstore.ListOptions,
@@ -99,6 +192,18 @@ func (m *mockInstanceStore) ListSharedBySpace(
 		list = v.([]*model.ComponentInstance)
 	}
 	return list, args.Get(1).(int64), args.Error(2)
+}
+
+func (m *mockInstanceStore) ListByComponentIDs(
+	ctx context.Context,
+	componentIDs []string,
+) ([]*model.ComponentInstance, error) {
+	args := m.Called(ctx, componentIDs)
+	var list []*model.ComponentInstance
+	if v := args.Get(0); v != nil {
+		list = v.([]*model.ComponentInstance)
+	}
+	return list, args.Error(1)
 }
 
 func (m *mockInstanceStore) UpdateStatus(ctx context.Context, id uint64, status string) error {
@@ -130,18 +235,23 @@ func (m *mockInstanceStore) UpdateDependencies(ctx context.Context, id uint64, d
 	return args.Error(0)
 }
 
-func (m *mockInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *mockInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	args := m.Called(ctx, id, envID)
 	return args.Error(0)
 }
 
-func (m *mockInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *mockInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	args := m.Called(ctx, id, envID)
 	return args.Error(0)
 }
 
 func (m *mockInstanceStore) Exists(ctx context.Context, componentID string) (bool, error) {
 	args := m.Called(ctx, componentID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *mockInstanceStore) ExistsSpaceScopedName(ctx context.Context, spaceID, name string) (bool, error) {
+	args := m.Called(ctx, spaceID, name)
 	return args.Bool(0), args.Error(1)
 }
 
@@ -470,6 +580,7 @@ func (m *mockSpaceStore) IncrementMemberCountBySpaceID(ctx context.Context, spac
 
 type mockEnvStore struct {
 	mock.Mock
+	envstore.EnvironmentStore
 }
 
 func (m *mockEnvStore) Create(ctx context.Context, env *model.Environment) error {
@@ -589,4 +700,110 @@ func (m *mockEnvStore) UpdateStatistics(ctx context.Context, id uint64, total, r
 func (m *mockEnvStore) UpdateDeployedBy(ctx context.Context, id uint64, deployedBy string) error {
 	args := m.Called(ctx, id, deployedBy)
 	return args.Error(0)
+}
+
+func (m *mockEnvStore) AcquireActiveTask(
+	ctx context.Context,
+	envID, expectedStatus, runningStatus string,
+	task model.ActiveTask,
+) (bool, error) {
+	args := m.Called(ctx, envID, expectedStatus, runningStatus, task)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *mockEnvStore) ReleaseActiveTask(
+	ctx context.Context,
+	envID, taskID, fallbackStatus string,
+) error {
+	args := m.Called(ctx, envID, taskID, fallbackStatus)
+	return args.Error(0)
+}
+
+// fakeTaskClient is a lightweight taskpb.TaskServiceClient fake for DeploySpaceScopedComponent
+// tests: it records CreateTask/StartTask calls without needing a real task-server.
+type fakeTaskClient struct {
+	createCalls    []*taskpb.CreateTaskRequest
+	startCalls     []string
+	nextTaskID     int
+	createTaskErr  error
+	startTaskErr   error
+	createRespTask *taskpb.Task // when set, overrides the auto-generated Task in CreateTask response
+	getTaskByID    map[string]*taskpb.Task
+	getTaskErr     error
+}
+
+func (m *fakeTaskClient) CreateTask(
+	ctx context.Context, in *taskpb.CreateTaskRequest, opts ...grpc.CallOption,
+) (*taskpb.CreateTaskResponse, error) {
+	if m.createTaskErr != nil {
+		return nil, m.createTaskErr
+	}
+	m.createCalls = append(m.createCalls, in)
+	if m.createRespTask != nil {
+		return &taskpb.CreateTaskResponse{Task: m.createRespTask}, nil
+	}
+	m.nextTaskID++
+	return &taskpb.CreateTaskResponse{
+		Task: &taskpb.Task{TaskId: fmt.Sprintf("task-%d", m.nextTaskID), Name: in.Name, Status: "init"},
+	}, nil
+}
+
+func (m *fakeTaskClient) StartTask(
+	ctx context.Context, in *taskpb.StartTaskRequest, opts ...grpc.CallOption,
+) (*emptypb.Empty, error) {
+	if m.startTaskErr != nil {
+		return nil, m.startTaskErr
+	}
+	m.startCalls = append(m.startCalls, in.TaskId)
+	return &emptypb.Empty{}, nil
+}
+
+func (m *fakeTaskClient) GetTask(
+	ctx context.Context, in *taskpb.GetTaskRequest, opts ...grpc.CallOption,
+) (*taskpb.GetTaskResponse, error) {
+	if m.getTaskErr != nil {
+		return nil, m.getTaskErr
+	}
+	if m.getTaskByID != nil {
+		if t, ok := m.getTaskByID[in.GetTaskId()]; ok {
+			return &taskpb.GetTaskResponse{Task: t}, nil
+		}
+	}
+	return &taskpb.GetTaskResponse{}, nil
+}
+
+func (m *fakeTaskClient) ListTasks(
+	ctx context.Context, in *taskpb.ListTasksRequest, opts ...grpc.CallOption,
+) (*taskpb.ListTasksResponse, error) {
+	return &taskpb.ListTasksResponse{}, nil
+}
+
+func (m *fakeTaskClient) CancelTask(
+	ctx context.Context, in *taskpb.CancelTaskRequest, opts ...grpc.CallOption,
+) (*emptypb.Empty, error) {
+	return &emptypb.Empty{}, nil
+}
+
+func (m *fakeTaskClient) PauseTask(
+	ctx context.Context, in *taskpb.PauseTaskRequest, opts ...grpc.CallOption,
+) (*emptypb.Empty, error) {
+	return &emptypb.Empty{}, nil
+}
+
+func (m *fakeTaskClient) ResumeTask(
+	ctx context.Context, in *taskpb.ResumeTaskRequest, opts ...grpc.CallOption,
+) (*emptypb.Empty, error) {
+	return &emptypb.Empty{}, nil
+}
+
+func (m *fakeTaskClient) RetryTask(
+	ctx context.Context, in *taskpb.RetryTaskRequest, opts ...grpc.CallOption,
+) (*taskpb.RetryTaskResponse, error) {
+	return &taskpb.RetryTaskResponse{}, nil
+}
+
+func (m *fakeTaskClient) RollbackTask(
+	ctx context.Context, in *taskpb.RollbackTaskRequest, opts ...grpc.CallOption,
+) (*taskpb.RollbackTaskResponse, error) {
+	return &taskpb.RollbackTaskResponse{}, nil
 }

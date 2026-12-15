@@ -87,6 +87,54 @@ service SpaceService {
       body: "*"
     };
   }
+
+  // 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目（创建空间 / 补绑用，不依赖 spaceId）
+  rpc ListAuthorizedBcsProjects(ListAuthorizedBcsProjectsRequest)
+      returns (ListAuthorizedBcsProjectsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/extapi/bcs/authorized-projects"
+    };
+  }
+
+  // 搜索当前用户有权限的蓝鲸 CC 业务（创建空间选业务用，不依赖 spaceId）
+  rpc SearchBkccBusinesses(SearchBkccBusinessesRequest) returns (SearchBkccBusinessesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/extapi/bkcc/businesses"
+    };
+  }
+
+  // ==================== 环境编号分配配置与号段管理 ====================
+
+  // 查询空间环境编号配置、号段列表与容量汇总（空间成员可读）
+  rpc GetSpaceNumbering(GetSpaceNumberingRequest) returns (GetSpaceNumberingResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/numbering"
+    };
+  }
+
+  // 更新空间环境编号开关、单环境上限与外部系统范围说明（仅平台管理员）
+  rpc UpdateSpaceNumbering(UpdateSpaceNumberingRequest) returns (UpdateSpaceNumberingResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/numbering"
+      body: "*"
+    };
+  }
+
+  // 在空间下追加新的专用环境号段（仅平台管理员）
+  rpc CreateSpaceNumberRange(CreateSpaceNumberRangeRequest) returns (CreateSpaceNumberRangeResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/numbering/ranges"
+      body: "*"
+    };
+  }
+
+  // 暂停或恢复空间下的指定号段（仅平台管理员）
+  rpc UpdateSpaceNumberRange(UpdateSpaceNumberRangeRequest) returns (UpdateSpaceNumberRangeResponse) {
+    option (google.api.http) = {
+      patch: "/api/v1/spaces/{spaceId}/numbering/ranges/{rangeId}"
+      body: "*"
+    };
+  }
 }
 
 // ==================== 数据结构定义 ====================
@@ -108,6 +156,26 @@ message Space {
   google.protobuf.Timestamp createdAt = 13;  // 创建时间
   google.protobuf.Timestamp updatedAt = 14;  // 更新时间
   int32 bkBizId = 15;                      // CMDB 业务 ID
+}
+
+// 空间详情
+message SpaceDetail {
+  string id = 1;                              // 数据库ID
+  string spaceId = 2;                        // 业务ID（space-{uuid}格式）
+  string name = 3;                            // 空间名称
+  string displayName = 4;                    // 显示名称
+  string description = 5;                     // 描述
+  string status = 6;                          // 状态: active/disabled
+  string owner = 7;                           // 所有者
+  SpaceQuota quota = 8;                       // 配额配置
+  SpaceStatistics statistics = 9;             // 统计信息
+  map<string, string> labels = 10;            // 标签
+  string createdBy = 11;                     // 创建者
+  string updatedBy = 12;                     // 更新者
+  google.protobuf.Timestamp createdAt = 13;  // 创建时间
+  google.protobuf.Timestamp updatedAt = 14;  // 更新时间
+  int32 bkBizId = 15;                      // CMDB 业务 ID
+  repeated string bcsProjectCodes = 16;    // 已关联 BCS 容器项目英文标识，按关联时间升序；未关联为空。产品 UI 暂时一条
 }
 
 // 空间配额
@@ -135,11 +203,13 @@ message CreateSpaceRequest {
   SpaceQuota quota = 5;            // 配额配置（可选，使用默认值）
   map<string, string> labels = 6;  // 标签（可选）
   int32 bkBizId = 7;            // CMDB 业务 ID（创建必填，必须大于 0）
+  CreateSpaceBcsProject bcsProject = 8; // 可选；省略即不指定 BCS
+	repeated string managers = 9; // 空间管理员用户名；调用方传入（前端预填创建者），服务端按列表写入
 }
 
 // 创建空间响应
 message CreateSpaceResponse {
-  Space space = 1;  // 创建的空间信息
+  SpaceDetail space = 1;  // 创建的空间详情
 }
 
 // 获取空间请求
@@ -150,7 +220,7 @@ message GetSpaceRequest {
 
 // 获取空间响应
 message GetSpaceResponse {
-  Space space = 1;  // 空间信息
+  SpaceDetail space = 1;  // 空间详情
 }
 
 // 更新空间请求
@@ -161,11 +231,12 @@ message UpdateSpaceRequest {
   string owner = 4;                // 所有者（可选）
   map<string, string> labels = 5;  // 标签（可选）
   int32 bkBizId = 6;            // CMDB 业务 ID（可选，<= 0 时跳过更新，大于 0 时更新并校验权限）
+  CreateSpaceBcsProject bcsProject = 7; // 补绑或更换 BCS 容器项目（可选；省略时保持原关联不变）
 }
 
 // 更新空间响应
 message UpdateSpaceResponse {
-  Space space = 1;  // 更新后的空间信息
+  SpaceDetail space = 1;  // 更新后的空间详情
 }
 
 // 删除空间请求
@@ -185,6 +256,7 @@ message ListSpacesRequest {
   string sortBy = 7;              // 排序字段：created_at/updated_at/name
   string sortOrder = 8;           // 排序方向：asc/desc
   int32 bkBizId = 9;            // CMDB 业务 ID 过滤（可选）
+  string name = 10;              // 空间名称等值过滤
 }
 
 // 查询空间列表响应
@@ -202,7 +274,7 @@ message EnableSpaceRequest {
 
 // 启用空间响应
 message EnableSpaceResponse {
-  Space space = 1;  // 更新后的空间信息
+  SpaceDetail space = 1;  // 更新后的空间详情
 }
 
 // 禁用空间请求
@@ -213,7 +285,7 @@ message DisableSpaceRequest {
 
 // 禁用空间响应
 message DisableSpaceResponse {
-  Space space = 1;                  // 更新后的空间信息
+  SpaceDetail space = 1;            // 更新后的空间详情
   int32 affectedEnvironments = 2;  // 受影响的环境数量
 }
 
@@ -225,7 +297,7 @@ message UpdateSpaceQuotaRequest {
 
 // 更新空间配额响应
 message UpdateSpaceQuotaResponse {
-  Space space = 1;  // 更新后的空间信息
+  SpaceDetail space = 1;  // 更新后的空间详情
 }
 
 // 获取空间统计请求
@@ -254,4 +326,149 @@ message CheckSpaceQuotaResponse {
   int32 current = 2;    // 当前使用量
   int32 limit = 3;      // 配额上限
   int32 remaining = 4;  // 剩余配额
+}
+
+// BCS 容器项目（授权列表项）
+message BcsProject {
+  string projectId = 1;    // BCS 项目 ID
+  string projectCode = 2;  // 项目英文标识
+  string projectName = 3;  // 项目展示名
+}
+
+// 创建空间时的 BCS 容器项目来源。省略整段即不指定。
+message CreateSpaceBcsProject {
+  string sourceType = 1;  // bind=绑定已有；create=新建
+  string projectCode = 2; // 项目英文标识
+  string projectName = 3; // 可选展示名；绑定时服务端以授权列表快照为准
+}
+
+// 列出当前用户在指定业务下有权限的 BCS 项目请求
+message ListAuthorizedBcsProjectsRequest {
+  int32 bkBizId = 1; // CC 业务 ID（必填，必须大于 0）
+  string projectCode = 2; // 可选：按项目英文标识精确查询（直连 GetProject，避免全量列表超限）
+}
+
+// 列出当前用户在指定业务下有权限的 BCS 项目响应
+message ListAuthorizedBcsProjectsResponse {
+  repeated BcsProject projects = 1;
+}
+
+// 搜索蓝鲸 CC 业务请求
+message SearchBkccBusinessesRequest {
+  string keyword = 1;  // 业务名称关键字，按 bk_biz_name 模糊匹配
+  int64 bkBizId = 2;   // 业务 ID 精确过滤（可选）
+}
+
+// 蓝鲸 CC 业务信息
+message BkccBusiness {
+  int64 bkBizId = 1;            // 业务 ID
+  string bkBizName = 2;         // 业务名称
+  string bkBizMaintainer = 3;   // 运维人员
+  string bkBizProductor = 4;    // 产品人员
+  string bkBizDeveloper = 5;    // 开发人员
+  string bkBizTester = 6;       // 测试人员
+  string level2BizId = 7;       // 二级业务 ID（腾讯 CC bs2_name_id）；无值则为空字符串
+}
+
+// 搜索蓝鲸 CC 业务响应
+message SearchBkccBusinessesResponse {
+  repeated BkccBusiness businesses = 1;  // 业务列表
+  int32 count = 2;                       // 总数
+}
+
+// ==================== 环境编号分配配置与号段管理 ====================
+
+// 空间环境编号配置
+message SpaceNumberingConfig {
+  string space_id = 1;                         // 空间业务ID
+  bool enabled = 2;                            // 是否开启编号分配
+  int32 max_count = 3;                         // 单环境最大可申请编号数量（默认 32，平台硬上限 32）
+  string external_scope = 4;                   // 外部系统范围说明（如 Tcaplus App、北极星命名空间）
+  string updated_by = 5;                       // 最后更新人
+  google.protobuf.Timestamp updated_at = 6;    // 最后更新时间
+  bool can_manage = 7;                         // 当前用户是否为平台管理员（是否有权编辑）
+  int32 cooldown_seconds = 8;                  // 环境销毁后编号回收冷却时间（秒，默认 600；0 表示立即可复用）
+}
+
+// 空间专用环境号段
+message SpaceNumberRange {
+  reserved 5;
+  reserved "next_number";
+  string range_id = 1;                         // 号段业务ID
+  string space_id = 2;                         // 空间业务ID
+  int32 start_number = 3;                      // 起始编号（含）
+  int32 end_number = 4;                        // 结束编号（含，最大 2147483647）
+  bool enabled = 6;                            // 是否启用
+  string verification_note = 7;                // 号段冲突核对说明（记录与外部系统可用范围的核对结果）
+  int64 total_count = 8;                       // 号段总容量
+  int64 allocated_count = 9;                   // 当前活跃已分配数量
+  int64 remaining_count = 10;                  // 当前立即可用数量
+  string created_by = 11;                      // 创建人
+  string updated_by = 12;                      // 更新人
+  google.protobuf.Timestamp created_at = 13;   // 创建时间
+  google.protobuf.Timestamp updated_at = 14;   // 更新时间
+  int64 cooling_count = 15;                    // 当前处于回收冷却期的数量
+  int64 max_contiguous_available = 16;         // 本号段当前最大可用连续长度
+}
+
+// 空间号段容量汇总
+message SpaceNumberingSummary {
+  int64 total_count = 1;                       // 全部号段总容量
+  int64 allocated_count = 2;                   // 当前活跃已分配数量
+  int64 remaining_count = 3;                   // 启用号段立即可用总量
+  int64 max_contiguous_available = 4;          // 当前空间最大可用连续长度
+  int64 cooling_count = 5;                     // 当前处于回收冷却期的总量
+}
+
+// 查询空间编号配置请求
+message GetSpaceNumberingRequest {
+  string spaceId = 1;                          // 空间ID（必填）
+}
+
+// 查询空间编号配置响应
+message GetSpaceNumberingResponse {
+  SpaceNumberingConfig config = 1;             // 空间编号配置
+  repeated SpaceNumberRange ranges = 2;        // 已登记号段列表（按 start_number 升序）
+  SpaceNumberingSummary summary = 3;           // 容量汇总
+}
+
+// 更新空间编号配置请求
+message UpdateSpaceNumberingRequest {
+  string spaceId = 1;                          // 空间ID（必填）
+  bool enabled = 2;                            // 编号开关状态
+  int32 max_count = 3;                         // 单环境最大可申请编号数量（1~32，传 0 默认 32）
+  string external_scope = 4;                   // 外部系统范围说明
+  optional int32 cooldown_seconds = 5;         // 回收冷却时间（秒，0~604800；不传保留原值，首次默认 600）
+}
+
+// 更新空间编号配置响应
+message UpdateSpaceNumberingResponse {
+  SpaceNumberingConfig config = 1;             // 更新后的空间编号配置
+}
+
+// 追加空间专用号段请求
+message CreateSpaceNumberRangeRequest {
+  string spaceId = 1;                          // 空间ID（必填）
+  int32 start_number = 2;                      // 起始编号（>= 1）
+  int32 end_number = 3;                        // 结束编号（>= start_number 且 <= 2147483647）
+  string verification_note = 4;                // 号段冲突核对说明（记录与外部系统可用范围的核对结果）
+}
+
+// 追加空间专用号段响应
+message CreateSpaceNumberRangeResponse {
+  SpaceNumberRange range = 1;                  // 新建号段详情
+  SpaceNumberingSummary summary = 2;           // 更新后的空间容量汇总
+}
+
+// 暂停/恢复空间号段请求
+message UpdateSpaceNumberRangeRequest {
+  string spaceId = 1;                          // 空间ID（必填）
+  string rangeId = 2;                          // 号段ID（必填）
+  bool enabled = 3;                            // 是否启用
+}
+
+// 暂停/恢复空间号段响应
+message UpdateSpaceNumberRangeResponse {
+  SpaceNumberRange range = 1;                  // 更新后的号段详情
+  SpaceNumberingSummary summary = 2;           // 更新后的空间容量汇总
 }

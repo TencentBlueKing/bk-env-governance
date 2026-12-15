@@ -4,9 +4,10 @@
  *
  * Source: audit.proto
  * Package: audit
- * Generated: 2026-05-15T04:08:49.231Z
+ * Generated: 2026-12-09T08:25:48.347Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   RecordAuditLogRequest,
@@ -47,36 +48,42 @@ import type {
 } from './types';
 
 /**
- * 记录单条审计日志
+ * 记录单条审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
  *
- * HTTP: POST /api/v1/audit/logs
+ * HTTP: POST /RecordAuditLog
  *
  * @param request - 请求参数 (RecordAuditLogRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RecordAuditLogResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RecordAuditLog(request: RecordAuditLogRequest): Promise<RecordAuditLogResponse> {
-  const url = '/api/v1/audit/logs';
+export async function RecordAuditLog(
+  request: RecordAuditLogRequest,
+  options?: AxiosRequestConfig,
+): Promise<RecordAuditLogResponse> {
+  const url = '/RecordAuditLog';
 
-  const response = await httpClient.post<RecordAuditLogResponse>(url, request);
+  const response = await httpClient.post<RecordAuditLogResponse>(url, request, options);
   return response.data;
 }
 
 /**
- * 批量记录审计日志
+ * 批量记录审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
  *
- * HTTP: POST /api/v1/audit/logs/batch
+ * HTTP: POST /BatchRecordAuditLogs
  *
  * @param request - 请求参数 (BatchRecordAuditLogsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchRecordAuditLogsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function BatchRecordAuditLogs(
   request: BatchRecordAuditLogsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<BatchRecordAuditLogsResponse> {
-  const url = '/api/v1/audit/logs/batch';
+  const url = '/BatchRecordAuditLogs';
 
-  const response = await httpClient.post<BatchRecordAuditLogsResponse>(url, request);
+  const response = await httpClient.post<BatchRecordAuditLogsResponse>(url, request, options);
   return response.data;
 }
 
@@ -86,13 +93,18 @@ export async function BatchRecordAuditLogs(
  * HTTP: GET /api/v1/audit/logs
  *
  * @param request - 请求参数 (ListAuditLogsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListAuditLogsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListAuditLogs(request: ListAuditLogsRequest): Promise<ListAuditLogsResponse> {
+export async function ListAuditLogs(
+  request: ListAuditLogsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListAuditLogsResponse> {
   const url = '/api/v1/audit/logs';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -106,14 +118,19 @@ export async function ListAuditLogs(request: ListAuditLogsRequest): Promise<List
  * HTTP: GET /api/v1/audit/logs/{logId}
  *
  * @param request - 请求参数 (GetAuditLogRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetAuditLogResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetAuditLog(request: GetAuditLogRequest): Promise<GetAuditLogResponse> {
+export async function GetAuditLog(
+  request: GetAuditLogRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetAuditLogResponse> {
   const url = `/api/v1/audit/logs/${request.logId}`;
 
   const { logId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -127,14 +144,19 @@ export async function GetAuditLog(request: GetAuditLogRequest): Promise<GetAudit
  * HTTP: GET /api/v1/audit/resources/{resourceType}/{resourceId}/history
  *
  * @param request - 请求参数 (GetResourceHistoryRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetResourceHistoryResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetResourceHistory(request: GetResourceHistoryRequest): Promise<GetResourceHistoryResponse> {
+export async function GetResourceHistory(
+  request: GetResourceHistoryRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetResourceHistoryResponse> {
   const url = `/api/v1/audit/resources/${request.resourceType}/${request.resourceId}/history`;
 
   const { resourceType, resourceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -148,13 +170,17 @@ export async function GetResourceHistory(request: GetResourceHistoryRequest): Pr
  * HTTP: POST /api/v1/audit/logs/export
  *
  * @param request - 请求参数 (ExportAuditLogsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ExportAuditLogsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ExportAuditLogs(request: ExportAuditLogsRequest): Promise<ExportAuditLogsResponse> {
+export async function ExportAuditLogs(
+  request: ExportAuditLogsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ExportAuditLogsResponse> {
   const url = '/api/v1/audit/logs/export';
 
-  const response = await httpClient.post<ExportAuditLogsResponse>(url, request);
+  const response = await httpClient.post<ExportAuditLogsResponse>(url, request, options);
   return response.data;
 }
 
@@ -164,13 +190,18 @@ export async function ExportAuditLogs(request: ExportAuditLogsRequest): Promise<
  * HTTP: GET /api/v1/audit/statistics
  *
  * @param request - 请求参数 (GetAuditStatisticsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetAuditStatisticsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetAuditStatistics(request: GetAuditStatisticsRequest): Promise<GetAuditStatisticsResponse> {
+export async function GetAuditStatistics(
+  request: GetAuditStatisticsRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetAuditStatisticsResponse> {
   const url = '/api/v1/audit/statistics';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -184,13 +215,17 @@ export async function GetAuditStatistics(request: GetAuditStatisticsRequest): Pr
  * HTTP: POST /api/v1/audit/alert-rules
  *
  * @param request - 请求参数 (CreateAlertRuleRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateAlertRuleResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateAlertRule(request: CreateAlertRuleRequest): Promise<CreateAlertRuleResponse> {
+export async function CreateAlertRule(
+  request: CreateAlertRuleRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateAlertRuleResponse> {
   const url = '/api/v1/audit/alert-rules';
 
-  const response = await httpClient.post<CreateAlertRuleResponse>(url, request);
+  const response = await httpClient.post<CreateAlertRuleResponse>(url, request, options);
   return response.data;
 }
 
@@ -200,14 +235,18 @@ export async function CreateAlertRule(request: CreateAlertRuleRequest): Promise<
  * HTTP: PUT /api/v1/audit/alert-rules/{ruleId}
  *
  * @param request - 请求参数 (UpdateAlertRuleRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateAlertRuleResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateAlertRule(request: UpdateAlertRuleRequest): Promise<UpdateAlertRuleResponse> {
+export async function UpdateAlertRule(
+  request: UpdateAlertRuleRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateAlertRuleResponse> {
   const url = `/api/v1/audit/alert-rules/${request.ruleId}`;
 
   const { ruleId, ...body } = request;
-  const response = await httpClient.put<UpdateAlertRuleResponse>(url, body);
+  const response = await httpClient.put<UpdateAlertRuleResponse>(url, body, options);
   return response.data;
 }
 
@@ -217,14 +256,16 @@ export async function UpdateAlertRule(request: UpdateAlertRuleRequest): Promise<
  * HTTP: DELETE /api/v1/audit/alert-rules/{ruleId}
  *
  * @param request - 请求参数 (DeleteAlertRuleRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteAlertRule(request: DeleteAlertRuleRequest): Promise<void> {
+export async function DeleteAlertRule(request: DeleteAlertRuleRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/audit/alert-rules/${request.ruleId}`;
 
   const { ruleId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -237,14 +278,19 @@ export async function DeleteAlertRule(request: DeleteAlertRuleRequest): Promise<
  * HTTP: GET /api/v1/audit/alert-rules/{ruleId}
  *
  * @param request - 请求参数 (GetAlertRuleRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetAlertRuleResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetAlertRule(request: GetAlertRuleRequest): Promise<GetAlertRuleResponse> {
+export async function GetAlertRule(
+  request: GetAlertRuleRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetAlertRuleResponse> {
   const url = `/api/v1/audit/alert-rules/${request.ruleId}`;
 
   const { ruleId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -258,13 +304,18 @@ export async function GetAlertRule(request: GetAlertRuleRequest): Promise<GetAle
  * HTTP: GET /api/v1/audit/alert-rules
  *
  * @param request - 请求参数 (ListAlertRulesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListAlertRulesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListAlertRules(request: ListAlertRulesRequest): Promise<ListAlertRulesResponse> {
+export async function ListAlertRules(
+  request: ListAlertRulesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListAlertRulesResponse> {
   const url = '/api/v1/audit/alert-rules';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -278,14 +329,18 @@ export async function ListAlertRules(request: ListAlertRulesRequest): Promise<Li
  * HTTP: POST /api/v1/audit/alert-rules/{ruleId}/enable
  *
  * @param request - 请求参数 (EnableAlertRuleRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<EnableAlertRuleResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function EnableAlertRule(request: EnableAlertRuleRequest): Promise<EnableAlertRuleResponse> {
+export async function EnableAlertRule(
+  request: EnableAlertRuleRequest,
+  options?: AxiosRequestConfig,
+): Promise<EnableAlertRuleResponse> {
   const url = `/api/v1/audit/alert-rules/${request.ruleId}/enable`;
 
   const { ruleId, ...body } = request;
-  const response = await httpClient.post<EnableAlertRuleResponse>(url, body);
+  const response = await httpClient.post<EnableAlertRuleResponse>(url, body, options);
   return response.data;
 }
 
@@ -295,14 +350,18 @@ export async function EnableAlertRule(request: EnableAlertRuleRequest): Promise<
  * HTTP: POST /api/v1/audit/alert-rules/{ruleId}/disable
  *
  * @param request - 请求参数 (DisableAlertRuleRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DisableAlertRuleResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DisableAlertRule(request: DisableAlertRuleRequest): Promise<DisableAlertRuleResponse> {
+export async function DisableAlertRule(
+  request: DisableAlertRuleRequest,
+  options?: AxiosRequestConfig,
+): Promise<DisableAlertRuleResponse> {
   const url = `/api/v1/audit/alert-rules/${request.ruleId}/disable`;
 
   const { ruleId, ...body } = request;
-  const response = await httpClient.post<DisableAlertRuleResponse>(url, body);
+  const response = await httpClient.post<DisableAlertRuleResponse>(url, body, options);
   return response.data;
 }
 
@@ -312,13 +371,18 @@ export async function DisableAlertRule(request: DisableAlertRuleRequest): Promis
  * HTTP: GET /api/v1/audit/alerts
  *
  * @param request - 请求参数 (ListAlertsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListAlertsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListAlerts(request: ListAlertsRequest): Promise<ListAlertsResponse> {
+export async function ListAlerts(
+  request: ListAlertsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListAlertsResponse> {
   const url = '/api/v1/audit/alerts';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -332,14 +396,16 @@ export async function ListAlerts(request: ListAlertsRequest): Promise<ListAlerts
  * HTTP: GET /api/v1/audit/alerts/{alertId}
  *
  * @param request - 请求参数 (GetAlertRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetAlertResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetAlert(request: GetAlertRequest): Promise<GetAlertResponse> {
+export async function GetAlert(request: GetAlertRequest, options?: AxiosRequestConfig): Promise<GetAlertResponse> {
   const url = `/api/v1/audit/alerts/${request.alertId}`;
 
   const { alertId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -353,14 +419,18 @@ export async function GetAlert(request: GetAlertRequest): Promise<GetAlertRespon
  * HTTP: POST /api/v1/audit/alerts/{alertId}/acknowledge
  *
  * @param request - 请求参数 (AcknowledgeAlertRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<AcknowledgeAlertResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function AcknowledgeAlert(request: AcknowledgeAlertRequest): Promise<AcknowledgeAlertResponse> {
+export async function AcknowledgeAlert(
+  request: AcknowledgeAlertRequest,
+  options?: AxiosRequestConfig,
+): Promise<AcknowledgeAlertResponse> {
   const url = `/api/v1/audit/alerts/${request.alertId}/acknowledge`;
 
   const { alertId, ...body } = request;
-  const response = await httpClient.post<AcknowledgeAlertResponse>(url, body);
+  const response = await httpClient.post<AcknowledgeAlertResponse>(url, body, options);
   return response.data;
 }
 
@@ -370,14 +440,18 @@ export async function AcknowledgeAlert(request: AcknowledgeAlertRequest): Promis
  * HTTP: POST /api/v1/audit/alerts/{alertId}/resolve
  *
  * @param request - 请求参数 (ResolveAlertRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ResolveAlertResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ResolveAlert(request: ResolveAlertRequest): Promise<ResolveAlertResponse> {
+export async function ResolveAlert(
+  request: ResolveAlertRequest,
+  options?: AxiosRequestConfig,
+): Promise<ResolveAlertResponse> {
   const url = `/api/v1/audit/alerts/${request.alertId}/resolve`;
 
   const { alertId, ...body } = request;
-  const response = await httpClient.post<ResolveAlertResponse>(url, body);
+  const response = await httpClient.post<ResolveAlertResponse>(url, body, options);
   return response.data;
 }
 

@@ -7,6 +7,59 @@ info:
     description: SpaceService 空间服务
     version: 0.0.1
 paths:
+    /api/v1/extapi/bcs/authorized-projects:
+        get:
+            tags:
+                - SpaceService
+            description: 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目（创建空间 / 补绑用，不依赖 spaceId）
+            operationId: SpaceService_ListAuthorizedBcsProjects
+            parameters:
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListAuthorizedBcsProjectsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/extapi/bkcc/businesses:
+        get:
+            tags:
+                - SpaceService
+            description: 搜索当前用户有权限的蓝鲸 CC 业务（创建空间选业务用，不依赖 spaceId）
+            operationId: SpaceService_SearchBkccBusinesses
+            parameters:
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SearchBkccBusinessesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/spaces:
         get:
             tags:
@@ -49,6 +102,10 @@ paths:
                   schema:
                     type: integer
                     format: int32
+                - name: name
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -226,6 +283,128 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/numbering:
+        get:
+            tags:
+                - SpaceService
+            description: 查询空间环境编号配置、号段列表与容量汇总（空间成员可读）
+            operationId: SpaceService_GetSpaceNumbering
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetSpaceNumberingResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - SpaceService
+            description: 更新空间环境编号开关、单环境上限与外部系统范围说明（仅平台管理员）
+            operationId: SpaceService_UpdateSpaceNumbering
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateSpaceNumberingRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateSpaceNumberingResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/numbering/ranges:
+        post:
+            tags:
+                - SpaceService
+            description: 在空间下追加新的专用环境号段（仅平台管理员）
+            operationId: SpaceService_CreateSpaceNumberRange
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateSpaceNumberRangeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateSpaceNumberRangeResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/numbering/ranges/{rangeId}:
+        patch:
+            tags:
+                - SpaceService
+            description: 暂停或恢复空间下的指定号段（仅平台管理员）
+            operationId: SpaceService_UpdateSpaceNumberRange
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: rangeId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateSpaceNumberRangeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateSpaceNumberRangeResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/spaces/{spaceId}/quota:
         put:
             tags:
@@ -319,6 +498,34 @@ paths:
                                 $ref: '#/components/schemas/Status'
 components:
     schemas:
+        BcsProject:
+            type: object
+            properties:
+                projectId:
+                    type: string
+                projectCode:
+                    type: string
+                projectName:
+                    type: string
+            description: BCS 容器项目（授权列表项）
+        BkccBusiness:
+            type: object
+            properties:
+                bkBizId:
+                    type: string
+                bkBizName:
+                    type: string
+                bkBizMaintainer:
+                    type: string
+                bkBizProductor:
+                    type: string
+                bkBizDeveloper:
+                    type: string
+                bkBizTester:
+                    type: string
+                level2BizId:
+                    type: string
+            description: 蓝鲸 CC 业务信息
         CheckSpaceQuotaRequest:
             type: object
             properties:
@@ -345,6 +552,38 @@ components:
                     type: integer
                     format: int32
             description: 校验空间配额响应
+        CreateSpaceBcsProject:
+            type: object
+            properties:
+                sourceType:
+                    type: string
+                projectCode:
+                    type: string
+                projectName:
+                    type: string
+            description: 创建空间时的 BCS 容器项目来源。省略整段即不指定。
+        CreateSpaceNumberRangeRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                startNumber:
+                    type: integer
+                    format: int32
+                endNumber:
+                    type: integer
+                    format: int32
+                verificationNote:
+                    type: string
+            description: 追加空间专用号段请求
+        CreateSpaceNumberRangeResponse:
+            type: object
+            properties:
+                range:
+                    $ref: '#/components/schemas/SpaceNumberRange'
+                summary:
+                    $ref: '#/components/schemas/SpaceNumberingSummary'
+            description: 追加空间专用号段响应
         CreateSpaceRequest:
             type: object
             properties:
@@ -365,12 +604,18 @@ components:
                 bkBizId:
                     type: integer
                     format: int32
+                bcsProject:
+                    $ref: '#/components/schemas/CreateSpaceBcsProject'
+                managers:
+                    type: array
+                    items:
+                        type: string
             description: 创建空间请求
         CreateSpaceResponse:
             type: object
             properties:
                 space:
-                    $ref: '#/components/schemas/Space'
+                    $ref: '#/components/schemas/SpaceDetail'
             description: 创建空间响应
         DisableSpaceRequest:
             type: object
@@ -384,7 +629,7 @@ components:
             type: object
             properties:
                 space:
-                    $ref: '#/components/schemas/Space'
+                    $ref: '#/components/schemas/SpaceDetail'
                 affectedEnvironments:
                     type: integer
                     format: int32
@@ -393,13 +638,25 @@ components:
             type: object
             properties:
                 space:
-                    $ref: '#/components/schemas/Space'
+                    $ref: '#/components/schemas/SpaceDetail'
             description: 启用空间响应
+        GetSpaceNumberingResponse:
+            type: object
+            properties:
+                config:
+                    $ref: '#/components/schemas/SpaceNumberingConfig'
+                ranges:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SpaceNumberRange'
+                summary:
+                    $ref: '#/components/schemas/SpaceNumberingSummary'
+            description: 查询空间编号配置响应
         GetSpaceResponse:
             type: object
             properties:
                 space:
-                    $ref: '#/components/schemas/Space'
+                    $ref: '#/components/schemas/SpaceDetail'
             description: 获取空间响应
         GetSpaceStatisticsResponse:
             type: object
@@ -420,6 +677,14 @@ components:
                     description: The type of the serialized message.
             additionalProperties: true
             description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        ListAuthorizedBcsProjectsResponse:
+            type: object
+            properties:
+                projects:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BcsProject'
+            description: 列出当前用户在指定业务下有权限的 BCS 项目响应
         ListSpacesResponse:
             type: object
             properties:
@@ -437,6 +702,17 @@ components:
                     type: integer
                     format: int32
             description: 查询空间列表响应
+        SearchBkccBusinessesResponse:
+            type: object
+            properties:
+                businesses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BkccBusiness'
+                count:
+                    type: integer
+                    format: int32
+            description: 搜索蓝鲸 CC 业务响应
         Space:
             type: object
             properties:
@@ -476,6 +752,124 @@ components:
                     type: integer
                     format: int32
             description: 空间信息
+        SpaceDetail:
+            type: object
+            properties:
+                id:
+                    type: string
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                status:
+                    type: string
+                owner:
+                    type: string
+                quota:
+                    $ref: '#/components/schemas/SpaceQuota'
+                statistics:
+                    $ref: '#/components/schemas/SpaceStatistics'
+                labels:
+                    type: object
+                    additionalProperties:
+                        type: string
+                createdBy:
+                    type: string
+                updatedBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                bkBizId:
+                    type: integer
+                    format: int32
+                bcsProjectCodes:
+                    type: array
+                    items:
+                        type: string
+            description: 空间详情
+        SpaceNumberRange:
+            type: object
+            properties:
+                rangeId:
+                    type: string
+                spaceId:
+                    type: string
+                startNumber:
+                    type: integer
+                    format: int32
+                endNumber:
+                    type: integer
+                    format: int32
+                enabled:
+                    type: boolean
+                verificationNote:
+                    type: string
+                totalCount:
+                    type: string
+                allocatedCount:
+                    type: string
+                remainingCount:
+                    type: string
+                createdBy:
+                    type: string
+                updatedBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                coolingCount:
+                    type: string
+                maxContiguousAvailable:
+                    type: string
+            description: 空间专用环境号段
+        SpaceNumberingConfig:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                enabled:
+                    type: boolean
+                maxCount:
+                    type: integer
+                    format: int32
+                externalScope:
+                    type: string
+                updatedBy:
+                    type: string
+                updatedAt:
+                    type: string
+                    format: date-time
+                canManage:
+                    type: boolean
+                cooldownSeconds:
+                    type: integer
+                    format: int32
+            description: 空间环境编号配置
+        SpaceNumberingSummary:
+            type: object
+            properties:
+                totalCount:
+                    type: string
+                allocatedCount:
+                    type: string
+                remainingCount:
+                    type: string
+                maxContiguousAvailable:
+                    type: string
+                coolingCount:
+                    type: string
+            description: 空间号段容量汇总
         SpaceQuota:
             type: object
             properties:
@@ -518,6 +912,46 @@ components:
                         $ref: '#/components/schemas/GoogleProtobufAny'
                     description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
             description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        UpdateSpaceNumberRangeRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                rangeId:
+                    type: string
+                enabled:
+                    type: boolean
+            description: 暂停/恢复空间号段请求
+        UpdateSpaceNumberRangeResponse:
+            type: object
+            properties:
+                range:
+                    $ref: '#/components/schemas/SpaceNumberRange'
+                summary:
+                    $ref: '#/components/schemas/SpaceNumberingSummary'
+            description: 暂停/恢复空间号段响应
+        UpdateSpaceNumberingRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                enabled:
+                    type: boolean
+                maxCount:
+                    type: integer
+                    format: int32
+                externalScope:
+                    type: string
+                cooldownSeconds:
+                    type: integer
+                    format: int32
+            description: 更新空间编号配置请求
+        UpdateSpaceNumberingResponse:
+            type: object
+            properties:
+                config:
+                    $ref: '#/components/schemas/SpaceNumberingConfig'
+            description: 更新空间编号配置响应
         UpdateSpaceQuotaRequest:
             type: object
             properties:
@@ -530,7 +964,7 @@ components:
             type: object
             properties:
                 space:
-                    $ref: '#/components/schemas/Space'
+                    $ref: '#/components/schemas/SpaceDetail'
             description: 更新空间配额响应
         UpdateSpaceRequest:
             type: object
@@ -555,7 +989,7 @@ components:
             type: object
             properties:
                 space:
-                    $ref: '#/components/schemas/Space'
+                    $ref: '#/components/schemas/SpaceDetail'
             description: 更新空间响应
 tags:
     - name: SpaceService

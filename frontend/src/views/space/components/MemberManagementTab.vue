@@ -1,7 +1,7 @@
 <template>
   <!-- 操作栏：新增成员 + Tab 筛选 + 查看权限模型 + 搜索框 -->
-  <div class="shrink-0 flex items-center justify-between mb-4">
-    <div class="flex items-center gap-2">
+  <div class="gov-toolbar shrink-0">
+    <div class="flex items-center flex-wrap gap-2">
       <bk-button
         v-bk-tooltips="{
           content: t('无权限'),
@@ -33,6 +33,7 @@
       </bk-radio-group>
 
       <bk-button
+        class="!text-[12px]"
         text
         theme="primary"
         @click="showPermissionDialog = true"
@@ -42,15 +43,15 @@
     </div>
     <bk-input
       v-model="searchKeyword"
-      class="!w-[360px]"
+      class="!w-[260px] max-w-full"
       clearable
       :placeholder="t('搜索用户名')"
       @clear="handleSearch"
       @enter="handleSearch"
     >
       <template #prefix>
-        <span class="flex text-[#c4c6cc] items-center pl-2">
-          <Search :size="14" />
+        <span class="flex text-[#979ba5] items-center pl-2">
+          <Search :size="13" />
         </span>
       </template>
     </bk-input>
@@ -62,20 +63,25 @@
     class="flex-1 min-h-0"
   >
     <Table
-      class="border border-[#cac9c9]"
+      class="text-xs"
       :data="members"
       hover
       :loading="isLoading"
       :max-height="maxHeight"
       :pagination="pagination"
       row-key="userId"
+      size="small"
       @page-change="onPageChange"
     >
       <TableColumn
         col-key="userName"
         min-width="160"
         :title="t('用户名')"
-      />
+      >
+        <template #default="{ row }">
+          <span class="font-semibold text-title">{{ row.userName }}</span>
+        </template>
+      </TableColumn>
 
       <TableColumn
         col-key="role"
@@ -87,7 +93,7 @@
             <bk-tag
               v-for="tag in getRoleTags(row.role)"
               :key="tag.code"
-              :theme="tag.theme"
+              :class="tag.class"
             >
               {{ tag.label }}
             </bk-tag>
@@ -117,9 +123,10 @@
               content: t('无权限'),
               disabled: canManageMembers,
             }"
+            class="!text-[12px]"
             :disabled="!canManageMembers"
             text
-            theme="primary"
+            theme="danger"
             @click="confirmDeleteMember(row)"
           >
             {{ t('删除成员') }}
@@ -188,6 +195,7 @@
   import { useI18n } from 'vue-i18n';
 
   import AddMemberSideSlider from './AddMemberSideSlider.vue';
+  import { getRoleTagClass } from './memberRoleTag';
   import PermissionModel from './PermissionModel.vue';
   import { CheckPermission, ListMembers, RemoveMember } from '@/api/memberservice/api';
   import { usePagination } from '@/composables/usePagination';
@@ -212,30 +220,25 @@
   }>();
 
   // 角色显示映射
-  const ROLE_DISPLAY_MAP = computed<Record<string, { description: string; label: string; theme: string }>>(() => ({
+  const ROLE_DISPLAY_MAP = computed<Record<string, { description: string; label: string }>>(() => ({
     space_admin: {
       label: t('空间管理员'),
-      theme: 'danger',
       description: t('拥有全部权限（角色描述）'),
     },
     env_admin: {
       label: t('环境管理员'),
-      theme: 'warning',
       description: t('可管理指定环境的所有资源，包括部署、配置和成员管理'),
     },
     developer: {
       label: t('开发者'),
-      theme: 'info',
       description: t('专注于应用开发和部署，可以创建和管理应用、部署环境，但无法管理空间和环境的配置'),
     },
     operator: {
       label: t('运维人员'),
-      theme: 'success',
       description: t('可执行运维操作，如组件启停、重启等'),
     },
     viewer: {
       label: t('只读用户'),
-      theme: '',
       description: t('仅可查看资源，不能进行任何修改操作'),
     },
   }));
@@ -307,16 +310,19 @@
   ]);
 
   const getRoleDisplay = (role: string) => {
-    return ROLE_DISPLAY_MAP.value[role] || { description: '', label: role, theme: '' };
+    return ROLE_DISPLAY_MAP.value[role] || { description: '', label: role };
   };
 
   /** 获取角色 tag 列表（支持一个成员展示多个角色标签） */
   const getRoleTags = (role: string) => {
     const display = ROLE_DISPLAY_MAP.value[role];
-    if (display) {
-      return [{ code: role, label: display.label, theme: display.theme }];
-    }
-    return [{ code: role, label: role, theme: '' }];
+    return [
+      {
+        code: role,
+        label: display?.label ?? role,
+        class: getRoleTagClass(role),
+      },
+    ];
   };
 
   const handleApiError = (e: unknown) => {

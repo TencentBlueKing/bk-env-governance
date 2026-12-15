@@ -10,7 +10,7 @@ paths:
   /api/v1/spaces:
     get:
       operationId: space_search
-      description: 查询空间列表，支持关键字、负责人、状态和业务 ID 等过滤条件。
+      description: 查询空间列表，支持名称等值、负责人、状态和业务 ID 等过滤条件。
       tags:
         - space
       parameters:
@@ -76,6 +76,13 @@ paths:
             type: integer
           description: CMDB 业务 ID 过滤。
           example: 2001
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 空间名称等值过滤。
+          example: demo-space
       responses:
         '200':
           description: 成功返回空间列表。

@@ -66,10 +66,14 @@ type EnvironmentService interface {
 	GetEnvironmentTopology(ctx context.Context, in *GetEnvironmentTopologyRequest, opts ...client.CallOption) (*GetEnvironmentTopologyResponse, error)
 	// 保存环境画布（批量保存组件变更）
 	SaveCanvas(ctx context.Context, in *SaveCanvasRequest, opts ...client.CallOption) (*SaveCanvasResponse, error)
+	// 列出可用的生命周期 Hook 模板（含 JSON Schema，按组件类型与触发点过滤）
+	ListLifecycleHookTemplates(ctx context.Context, in *ListLifecycleHookTemplatesRequest, opts ...client.CallOption) (*ListLifecycleHookTemplatesResponse, error)
+	// 列出空间已关联的 BCS 容器项目（供创建环境时引用）
+	ListBcsProjects(ctx context.Context, in *ListBcsProjectsRequest, opts ...client.CallOption) (*ListBcsProjectsResponse, error)
 	// 将环境导出为声明式 YAML manifest
 	ExportEnvironment(ctx context.Context, in *ExportEnvironmentRequest, opts ...client.CallOption) (*ExportEnvironmentResponse, error)
-	// 从 YAML manifest 在目标空间创建新环境
-	ImportEnvironment(ctx context.Context, in *ImportEnvironmentRequest, opts ...client.CallOption) (*ImportEnvironmentResponse, error)
+	// 声明式应用环境期望状态
+	ApplyEnvironment(ctx context.Context, in *ApplyEnvironmentRequest, opts ...client.CallOption) (*ApplyEnvironmentResponse, error)
 	// 同步环境状态
 	SyncEnvironmentStatus(ctx context.Context, in *SyncEnvironmentStatusRequest, opts ...client.CallOption) (*SyncEnvironmentStatusResponse, error)
 	// 获取环境统计
@@ -280,6 +284,26 @@ func (c *environmentService) SaveCanvas(ctx context.Context, in *SaveCanvasReque
 	return out, nil
 }
 
+func (c *environmentService) ListLifecycleHookTemplates(ctx context.Context, in *ListLifecycleHookTemplatesRequest, opts ...client.CallOption) (*ListLifecycleHookTemplatesResponse, error) {
+	req := c.c.NewRequest(c.name, "EnvironmentService.ListLifecycleHookTemplates", in)
+	out := new(ListLifecycleHookTemplatesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *environmentService) ListBcsProjects(ctx context.Context, in *ListBcsProjectsRequest, opts ...client.CallOption) (*ListBcsProjectsResponse, error) {
+	req := c.c.NewRequest(c.name, "EnvironmentService.ListBcsProjects", in)
+	out := new(ListBcsProjectsResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *environmentService) ExportEnvironment(ctx context.Context, in *ExportEnvironmentRequest, opts ...client.CallOption) (*ExportEnvironmentResponse, error) {
 	req := c.c.NewRequest(c.name, "EnvironmentService.ExportEnvironment", in)
 	out := new(ExportEnvironmentResponse)
@@ -290,9 +314,9 @@ func (c *environmentService) ExportEnvironment(ctx context.Context, in *ExportEn
 	return out, nil
 }
 
-func (c *environmentService) ImportEnvironment(ctx context.Context, in *ImportEnvironmentRequest, opts ...client.CallOption) (*ImportEnvironmentResponse, error) {
-	req := c.c.NewRequest(c.name, "EnvironmentService.ImportEnvironment", in)
-	out := new(ImportEnvironmentResponse)
+func (c *environmentService) ApplyEnvironment(ctx context.Context, in *ApplyEnvironmentRequest, opts ...client.CallOption) (*ApplyEnvironmentResponse, error) {
+	req := c.c.NewRequest(c.name, "EnvironmentService.ApplyEnvironment", in)
+	out := new(ApplyEnvironmentResponse)
 	err := c.c.Call(ctx, req, out, opts...)
 	if err != nil {
 		return nil, err
@@ -467,10 +491,14 @@ type EnvironmentServiceHandler interface {
 	GetEnvironmentTopology(context.Context, *GetEnvironmentTopologyRequest, *GetEnvironmentTopologyResponse) error
 	// 保存环境画布（批量保存组件变更）
 	SaveCanvas(context.Context, *SaveCanvasRequest, *SaveCanvasResponse) error
+	// 列出可用的生命周期 Hook 模板（含 JSON Schema，按组件类型与触发点过滤）
+	ListLifecycleHookTemplates(context.Context, *ListLifecycleHookTemplatesRequest, *ListLifecycleHookTemplatesResponse) error
+	// 列出空间已关联的 BCS 容器项目（供创建环境时引用）
+	ListBcsProjects(context.Context, *ListBcsProjectsRequest, *ListBcsProjectsResponse) error
 	// 将环境导出为声明式 YAML manifest
 	ExportEnvironment(context.Context, *ExportEnvironmentRequest, *ExportEnvironmentResponse) error
-	// 从 YAML manifest 在目标空间创建新环境
-	ImportEnvironment(context.Context, *ImportEnvironmentRequest, *ImportEnvironmentResponse) error
+	// 声明式应用环境期望状态
+	ApplyEnvironment(context.Context, *ApplyEnvironmentRequest, *ApplyEnvironmentResponse) error
 	// 同步环境状态
 	SyncEnvironmentStatus(context.Context, *SyncEnvironmentStatusRequest, *SyncEnvironmentStatusResponse) error
 	// 获取环境统计
@@ -518,8 +546,10 @@ func RegisterEnvironmentServiceHandler(s server.Server, hdlr EnvironmentServiceH
 		ListEnvironmentComponents(ctx context.Context, in *ListEnvironmentComponentsRequest, out *ListEnvironmentComponentsResponse) error
 		GetEnvironmentTopology(ctx context.Context, in *GetEnvironmentTopologyRequest, out *GetEnvironmentTopologyResponse) error
 		SaveCanvas(ctx context.Context, in *SaveCanvasRequest, out *SaveCanvasResponse) error
+		ListLifecycleHookTemplates(ctx context.Context, in *ListLifecycleHookTemplatesRequest, out *ListLifecycleHookTemplatesResponse) error
+		ListBcsProjects(ctx context.Context, in *ListBcsProjectsRequest, out *ListBcsProjectsResponse) error
 		ExportEnvironment(ctx context.Context, in *ExportEnvironmentRequest, out *ExportEnvironmentResponse) error
-		ImportEnvironment(ctx context.Context, in *ImportEnvironmentRequest, out *ImportEnvironmentResponse) error
+		ApplyEnvironment(ctx context.Context, in *ApplyEnvironmentRequest, out *ApplyEnvironmentResponse) error
 		SyncEnvironmentStatus(ctx context.Context, in *SyncEnvironmentStatusRequest, out *SyncEnvironmentStatusResponse) error
 		GetEnvironmentStatistics(ctx context.Context, in *GetEnvironmentStatisticsRequest, out *GetEnvironmentStatisticsResponse) error
 		RegisterTemplate(ctx context.Context, in *RegisterTemplateRequest, out *RegisterTemplateResponse) error
@@ -613,12 +643,20 @@ func (h *environmentServiceHandler) SaveCanvas(ctx context.Context, in *SaveCanv
 	return h.EnvironmentServiceHandler.SaveCanvas(ctx, in, out)
 }
 
+func (h *environmentServiceHandler) ListLifecycleHookTemplates(ctx context.Context, in *ListLifecycleHookTemplatesRequest, out *ListLifecycleHookTemplatesResponse) error {
+	return h.EnvironmentServiceHandler.ListLifecycleHookTemplates(ctx, in, out)
+}
+
+func (h *environmentServiceHandler) ListBcsProjects(ctx context.Context, in *ListBcsProjectsRequest, out *ListBcsProjectsResponse) error {
+	return h.EnvironmentServiceHandler.ListBcsProjects(ctx, in, out)
+}
+
 func (h *environmentServiceHandler) ExportEnvironment(ctx context.Context, in *ExportEnvironmentRequest, out *ExportEnvironmentResponse) error {
 	return h.EnvironmentServiceHandler.ExportEnvironment(ctx, in, out)
 }
 
-func (h *environmentServiceHandler) ImportEnvironment(ctx context.Context, in *ImportEnvironmentRequest, out *ImportEnvironmentResponse) error {
-	return h.EnvironmentServiceHandler.ImportEnvironment(ctx, in, out)
+func (h *environmentServiceHandler) ApplyEnvironment(ctx context.Context, in *ApplyEnvironmentRequest, out *ApplyEnvironmentResponse) error {
+	return h.EnvironmentServiceHandler.ApplyEnvironment(ctx, in, out)
 }
 
 func (h *environmentServiceHandler) SyncEnvironmentStatus(ctx context.Context, in *SyncEnvironmentStatusRequest, out *SyncEnvironmentStatusResponse) error {
@@ -671,4 +709,154 @@ func (h *environmentServiceHandler) GetPendingChanges(ctx context.Context, in *G
 
 func (h *environmentServiceHandler) DiscardConfigDraft(ctx context.Context, in *DiscardConfigDraftRequest, out *DiscardConfigDraftResponse) error {
 	return h.EnvironmentServiceHandler.DiscardConfigDraft(ctx, in, out)
+}
+
+// Client API for ConfigSetService service
+
+type ConfigSetService interface {
+	// 创建配置集（写入第 1 版）
+	CreateConfigSet(ctx context.Context, in *CreateConfigSetRequest, opts ...client.CallOption) (*CreateConfigSetResponse, error)
+	// 更新配置集：校验期望版本号；文件有变化时新增版本，只改展示名或描述时只更新主表
+	UpdateConfigSet(ctx context.Context, in *UpdateConfigSetRequest, opts ...client.CallOption) (*UpdateConfigSetResponse, error)
+	// 查询配置集：元数据与当前文件快照
+	GetConfigSet(ctx context.Context, in *GetConfigSetRequest, opts ...client.CallOption) (*GetConfigSetResponse, error)
+	// 分页查询配置集列表（不含正文）
+	ListConfigSets(ctx context.Context, in *ListConfigSetsRequest, opts ...client.CallOption) (*ListConfigSetsResponse, error)
+	// 删除配置集：存在引用时拒绝，无引用时硬删除
+	DeleteConfigSet(ctx context.Context, in *DeleteConfigSetRequest, opts ...client.CallOption) (*emptypb.Empty, error)
+	// 查询引用该配置集的组件（按环境 / 组件去重）
+	ListConfigSetReferences(ctx context.Context, in *ListConfigSetReferencesRequest, opts ...client.CallOption) (*ListConfigSetReferencesResponse, error)
+}
+
+type configSetService struct {
+	c    client.Client
+	name string
+}
+
+func NewConfigSetService(name string, c client.Client) ConfigSetService {
+	return &configSetService{
+		c:    c,
+		name: name,
+	}
+}
+
+func (c *configSetService) CreateConfigSet(ctx context.Context, in *CreateConfigSetRequest, opts ...client.CallOption) (*CreateConfigSetResponse, error) {
+	req := c.c.NewRequest(c.name, "ConfigSetService.CreateConfigSet", in)
+	out := new(CreateConfigSetResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetService) UpdateConfigSet(ctx context.Context, in *UpdateConfigSetRequest, opts ...client.CallOption) (*UpdateConfigSetResponse, error) {
+	req := c.c.NewRequest(c.name, "ConfigSetService.UpdateConfigSet", in)
+	out := new(UpdateConfigSetResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetService) GetConfigSet(ctx context.Context, in *GetConfigSetRequest, opts ...client.CallOption) (*GetConfigSetResponse, error) {
+	req := c.c.NewRequest(c.name, "ConfigSetService.GetConfigSet", in)
+	out := new(GetConfigSetResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetService) ListConfigSets(ctx context.Context, in *ListConfigSetsRequest, opts ...client.CallOption) (*ListConfigSetsResponse, error) {
+	req := c.c.NewRequest(c.name, "ConfigSetService.ListConfigSets", in)
+	out := new(ListConfigSetsResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetService) DeleteConfigSet(ctx context.Context, in *DeleteConfigSetRequest, opts ...client.CallOption) (*emptypb.Empty, error) {
+	req := c.c.NewRequest(c.name, "ConfigSetService.DeleteConfigSet", in)
+	out := new(emptypb.Empty)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetService) ListConfigSetReferences(ctx context.Context, in *ListConfigSetReferencesRequest, opts ...client.CallOption) (*ListConfigSetReferencesResponse, error) {
+	req := c.c.NewRequest(c.name, "ConfigSetService.ListConfigSetReferences", in)
+	out := new(ListConfigSetReferencesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Server API for ConfigSetService service
+
+type ConfigSetServiceHandler interface {
+	// 创建配置集（写入第 1 版）
+	CreateConfigSet(context.Context, *CreateConfigSetRequest, *CreateConfigSetResponse) error
+	// 更新配置集：校验期望版本号；文件有变化时新增版本，只改展示名或描述时只更新主表
+	UpdateConfigSet(context.Context, *UpdateConfigSetRequest, *UpdateConfigSetResponse) error
+	// 查询配置集：元数据与当前文件快照
+	GetConfigSet(context.Context, *GetConfigSetRequest, *GetConfigSetResponse) error
+	// 分页查询配置集列表（不含正文）
+	ListConfigSets(context.Context, *ListConfigSetsRequest, *ListConfigSetsResponse) error
+	// 删除配置集：存在引用时拒绝，无引用时硬删除
+	DeleteConfigSet(context.Context, *DeleteConfigSetRequest, *emptypb.Empty) error
+	// 查询引用该配置集的组件（按环境 / 组件去重）
+	ListConfigSetReferences(context.Context, *ListConfigSetReferencesRequest, *ListConfigSetReferencesResponse) error
+}
+
+func RegisterConfigSetServiceHandler(s server.Server, hdlr ConfigSetServiceHandler, opts ...server.HandlerOption) error {
+	type configSetService interface {
+		CreateConfigSet(ctx context.Context, in *CreateConfigSetRequest, out *CreateConfigSetResponse) error
+		UpdateConfigSet(ctx context.Context, in *UpdateConfigSetRequest, out *UpdateConfigSetResponse) error
+		GetConfigSet(ctx context.Context, in *GetConfigSetRequest, out *GetConfigSetResponse) error
+		ListConfigSets(ctx context.Context, in *ListConfigSetsRequest, out *ListConfigSetsResponse) error
+		DeleteConfigSet(ctx context.Context, in *DeleteConfigSetRequest, out *emptypb.Empty) error
+		ListConfigSetReferences(ctx context.Context, in *ListConfigSetReferencesRequest, out *ListConfigSetReferencesResponse) error
+	}
+	type ConfigSetService struct {
+		configSetService
+	}
+	h := &configSetServiceHandler{hdlr}
+	return s.Handle(s.NewHandler(&ConfigSetService{h}, opts...))
+}
+
+type configSetServiceHandler struct {
+	ConfigSetServiceHandler
+}
+
+func (h *configSetServiceHandler) CreateConfigSet(ctx context.Context, in *CreateConfigSetRequest, out *CreateConfigSetResponse) error {
+	return h.ConfigSetServiceHandler.CreateConfigSet(ctx, in, out)
+}
+
+func (h *configSetServiceHandler) UpdateConfigSet(ctx context.Context, in *UpdateConfigSetRequest, out *UpdateConfigSetResponse) error {
+	return h.ConfigSetServiceHandler.UpdateConfigSet(ctx, in, out)
+}
+
+func (h *configSetServiceHandler) GetConfigSet(ctx context.Context, in *GetConfigSetRequest, out *GetConfigSetResponse) error {
+	return h.ConfigSetServiceHandler.GetConfigSet(ctx, in, out)
+}
+
+func (h *configSetServiceHandler) ListConfigSets(ctx context.Context, in *ListConfigSetsRequest, out *ListConfigSetsResponse) error {
+	return h.ConfigSetServiceHandler.ListConfigSets(ctx, in, out)
+}
+
+func (h *configSetServiceHandler) DeleteConfigSet(ctx context.Context, in *DeleteConfigSetRequest, out *emptypb.Empty) error {
+	return h.ConfigSetServiceHandler.DeleteConfigSet(ctx, in, out)
+}
+
+func (h *configSetServiceHandler) ListConfigSetReferences(ctx context.Context, in *ListConfigSetReferencesRequest, out *ListConfigSetReferencesResponse) error {
+	return h.ConfigSetServiceHandler.ListConfigSetReferences(ctx, in, out)
 }

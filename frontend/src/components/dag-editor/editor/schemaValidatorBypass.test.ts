@@ -126,11 +126,12 @@ describe('schemaValidatorBypass', () => {
     };
 
     const patched = patchSchemaStringValidatorRules(schema);
-    const nestedRule = ((((patched.properties?.nested?.properties as Record<string, JSONSchema>)?.cluster as JSONSchema)
-      ?.['ui:rules'] || []) as Array<Record<string, unknown>>)[0];
-    const listRule = ((((patched.properties?.list?.items as JSONSchema) || {})['ui:rules'] || []) as Array<
-      Record<string, unknown>
-    >)[0];
+    const nestedRule = (((
+      (patched.properties?.nested?.properties as Record<string, JSONSchema>)?.cluster as JSONSchema
+    )?.['ui:rules'] as Array<Record<string, unknown>> | undefined) ?? [])[0];
+    const listRule = (((patched.properties?.list?.items as JSONSchema)?.['ui:rules'] as
+      | Array<Record<string, unknown>>
+      | undefined) ?? [])[0];
 
     expect(typeof nestedRule?.validator).toBe('function');
     expect(typeof listRule?.validator).toBe('function');
@@ -210,6 +211,27 @@ describe('schemaValidatorBypass', () => {
     expect(rules[0]?.validator).toBe('{{ customValidate($self.value) }}');
   });
 
+  it('数组项默认不展示索引标题', () => {
+    const schema: JSONSchema = {
+      type: 'object',
+      properties: {
+        project_managers: {
+          type: 'array',
+          title: '项目负责人',
+          items: {
+            type: 'string',
+          },
+        },
+      },
+    };
+
+    const patched = patchSchemaForSchemaForm(schema);
+    const item = (patched.properties?.project_managers as JSONSchema).items as JSONSchema;
+
+    expect(item['ui:props']).toMatchObject({ showTitle: false });
+    expect((schema.properties?.project_managers?.items as JSONSchema)?.['ui:props']).toBeUndefined();
+  });
+
   it('showIndex 为 false 的数组不应展示数组项索引标题', () => {
     const schema: JSONSchema = {
       type: 'object',
@@ -231,5 +253,26 @@ describe('schemaValidatorBypass', () => {
 
     expect(item['ui:props']).toMatchObject({ showTitle: false });
     expect((schema.properties?.nodes?.items as JSONSchema)?.['ui:props']).toBeUndefined();
+  });
+
+  it('仅当 showIndex 为 true 时保留数组项索引标题', () => {
+    const schema: JSONSchema = {
+      type: 'object',
+      properties: {
+        steps: {
+          type: 'array',
+          title: '步骤',
+          showIndex: true,
+          items: {
+            type: 'string',
+          },
+        },
+      },
+    };
+
+    const patched = patchSchemaForSchemaForm(schema);
+    const item = (patched.properties?.steps as JSONSchema).items as JSONSchema;
+
+    expect(item['ui:props']).toBeUndefined();
   });
 });

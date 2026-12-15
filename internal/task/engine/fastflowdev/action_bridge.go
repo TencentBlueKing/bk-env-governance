@@ -116,6 +116,7 @@ func (a *componentInstanceBridgeAction) Run(ctx run.ExecuteContext, params inter
 }
 
 func (a *componentInstanceBridgeAction) RunBefore(ctx run.ExecuteContext, params interface{}) error {
+	ctx.Trace(stepStartTrace)
 	act, err := a.getAction()
 	if err != nil {
 		return err

@@ -1,0 +1,85 @@
+openapi: 3.0.3
+info:
+  title: 空间级 BKRepo 只读代理
+  version: 1.0.0
+  description: 使用当前空间的 generic 凭证只读列举空间绑定 BKRepo 目录节点或读取受限大小文件。
+paths:
+  /api/v1/spaces/{spaceId}/bkrepo/nodes:
+    get:
+      operationId: space_bkrepo_nodes
+      description: 分页列举空间绑定 BKRepo 仓库指定目录下的节点。
+      parameters:
+        - &space {name: spaceId, in: path, required: true, schema: {type: string}}
+        - &credential {name: credentialId, in: query, required: true, schema: {type: string}}
+        - &project {name: project, in: query, required: true, schema: {type: string}}
+        - &repo {name: repo, in: query, required: true, schema: {type: string}}
+        - &path {name: path, in: query, schema: {type: string, default: "/"}}
+        - {name: folderOnly, in: query, schema: {type: boolean, default: false}}
+        - {name: pageNumber, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 20}}
+      responses:
+        '200':
+          description: BKRepo 目录分页结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      nodes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name: {type: string}
+                            folder: {type: boolean}
+                      pageNumber: {type: integer}
+                      pageSize: {type: integer}
+                      total: {type: integer}
+      x-bk-apigateway-resource: &resource
+        isPublic: false
+        allowApplyPermission: false
+        matchSubpath: false
+        enableWebsocket: false
+        pluginConfigs: []
+        authConfig:
+          userVerifiedRequired: true
+          appVerifiedRequired: true
+          resourcePermissionRequired: true
+        backend: &backend
+          name: default
+          method: get
+          path: /api/v1/spaces/{spaceId}/bkrepo/nodes
+          matchSubpath: false
+          timeout: 0
+  /api/v1/spaces/{spaceId}/bkrepo/file:
+    get:
+      operationId: space_bkrepo_file
+      description: 读取空间绑定 BKRepo 仓库中指定路径的受限大小文件（上限 4MiB）。
+      parameters:
+        - *space
+        - *credential
+        - *project
+        - *repo
+        - {name: path, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 只读文件内容。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [path, content]
+                    properties:
+                      path: {type: string}
+                      content: {type: string}
+      x-bk-apigateway-resource:
+        <<: *resource
+        backend:
+          <<: *backend
+          path: /api/v1/spaces/{spaceId}/bkrepo/file

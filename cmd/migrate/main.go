@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/Tencent/bk-env-governance/pkg/config"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	"github.com/Tencent/bk-env-governance/pkg/store/mysql"
+	"github.com/Tencent/bk-env-governance/pkg/store/taskengine"
 )
 
 // migrateComponentSpaceIDToString migrates component_templates and component_instances
@@ -110,10 +112,20 @@ func main() {
 		&model.Space{},
 		&model.Member{},
 		&model.Role{},
+		&model.SpaceBcsProject{},
+		&model.IAMGradeManager{},
+		&model.IAMRole{},
 		&model.Environment{},
 		&model.EnvironmentTemplate{},
+		&model.SpaceEnvironmentNumbering{},
+		&model.EnvironmentNumberRange{},
+		&model.EnvironmentNumberBinding{},
+		&model.EnvironmentNumberBindingHistory{},
 		&model.ComponentTemplate{},
 		&model.ComponentInstance{},
+		&model.ComponentSubResource{},
+		&model.ConfigSet{},
+		&model.ConfigSetVersion{},
 		&model.Variable{},
 		&model.VariableHistory{},
 		&model.AuditLog{},
@@ -127,6 +139,8 @@ func main() {
 		&model.PluginInstance{},
 		&model.PluginCallLog{},
 		&model.TaskEngineMetadata{},
+		&model.HookExecutionLog{},
+		&model.UserAccessToken{},
 	); err != nil {
 		// Error 1050: Table already exists — safe to ignore during idempotent re-runs
 		// (e.g. reused containers in E2E). AutoMigrate is additive so existing tables are fine.
@@ -138,42 +152,19 @@ func main() {
 		}
 	}
 
+	skipped, err := taskengine.BackfillListFields(context.Background(), mysqlClient.DB())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "回填任务列表索引失败: %v\n", err)
+		os.Exit(1)
+	}
+	if skipped > 0 {
+		fmt.Printf("有 %d 个历史任务无法确认归属，仅支持按任务 ID 查询\n", skipped)
+	}
+
 	if err := seedCredentialTypes(mysqlClient.DB()); err != nil {
 		fmt.Fprintf(os.Stderr, "seed credential types failed: %v\n", err)
 		os.Exit(1)
 	}
 
 	fmt.Println("Database migration completed successfully!")
-}
-
-// seedCredentialTypes 幂等插入内置凭证类型，至少保证 generic 可用于 e2e 与本地开发。
-func seedCredentialTypes(db *gorm.DB) error {
-	genericSchema := "{\n" +
-		`  "type": "object",` + "\n" +
-		`  "required": ["value"],` + "\n" +
-		`  "properties": {` + "\n" +
-		`    "key": {` + "\n" +
-		`      "type": "string",` + "\n" +
-		`      "title": "密钥名",` + "\n" +
-		`      "description": "密钥标识名称"` + "\n" +
-		`    },` + "\n" +
-		`    "value": {` + "\n" +
-		`      "type": "string",` + "\n" +
-		`      "title": "密钥值",` + "\n" +
-		`      "description": "密钥值",` + "\n" +
-		`      "sensitive": true` + "\n" +
-		`    }` + "\n" +
-		`  }` + "\n" +
-		"}"
-	generic := &model.CredentialType{
-		Code:        "generic",
-		Name:        "通用密钥",
-		Description: "通用密钥/Token凭证",
-		Provider:    "",
-		Schema:      model.JSON(genericSchema),
-		Icon:        "/icons/key.svg",
-		IsSystem:    true,
-	}
-	result := db.Where("code = ?", generic.Code).FirstOrCreate(generic)
-	return result.Error
 }

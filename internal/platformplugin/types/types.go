@@ -7,6 +7,8 @@
 //   - MySQL: 依托 K8S 集群的 Percona XtraDB Cluster CR 资源
 package types
 
+import pkgplugin "github.com/Tencent/bk-env-governance/pkg/plugin"
+
 // ComponentType 组件类型常量
 type ComponentType string
 
@@ -35,6 +37,16 @@ const (
 	ComponentTypeKafka ComponentType = "kafka"
 	// ComponentTypeCVM 腾讯云虚拟机组件（基于 bk-hcm，异步工单模式）
 	ComponentTypeCVM ComponentType = "cvm"
+	// ComponentTypeTargetGroup CLB 目标组组件（基于 bk-hcm）
+	ComponentTypeTargetGroup ComponentType = "target_group"
+	// ComponentTypeListener CLB 监听器组件（基于 bk-hcm）
+	ComponentTypeListener ComponentType = "listener"
+	// ComponentTypeTcaplus Tcaplus 区表组件（基于 bkrepo 表结构包与 Tcaplus OMS）
+	ComponentTypeTcaplus ComponentType = "tcaplus"
+	// ComponentTypeSandbox 沙箱（PVM MicroVM）组件（基于 BCS SandboxInstance CRD）
+	ComponentTypeSandbox ComponentType = "sandbox"
+	// ComponentTypeBinaryApp 二进制应用组件（部署在 cvm / sandbox 载体上）
+	ComponentTypeBinaryApp ComponentType = "binary_app"
 )
 
 // SupportedComponents 支持的组件列表
@@ -44,6 +56,22 @@ var SupportedComponents = []ComponentType{
 	ComponentTypeEtcd,
 	ComponentTypeMySQL,
 	ComponentTypeHelmRelease,
+	ComponentTypeUDNS,
+	ComponentTypeCLB,
+	ComponentTypeCOS,
+	ComponentTypeGSLB,
+	ComponentTypeRedis,
+	ComponentTypeKafka,
+	ComponentTypeES,
+	ComponentTypeCVM,
+	ComponentTypeTargetGroup,
+	ComponentTypeListener,
+	ComponentTypeTcaplus,
+	ComponentTypeRainbowApp,
+	ComponentTypeRainbowEnv,
+	ComponentTypeMySQLAccount,
+	ComponentTypeSandbox,
+	ComponentTypeBinaryApp,
 }
 
 // ActionType 操作类型常量
@@ -84,18 +112,23 @@ const (
 	InstanceTypeImported InstanceType = "imported"
 	// InstanceTypeDerived 从共享组件派生的实例，拥有独立的隔离配置，共享物理资源
 	InstanceTypeDerived InstanceType = "derived"
+	// InstanceTypeReference 环境引用实例：绑定同空间的空间级公共组件，共享其云资源，只管理本实例声明的策略
+	InstanceTypeReference InstanceType = "reference"
 )
 
-// ProviderType 组件提供者类型
-// 标识组件由哪个服务商/系统提供
+// ProviderType 组件提供者类型。
+// 插件路由键为 (provider, component_type)；同一 component_type 可有多种 provider 实现。
 type ProviderType string
 
 const (
-	// ProviderSystem 平台内置组件
+	// ProviderSystem 平台内置组件（platform-plugin 默认实现，未指定 provider 时回退到此值）
 	ProviderSystem ProviderType = "system"
-	// ProviderDBM 蓝鲸 DBM 提供的数据库组件
+	// ProviderDBM 蓝鲸 DBM 托管的数据库组件。
+	// 与 ProviderSystem 下同名 component_type（如 mysql、redis、kafka）并列存在：
+	// system 版走 K8s Operator 等自建渠道，dbm 版走 DBM 工单 API，生命周期与依赖完全不同，
+	// 故单独拆分 provider，而非归入 ProviderSystem。
 	ProviderDBM ProviderType = "dbm"
-	// ProviderLocal 本地集群（通过 kubeconfig 直连）
+	// ProviderLocal 本地集群（通过 kubeconfig 直连，与 BCS 托管的 cluster+system 并列）
 	ProviderLocal ProviderType = "local"
 )
 
@@ -126,6 +159,13 @@ type LocalClusterConfig struct {
 	ClusterName string `json:"cluster_name,omitempty" mapstructure:"cluster_name"`
 }
 
+const (
+	// ClusterModeIndependent 独立集群
+	ClusterModeIndependent = "independent"
+	// ClusterModeShared 共享集群
+	ClusterModeShared = "shared"
+)
+
 // NamespaceConfig 命名空间配置
 // K8S 原生 Namespace 资源的创建/管理配置
 type NamespaceConfig struct {
@@ -133,6 +173,12 @@ type NamespaceConfig struct {
 	ClusterID string `json:"cluster_id" mapstructure:"cluster_id" validate:"required"`
 	// Name 命名空间名称，需符合 DNS-1123 规范
 	Name string `json:"name" mapstructure:"name" validate:"required"`
+	// ClusterMode 集群模式
+	ClusterMode string `json:"cluster_mode" mapstructure:"cluster_mode"`
+	// BcsProjectCode BCS 项目标识
+	BcsProjectCode string `json:"bcs_project_code,omitempty" mapstructure:"bcs_project_code"`
+	// Creator 组件创建人
+	Creator string `json:"creator,omitempty" mapstructure:"creator"`
 	// Labels 命名空间标签
 	Labels map[string]string `json:"labels,omitempty" mapstructure:"labels"`
 	// Annotations 命名空间注解
@@ -235,6 +281,9 @@ type GSLBConfig struct {
 	Cname           string          `json:"cname,omitempty" mapstructure:"cname"`
 	IdcList         []GSLBIdcConfig `json:"idc_list" mapstructure:"idc_list"`
 	RRList          []GSLBRRConfig  `json:"rr_list" mapstructure:"rr_list"`
+	// EnableCountryBlock 是否自动补齐制裁国家封禁解析。
+	// 指针类型用于区分「未填」（nil，回退平台开关）与「显式关闭」（false）。
+	EnableCountryBlock *bool `json:"enable_country_block,omitempty" mapstructure:"enable_country_block"`
 }
 
 // GSLBIdcConfig GSLB IDC 配置
@@ -319,23 +368,31 @@ type LabelConfig struct {
 
 // CLBConfig CLB 创建配置（对应 InputSchema，支持 INTERNAL / OPEN）
 type CLBConfig struct {
-	BkBizID                  int64  `json:"bk_biz_id" mapstructure:"bk_biz_id" validate:"required"`
-	Applicant                string `json:"applicant,omitempty" mapstructure:"applicant"`
-	Region                   string `json:"region" mapstructure:"region" validate:"required"`
-	Name                     string `json:"name" mapstructure:"name" validate:"required,max=60"`
-	LoadBalancerType         string `json:"load_balancer_type,omitempty" mapstructure:"load_balancer_type"`
-	CloudVpcID               string `json:"cloud_vpc_id" mapstructure:"cloud_vpc_id" validate:"required"`
-	CloudSubnetID            string `json:"cloud_subnet_id,omitempty" mapstructure:"cloud_subnet_id"`
-	Zones                    string `json:"zones,omitempty" mapstructure:"zones"`
-	BackupZones              string `json:"backup_zones,omitempty" mapstructure:"backup_zones"`
-	LoadBalancerPassToTarget bool   `json:"load_balancer_pass_to_target" mapstructure:"load_balancer_pass_to_target"`
-	SLAType                  string `json:"sla_type,omitempty" mapstructure:"sla_type"`
-	RequireCount             int    `json:"require_count" mapstructure:"require_count"`
-	Memo                     string `json:"memo,omitempty" mapstructure:"memo" validate:"max=255"`
+	BkBizID                  int64    `json:"bk_biz_id" mapstructure:"bk_biz_id" validate:"required"`
+	Applicant                string   `json:"applicant,omitempty" mapstructure:"applicant"`
+	Region                   string   `json:"region" mapstructure:"region" validate:"required"`
+	Name                     string   `json:"name" mapstructure:"name" validate:"required,max=60"`
+	LoadBalancerType         string   `json:"load_balancer_type,omitempty" mapstructure:"load_balancer_type"`
+	CloudVpcID               string   `json:"cloud_vpc_id" mapstructure:"cloud_vpc_id" validate:"required"`
+	CloudSubnetID            string   `json:"cloud_subnet_id,omitempty" mapstructure:"cloud_subnet_id"`
+	Zones                    []string `json:"zones,omitempty" mapstructure:"zones"`
+	BackupZones              []string `json:"backup_zones,omitempty" mapstructure:"backup_zones"`
+	LoadBalancerPassToTarget bool     `json:"load_balancer_pass_to_target" mapstructure:"load_balancer_pass_to_target"`
+	SLAType                  string   `json:"sla_type,omitempty" mapstructure:"sla_type"`
+	RequireCount             int      `json:"require_count" mapstructure:"require_count"`
+	Memo                     string   `json:"memo,omitempty" mapstructure:"memo" validate:"max=255"`
+	Remark                   string   `json:"remark,omitempty" mapstructure:"remark" validate:"max=255"`
+	AutoRenew                bool     `json:"auto_renew,omitempty" mapstructure:"auto_renew"`
+	TGWGroupName             string   `json:"tgw_group_name,omitempty" mapstructure:"tgw_group_name"`
 	// 公网 CLB 专属字段
-	AddressIPVersion   string `json:"address_ip_version,omitempty" mapstructure:"address_ip_version"`
-	InternetChargeType string `json:"internet_charge_type,omitempty" mapstructure:"internet_charge_type"`
-	ZhiTong            bool   `json:"zhi_tong,omitempty" mapstructure:"zhi_tong"`
+	AddressIPVersion    string `json:"address_ip_version,omitempty" mapstructure:"address_ip_version"`
+	VipIsp              string `json:"vip_isp,omitempty" mapstructure:"vip_isp"`
+	InternetChargeType  string `json:"internet_charge_type,omitempty" mapstructure:"internet_charge_type"`
+	BandwidthPackageID  string `json:"bandwidth_package_id,omitempty" mapstructure:"bandwidth_package_id"`
+	BandwidthpkgSubType string `json:"bandwidthpkg_sub_type,omitempty" mapstructure:"bandwidthpkg_sub_type"`
+	Vip                 string `json:"vip,omitempty" mapstructure:"vip"`
+	CloudEipID          string `json:"cloud_eip_id,omitempty" mapstructure:"cloud_eip_id"`
+	ZhiTong             bool   `json:"zhi_tong,omitempty" mapstructure:"zhi_tong"`
 	// 通用字段（公网/内网均适用）
 	InternetMaxBandwidthOut int `json:"internet_max_bandwidth_out,omitempty" mapstructure:"internet_max_bandwidth_out"`
 }
@@ -350,6 +407,8 @@ type CLBOutput struct {
 	PublicIPv4Address  string        `json:"public_ipv4_address,omitempty"`
 	Error              string        `json:"error,omitempty"`
 	Status             UnifiedStatus `json:"status"`
+	// SubResults 子资源逐项执行结果（经 _sub_results 保留字段透传给平台）
+	SubResults []pkgplugin.SubResult `json:"_sub_results,omitempty"`
 }
 
 // COSConfig COS Bucket 创建配置（对应 InputSchema）
@@ -358,6 +417,7 @@ type COSConfig struct {
 	BkBizID        int64  `json:"bk_biz_id" mapstructure:"bk_biz_id" validate:"required"`
 	Region         string `json:"region" mapstructure:"region" validate:"required"`
 	Name           string `json:"name" mapstructure:"name" validate:"required"`
+	AccountID      string `json:"account_id,omitempty" mapstructure:"account_id"`
 	Manager        string `json:"manager" mapstructure:"manager"`
 	BakManager     string `json:"bak_manager" mapstructure:"bak_manager"`
 	BucketAZConfig string `json:"bucket_az_config,omitempty" mapstructure:"bucket_az_config"`
@@ -367,7 +427,87 @@ type COSConfig struct {
 type COSOutput struct {
 	CloudName string        `json:"cloud_name"`
 	Region    string        `json:"region"`
+	AccountID string        `json:"account_id,omitempty"`
 	Status    UnifiedStatus `json:"status"`
+}
+
+// TargetGroupConfig CLB 目标组配置。
+type TargetGroupConfig struct {
+	BkBizID    int64                 `json:"bk_biz_id" mapstructure:"bk_biz_id"`
+	Name       string                `json:"name" mapstructure:"name"`
+	Protocol   string                `json:"protocol" mapstructure:"protocol"`
+	Port       int                   `json:"port" mapstructure:"port"`
+	Region     string                `json:"region" mapstructure:"region"`
+	CloudVpcID string                `json:"cloud_vpc_id" mapstructure:"cloud_vpc_id"`
+	Memo       string                `json:"memo,omitempty" mapstructure:"memo"`
+	RSList     []TargetGroupRSConfig `json:"rs_list,omitempty" mapstructure:"rs_list"`
+}
+
+// TargetGroupRSConfig 目标组中的 RS 配置。
+type TargetGroupRSConfig struct {
+	InstType    string `json:"inst_type" mapstructure:"inst_type"`
+	CloudInstID string `json:"cloud_inst_id" mapstructure:"cloud_inst_id"`
+	IP          string `json:"ip,omitempty" mapstructure:"ip"`
+	Port        int    `json:"port" mapstructure:"port"`
+	Weight      int    `json:"weight" mapstructure:"weight"`
+}
+
+// TargetGroupOutput 目标组输出。
+type TargetGroupOutput struct {
+	TargetGroupID      string        `json:"target_group_id"`
+	CloudTargetGroupID string        `json:"cloud_target_group_id,omitempty"`
+	Name               string        `json:"name"`
+	Protocol           string        `json:"protocol"`
+	Port               int           `json:"port"`
+	RSCount            int           `json:"rs_count"`
+	FlowID             string        `json:"flow_id,omitempty"`
+	Status             UnifiedStatus `json:"status"`
+}
+
+// ListenerConfig CLB 监听器配置。
+type ListenerConfig struct {
+	BkBizID       int64                `json:"bk_biz_id" mapstructure:"bk_biz_id"`
+	HCMLBID       string               `json:"hcm_lb_id" mapstructure:"hcm_lb_id"`
+	Name          string               `json:"name" mapstructure:"name"`
+	Protocol      string               `json:"protocol" mapstructure:"protocol"`
+	Port          int                  `json:"port" mapstructure:"port"`
+	EndPort       int                  `json:"end_port,omitempty" mapstructure:"end_port"`
+	Scheduler     string               `json:"scheduler" mapstructure:"scheduler"`
+	SessionType   string               `json:"session_type" mapstructure:"session_type"`
+	SessionExpire int                  `json:"session_expire" mapstructure:"session_expire"`
+	TargetGroupID string               `json:"target_group_id" mapstructure:"target_group_id"`
+	DefaultDomain string               `json:"default_domain,omitempty" mapstructure:"default_domain"`
+	DefaultURL    string               `json:"default_url,omitempty" mapstructure:"default_url"`
+	SniSwitch     int                  `json:"sni_switch,omitempty" mapstructure:"sni_switch"`
+	Certificate   *ListenerCertConfig  `json:"certificate,omitempty" mapstructure:"certificate"`
+	Rules         []ListenerRuleConfig `json:"rules,omitempty" mapstructure:"rules"`
+}
+
+// ListenerCertConfig 监听器证书配置。
+type ListenerCertConfig struct {
+	SSLMode      string   `json:"ssl_mode" mapstructure:"ssl_mode"`
+	CACloudID    string   `json:"ca_cloud_id,omitempty" mapstructure:"ca_cloud_id"`
+	CertCloudIDs []string `json:"cert_cloud_ids" mapstructure:"cert_cloud_ids"`
+}
+
+// ListenerRuleConfig 监听器规则配置。
+type ListenerRuleConfig struct {
+	Domain    string `json:"domain" mapstructure:"domain"`
+	URL       string `json:"url" mapstructure:"url"`
+	Scheduler string `json:"scheduler,omitempty" mapstructure:"scheduler"`
+}
+
+// ListenerOutput 监听器输出。
+type ListenerOutput struct {
+	ListenerID    string        `json:"listener_id"`
+	CloudID       string        `json:"cloud_id,omitempty"`
+	Name          string        `json:"name"`
+	Protocol      string        `json:"protocol"`
+	Port          int           `json:"port"`
+	TargetGroupID string        `json:"target_group_id"`
+	BindingStatus string        `json:"binding_status,omitempty"`
+	RuleCount     int           `json:"rule_count"`
+	Status        UnifiedStatus `json:"status"`
 }
 
 // ==================== 输出结构 ====================
@@ -590,6 +730,14 @@ type DBMMySQLConfig struct {
 	City string `json:"city,omitempty" mapstructure:"city"`
 	// BkCloudID 云区域 ID，默认 0
 	BkCloudID int `json:"bk_cloud_id,omitempty" mapstructure:"bk_cloud_id"`
+	// Port 自定义访问端口（可选）：single 模式为 MySQL 端口，HA 模式为 Proxy 端口；未设置时使用配置默认值。
+	Port int `json:"port,omitempty" mapstructure:"port" validate:"omitempty,min=1024,max=65535"`
+	// DisasterToleranceLevel 容灾级别（可选）；缺省回退平台 defaults，再回退 NONE。
+	DisasterToleranceLevel string `json:"disaster_tolerance_level,omitempty" mapstructure:"disaster_tolerance_level"`
+	// SubZoneIDs 园区 ID 列表；SAME_SUBZONE / SAME_SUBZONE_CROSS_SWTICH 时必填。
+	SubZoneIDs []int `json:"sub_zone_ids,omitempty" mapstructure:"sub_zone_ids"`
+	// MySQLPort HA 后端 MySQL 起始端口（可选）；single 模式忽略。
+	MySQLPort int `json:"mysql_port,omitempty" mapstructure:"mysql_port"`
 }
 
 // DBMMySQLImportConfig DBM MySQL imported 实例导入配置
@@ -598,6 +746,8 @@ type DBMMySQLImportConfig struct {
 	ClusterID string `json:"cluster_id" mapstructure:"cluster_id" validate:"required"`
 	// ClusterType 集群类型（tendbha 或空）
 	ClusterType string `json:"cluster_type" mapstructure:"cluster_type" validate:"required"`
+	// BkBizID 当前业务 ID（由框架注入），非零时校验集群归属业务，存量实例缺失则跳过校验
+	BkBizID int `json:"bk_biz_id" mapstructure:"bk_biz_id"`
 }
 
 // DBMMySQLOutput DBM MySQL 输出
@@ -628,6 +778,8 @@ type DBMMySQLOutput struct {
 	DeleteTicketURL string `json:"delete_ticket_url,omitempty"`
 	// Status 统一状态
 	Status UnifiedStatus `json:"status"`
+	// SubResults 子资源逐项执行结果（经 _sub_results 保留字段透传给平台）
+	SubResults []pkgplugin.SubResult `json:"_sub_results,omitempty"`
 }
 
 // ==================== DBM Redis 类型 ====================
@@ -644,29 +796,40 @@ type DBMRedisConfig struct {
 	BkCloudID      int    `json:"bk_cloud_id,omitempty" mapstructure:"bk_cloud_id"`
 	CityCode       string `json:"city_code,omitempty" mapstructure:"city_code"`
 	ProxyPwd       string `json:"proxy_pwd,omitempty" mapstructure:"proxy_pwd"`
+	Remark         string `json:"remark" mapstructure:"remark" validate:"required"`
+	// DisasterToleranceLevel 容灾等级；可选，缺省时插件回退为 CROS_SUBZONE（跨园区，园区由 DBM 随机分配）。
+	DisasterToleranceLevel string `json:"disaster_tolerance_level,omitempty" mapstructure:"disaster_tolerance_level"`
+	// ClusterShardNum 仅对 cluster 部署模式生效；未指定时插件在 cluster 模式下回退到默认 3。
+	ClusterShardNum int `json:"cluster_shard_num,omitempty" mapstructure:"cluster_shard_num"`
+	// Databases 主从模式库数量；默认 2，范围 2–16；cluster 模式忽略。
+	Databases int `json:"databases,omitempty" mapstructure:"databases"`
 }
 
 // DBMRedisImportConfig DBM Redis imported 实例导入配置
 type DBMRedisImportConfig struct {
 	ClusterID   string `json:"cluster_id" mapstructure:"cluster_id" validate:"required"`
 	ClusterType string `json:"cluster_type" mapstructure:"cluster_type" validate:"required"`
+	// BkBizID 当前业务 ID（由框架注入），非零时校验集群归属业务，存量实例缺失则跳过校验
+	BkBizID int `json:"bk_biz_id" mapstructure:"bk_biz_id"`
 }
 
 // DBMRedisOutput DBM Redis 输出
 type DBMRedisOutput struct {
-	ClusterID        string        `json:"cluster_id"`
-	Domain           string        `json:"domain"`
-	Port             int32         `json:"port"`
-	Version          string        `json:"version"`
-	BkBizID          int           `json:"bk_biz_id"`
-	CreateTime       string        `json:"create_time"`
-	TicketID         string        `json:"ticket_id,omitempty"`
-	TicketURL        string        `json:"ticket_url,omitempty"`
-	DisableTicketID  string        `json:"disable_ticket_id,omitempty"`
-	DisableTicketURL string        `json:"disable_ticket_url,omitempty"`
-	DeleteTicketID   string        `json:"delete_ticket_id,omitempty"`
-	DeleteTicketURL  string        `json:"delete_ticket_url,omitempty"`
-	Status           UnifiedStatus `json:"status"`
+	ClusterID        string `json:"cluster_id"`
+	Domain           string `json:"domain"`
+	Port             int32  `json:"port"`
+	Version          string `json:"version"`
+	BkBizID          int    `json:"bk_biz_id"`
+	CreateTime       string `json:"create_time"`
+	TicketID         string `json:"ticket_id,omitempty"`
+	TicketURL        string `json:"ticket_url,omitempty"`
+	DisableTicketID  string `json:"disable_ticket_id,omitempty"`
+	DisableTicketURL string `json:"disable_ticket_url,omitempty"`
+	DeleteTicketID   string `json:"delete_ticket_id,omitempty"`
+	DeleteTicketURL  string `json:"delete_ticket_url,omitempty"`
+	// Remark 用户在建单时填写的备注，透传给 DBM 工单，同时在此回显方便前端展示。
+	Remark string        `json:"remark,omitempty"`
+	Status UnifiedStatus `json:"status"`
 }
 
 // ==================== DBM Kafka 类型 ====================
@@ -674,10 +837,11 @@ type DBMRedisOutput struct {
 // DBMKafkaConfig DBM Kafka managed 实例创建配置（翻译层输入）。
 // 用户提供简化参数，插件通过 translateConfig 映射为 DBM API 原始参数。
 type DBMKafkaConfig struct {
-	BkBizID        int    `json:"bk_biz_id" mapstructure:"bk_biz_id" validate:"required"`
-	DBAppAbbr      string `json:"db_app_abbr" mapstructure:"db_app_abbr" validate:"required"`
-	ClusterName    string `json:"cluster_name" mapstructure:"cluster_name" validate:"required"`
-	DBVersion      string `json:"db_version,omitempty" mapstructure:"db_version"`
+	BkBizID     int    `json:"bk_biz_id" mapstructure:"bk_biz_id" validate:"required"`
+	DBAppAbbr   string `json:"db_app_abbr" mapstructure:"db_app_abbr" validate:"required"`
+	ClusterName string `json:"cluster_name" mapstructure:"cluster_name" validate:"required"`
+	DBVersion   string `json:"db_version,omitempty" mapstructure:"db_version"`
+	// Spec 旧字段：仅用于检测破坏性兼容（非空则创建校验失败）；新建勿使用。
 	Spec           string `json:"spec,omitempty" mapstructure:"spec"`
 	BkCloudID      int    `json:"bk_cloud_id,omitempty" mapstructure:"bk_cloud_id"`
 	CityCode       string `json:"city_code,omitempty" mapstructure:"city_code"`
@@ -686,12 +850,20 @@ type DBMKafkaConfig struct {
 	RetentionHours int    `json:"retention_hours,omitempty" mapstructure:"retention_hours"`
 	RetentionBytes int    `json:"retention_bytes,omitempty" mapstructure:"retention_bytes"`
 	NoSecurity     int    `json:"no_security,omitempty" mapstructure:"no_security"`
+	// ZookeeperSpecID ZK 规格 ID（必填）。
+	ZookeeperSpecID int `json:"zookeeper_spec_id,omitempty" mapstructure:"zookeeper_spec_id"`
+	// BrokerSpecID Broker 规格 ID（必填）。
+	BrokerSpecID int `json:"broker_spec_id,omitempty" mapstructure:"broker_spec_id"`
+	// BrokerCount Broker 节点数；可选，默认 2；须 ≥ replication_num。
+	BrokerCount int `json:"broker_count,omitempty" mapstructure:"broker_count"`
 }
 
 // DBMKafkaImportConfig DBM Kafka imported 实例导入配置
 type DBMKafkaImportConfig struct {
 	ClusterID   string `json:"cluster_id" mapstructure:"cluster_id" validate:"required"`
 	ClusterType string `json:"cluster_type" mapstructure:"cluster_type" validate:"required"`
+	// BkBizID 当前业务 ID（由框架注入），非零时校验集群归属业务，存量实例缺失则跳过校验
+	BkBizID int `json:"bk_biz_id" mapstructure:"bk_biz_id"`
 }
 
 // DBMKafkaOutput DBM Kafka 输出

@@ -4,15 +4,21 @@ package environment
 import (
 	"context"
 
+	"google.golang.org/protobuf/types/known/emptypb"
+
 	pb "github.com/Tencent/bk-env-governance/api/proto/environment"
 	taskpb "github.com/Tencent/bk-env-governance/api/proto/task"
+	"github.com/Tencent/bk-env-governance/internal/application"
+	"github.com/Tencent/bk-env-governance/internal/subresource"
 	"github.com/Tencent/bk-env-governance/pkg/audithelper"
+	"github.com/Tencent/bk-env-governance/pkg/auth"
+	"github.com/Tencent/bk-env-governance/pkg/configsetref"
 	"github.com/Tencent/bk-env-governance/pkg/depgraph"
 	componentStore "github.com/Tencent/bk-env-governance/pkg/store/component"
 	envStore "github.com/Tencent/bk-env-governance/pkg/store/environment"
 	"github.com/Tencent/bk-env-governance/pkg/store/mysql"
 	"github.com/Tencent/bk-env-governance/pkg/store/space"
-	"google.golang.org/protobuf/types/known/emptypb"
+	"github.com/Tencent/bk-env-governance/pkg/store/spacebcsproject"
 )
 
 // Handler handles environment gRPC requests.
@@ -25,10 +31,42 @@ type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
 	componentTemplateStore componentStore.ComponentTemplateStore
+	templateStore          envStore.EnvironmentTemplateStore
+	numberingStore         envStore.EnvironmentNumberingStore
 	depValidator           *depgraph.Validator
 	db                     *mysql.Client
 	taskClient             taskpb.TaskServiceClient
 	auditHelper            *audithelper.Helper
+	authorizer             auth.Authorizer
+	spaceBcsProjectStore   spacebcsproject.Store
+	subResourcePlanner     *subresource.Planner
+	secretCipher           subresource.SecretCipher
+	appValidator           application.ConfigValidator
+	configSetSource        configsetref.Source
+}
+
+// WithHandlerAuthorizer 注入有序部署中组件动作的权限校验器。
+func WithHandlerAuthorizer(authorizer auth.Authorizer) HandlerOption {
+	return func(o *handlerOptions) { o.authorizer = authorizer }
+}
+
+// WithHandlerConfigSetSource sets the configset source used to expand configSetFile references.
+func WithHandlerConfigSetSource(src configsetref.Source) HandlerOption {
+	return func(o *handlerOptions) {
+		o.configSetSource = src
+	}
+}
+
+// WithHandlerTemplateStore 注入空间环境模板存储。
+func WithHandlerTemplateStore(store envStore.EnvironmentTemplateStore) HandlerOption {
+	return func(o *handlerOptions) { o.templateStore = store }
+}
+
+// WithHandlerNumberingStore 设置环境编号存储。
+func WithHandlerNumberingStore(store envStore.EnvironmentNumberingStore) HandlerOption {
+	return func(o *handlerOptions) {
+		o.numberingStore = store
+	}
 }
 
 // WithHandlerComponentTemplateStore sets the component template store.
@@ -66,6 +104,34 @@ func WithHandlerAuditHelper(h *audithelper.Helper) HandlerOption {
 	}
 }
 
+// WithHandlerSpaceBcsProjectStore sets the 空间 BCS 项目关联存储.
+func WithHandlerSpaceBcsProjectStore(store spacebcsproject.Store) HandlerOption {
+	return func(o *handlerOptions) {
+		o.spaceBcsProjectStore = store
+	}
+}
+
+// WithHandlerSubResourcePlanner sets the sub-resource planner used by deploy preview.
+func WithHandlerSubResourcePlanner(planner *subresource.Planner) HandlerOption {
+	return func(o *handlerOptions) {
+		o.subResourcePlanner = planner
+	}
+}
+
+// WithHandlerApplicationValidator sets the plugin-backed validator for dynamic application configs.
+func WithHandlerApplicationValidator(validator application.ConfigValidator) HandlerOption {
+	return func(o *handlerOptions) {
+		o.appValidator = validator
+	}
+}
+
+// WithHandlerSecretCipher sets the cipher for policy x-secret fields.
+func WithHandlerSecretCipher(cipher subresource.SecretCipher) HandlerOption {
+	return func(o *handlerOptions) {
+		o.secretCipher = cipher
+	}
+}
+
 // NewHandler creates a new environment handler with required stores.
 func NewHandler(
 	envStore envStore.EnvironmentStore,
@@ -82,10 +148,15 @@ func NewHandler(
 		WithEnvStore(envStore),
 		WithSpaceStore(spaceStore),
 		WithComponentInstanceStore(componentInstanceStore),
+		WithAuthorizer(ho.authorizer),
+		WithTemplateStore(ho.templateStore),
 	}
 
 	if ho.componentTemplateStore != nil {
 		serviceOpts = append(serviceOpts, WithComponentTemplateStore(ho.componentTemplateStore))
+	}
+	if ho.numberingStore != nil {
+		serviceOpts = append(serviceOpts, WithNumberingStore(ho.numberingStore))
 	}
 	if ho.depValidator != nil {
 		serviceOpts = append(serviceOpts, WithDepValidator(ho.depValidator))
@@ -98,6 +169,21 @@ func NewHandler(
 	}
 	if ho.auditHelper != nil {
 		serviceOpts = append(serviceOpts, WithAuditHelper(ho.auditHelper))
+	}
+	if ho.spaceBcsProjectStore != nil {
+		serviceOpts = append(serviceOpts, WithSpaceBcsProjectStore(ho.spaceBcsProjectStore))
+	}
+	if ho.configSetSource != nil {
+		serviceOpts = append(serviceOpts, WithConfigSetSource(ho.configSetSource))
+	}
+	if ho.subResourcePlanner != nil {
+		serviceOpts = append(serviceOpts, WithSubResourcePlanner(ho.subResourcePlanner))
+	}
+	if ho.secretCipher != nil {
+		serviceOpts = append(serviceOpts, WithSecretCipher(ho.secretCipher))
+	}
+	if ho.appValidator != nil {
+		serviceOpts = append(serviceOpts, WithApplicationValidator(ho.appValidator))
 	}
 
 	return &Handler{
@@ -458,6 +544,34 @@ func (h *Handler) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest, rsp
 	return nil
 }
 
+// ListLifecycleHookTemplates handles the ListLifecycleHookTemplates RPC request.
+func (h *Handler) ListLifecycleHookTemplates(
+	ctx context.Context,
+	req *pb.ListLifecycleHookTemplatesRequest,
+	rsp *pb.ListLifecycleHookTemplatesResponse,
+) error {
+	result, err := h.svc.ListLifecycleHookTemplates(ctx, req)
+	if err != nil {
+		return err
+	}
+	*rsp = *result //nolint:govet // safe: no concurrent access in handler
+	return nil
+}
+
+// ListBcsProjects handles the ListBcsProjects RPC request.
+func (h *Handler) ListBcsProjects(
+	ctx context.Context,
+	req *pb.ListBcsProjectsRequest,
+	rsp *pb.ListBcsProjectsResponse,
+) error {
+	result, err := h.svc.ListBcsProjects(ctx, req)
+	if err != nil {
+		return err
+	}
+	*rsp = *result //nolint:govet // safe: no concurrent access in handler
+	return nil
+}
+
 // GetPendingChanges handles the GetPendingChanges RPC request.
 func (h *Handler) GetPendingChanges(
 	ctx context.Context,
@@ -500,13 +614,13 @@ func (h *Handler) ExportEnvironment(
 	return nil
 }
 
-// ImportEnvironment handles the ImportEnvironment RPC request.
-func (h *Handler) ImportEnvironment(
+// ApplyEnvironment handles the ApplyEnvironment RPC request.
+func (h *Handler) ApplyEnvironment(
 	ctx context.Context,
-	req *pb.ImportEnvironmentRequest,
-	rsp *pb.ImportEnvironmentResponse,
+	req *pb.ApplyEnvironmentRequest,
+	rsp *pb.ApplyEnvironmentResponse,
 ) error {
-	result, err := h.svc.ImportEnvironment(ctx, req)
+	result, err := h.svc.ApplyEnvironment(ctx, req)
 	if err != nil {
 		return err
 	}

@@ -20,10 +20,18 @@ type CreateCLBApplicationReq struct {
 	SLAType                  string   `json:"sla_type,omitempty"`
 	RequireCount             int      `json:"require_count"`
 	Memo                     string   `json:"memo,omitempty"`
+	Remark                   string   `json:"remark,omitempty"`
+	AutoRenew                bool     `json:"auto_renew,omitempty"`
+	TGWGroupName             string   `json:"tgw_group_name,omitempty"`
 	// 公网 CLB 专属字段
 	AddressIPVersion        string `json:"address_ip_version,omitempty"`
+	VipIsp                  string `json:"vip_isp,omitempty"`
 	InternetChargeType      string `json:"internet_charge_type,omitempty"`
 	InternetMaxBandwidthOut int    `json:"internet_max_bandwidth_out,omitempty"`
+	BandwidthPackageID      string `json:"bandwidth_package_id,omitempty"`
+	BandwidthpkgSubType     string `json:"bandwidthpkg_sub_type,omitempty"`
+	Vip                     string `json:"vip,omitempty"`
+	CloudEipID              string `json:"cloud_eip_id,omitempty"`
 	ZhiTong                 bool   `json:"zhi_tong,omitempty"`
 }
 
@@ -184,6 +192,372 @@ type LoadBalancerInfo struct {
 	Status               string   `json:"status"`
 }
 
+// ===================== Target Group =====================
+
+// CreateTargetGroupReq 创建目标组请求
+type CreateTargetGroupReq struct {
+	AccountID   string                `json:"account_id"`
+	Name        string                `json:"name"`
+	Protocol    string                `json:"protocol"`
+	Port        int                   `json:"port"`
+	Region      string                `json:"region"`
+	CloudVpcID  string                `json:"cloud_vpc_id"`
+	Memo        string                `json:"memo,omitempty"`
+	RSList      []CreateTargetGroupRS `json:"rs_list,omitempty"`
+	HealthCheck map[string]any        `json:"health_check,omitempty"`
+}
+
+// CreateTargetGroupRS 创建目标组时携带的 RS 定义
+type CreateTargetGroupRS struct {
+	InstType    string `json:"inst_type"`
+	CloudInstID string `json:"cloud_inst_id"`
+	IP          string `json:"ip,omitempty"`
+	Port        int    `json:"port"`
+	Weight      int    `json:"weight"`
+}
+
+// CreateTargetGroupResp 创建目标组响应
+type CreateTargetGroupResp struct {
+	Code    int32                      `json:"code"`
+	Message string                     `json:"message"`
+	Data    *CreateTargetGroupRespData `json:"data"`
+}
+
+// CreateTargetGroupRespData 创建目标组响应数据
+type CreateTargetGroupRespData struct {
+	IDs []string `json:"ids"`
+}
+
+// UpdateTargetGroupReq 更新目标组请求
+type UpdateTargetGroupReq struct {
+	AccountID  string   `json:"account_id,omitempty"`
+	Name       string   `json:"name"`
+	Protocol   string   `json:"protocol"`
+	Port       int      `json:"port"`
+	Region     string   `json:"region"`
+	CloudVpcID []string `json:"cloud_vpc_id"`
+	Memo       string   `json:"memo,omitempty"`
+}
+
+// TargetGroupDetail 目标组详情
+type TargetGroupDetail struct {
+	ID              string              `json:"id"`
+	CloudID         string              `json:"cloud_id"`
+	Name            string              `json:"name"`
+	Vendor          string              `json:"vendor"`
+	AccountID       string              `json:"account_id"`
+	BkBizID         int64               `json:"bk_biz_id"`
+	TargetGroupType string              `json:"target_group_type"`
+	Region          string              `json:"region"`
+	Protocol        string              `json:"protocol"`
+	Port            int                 `json:"port"`
+	Weight          int                 `json:"weight"`
+	CloudVpcID      string              `json:"cloud_vpc_id"`
+	TargetList      []TargetGroupTarget `json:"target_list"`
+	Memo            string              `json:"memo"`
+}
+
+// TargetGroupTarget 目标组中的目标实例
+type TargetGroupTarget struct {
+	ID                 string   `json:"id"`
+	AccountID          string   `json:"account_id"`
+	InstID             string   `json:"inst_id"`
+	InstName           string   `json:"inst_name"`
+	CloudInstID        string   `json:"cloud_inst_id"`
+	InstType           string   `json:"inst_type"`
+	TargetGroupID      string   `json:"target_group_id"`
+	CloudTargetGroupID string   `json:"cloud_target_group_id"`
+	IP                 string   `json:"ip"` // ENI 后端只回填 ip（private_ip_address 为空）
+	Port               int      `json:"port"`
+	Weight             int      `json:"weight"`
+	PrivateIPAddress   []string `json:"private_ip_address"`
+	PublicIPAddress    []string `json:"public_ip_address"`
+	Zone               string   `json:"zone"`
+}
+
+// GetTargetGroupResp 查询目标组响应
+type GetTargetGroupResp struct {
+	Code    int32              `json:"code"`
+	Message string             `json:"message"`
+	Data    *TargetGroupDetail `json:"data"`
+}
+
+// TargetGroupInfo 目标组列表项
+type TargetGroupInfo struct {
+	ID              string `json:"id"`
+	CloudID         string `json:"cloud_id"`
+	Name            string `json:"name"`
+	Vendor          string `json:"vendor"`
+	AccountID       string `json:"account_id"`
+	BkBizID         int64  `json:"bk_biz_id"`
+	TargetGroupType string `json:"target_group_type"`
+	Region          string `json:"region"`
+	Protocol        string `json:"protocol"`
+	Port            int    `json:"port"`
+	Weight          int    `json:"weight"`
+	Memo            string `json:"memo"`
+	LBID            string `json:"lb_id"`
+	LBName          string `json:"lb_name"`
+	CloudLBID       string `json:"cloud_lb_id"`
+	ListenerNum     int    `json:"listener_num"`
+}
+
+// BatchDeleteTargetGroupReq 批量删除目标组请求
+type BatchDeleteTargetGroupReq struct {
+	IDs []string `json:"ids"`
+}
+
+// BatchDeleteTargetGroupResp 批量删除目标组响应
+type BatchDeleteTargetGroupResp struct {
+	Code    int32  `json:"code"`
+	Message string `json:"message"`
+}
+
+// BatchCreateTargetGroupRSReq 批量创建 RS 请求
+type BatchCreateTargetGroupRSReq struct {
+	AccountID    string                `json:"account_id"`
+	TargetGroups []CreateRSTargetGroup `json:"target_groups"`
+}
+
+// CreateRSTargetGroup 批量创建 RS 的目标组分组
+type CreateRSTargetGroup struct {
+	TargetGroupID string           `json:"target_group_id"`
+	Targets       []CreateRSTarget `json:"targets"`
+}
+
+// CreateRSTarget 批量创建 RS 的单个目标
+type CreateRSTarget struct {
+	InstType    string `json:"inst_type"`
+	CloudInstID string `json:"cloud_inst_id"`
+	IP          string `json:"ip,omitempty"`
+	Port        int    `json:"port"`
+	Weight      int    `json:"weight"`
+}
+
+// BatchCreateRSResp 批量创建 RS 响应
+type BatchCreateRSResp struct {
+	Code    int32                  `json:"code"`
+	Message string                 `json:"message"`
+	Data    *BatchCreateRSRespData `json:"data"`
+}
+
+// BatchCreateRSRespData 批量创建 RS 响应数据
+type BatchCreateRSRespData struct {
+	FlowID           string `json:"flow_id"`
+	TaskManagementID string `json:"task_management_id"`
+}
+
+// BatchDeleteRSReq 批量删除 RS 请求
+type BatchDeleteRSReq struct {
+	AccountID string   `json:"account_id"`
+	TargetIDs []string `json:"target_ids"`
+}
+
+// BatchDeleteRSResp 批量删除 RS 响应
+type BatchDeleteRSResp struct {
+	Code    int32                  `json:"code"`
+	Message string                 `json:"message"`
+	Data    *BatchDeleteRSRespData `json:"data"`
+}
+
+// BatchDeleteRSRespData 批量删除 RS 响应数据
+type BatchDeleteRSRespData struct {
+	TaskManagementID string `json:"task_management_id"`
+}
+
+// UpdateRSPortReq 更新 RS 端口请求
+type UpdateRSPortReq struct {
+	TargetIDs []string `json:"target_ids"`
+	NewPort   int      `json:"new_port"`
+}
+
+// UpdateRSPortResp 更新 RS 端口响应
+type UpdateRSPortResp struct {
+	Code    int32                  `json:"code"`
+	Message string                 `json:"message"`
+	Data    *BatchCreateRSRespData `json:"data"`
+}
+
+// UpdateRSWeightReq 更新 RS 权重请求
+type UpdateRSWeightReq struct {
+	AccountID string   `json:"account_id"`
+	TargetIDs []string `json:"target_ids"`
+	NewWeight int      `json:"new_weight"`
+}
+
+// UpdateRSWeightResp 更新 RS 权重响应
+type UpdateRSWeightResp struct {
+	Code    int32                  `json:"code"`
+	Message string                 `json:"message"`
+	Data    *BatchDeleteRSRespData `json:"data"`
+}
+
+// ===================== Listener =====================
+
+// CreateListenerReq 创建监听器请求
+type CreateListenerReq struct {
+	AccountID     string          `json:"account_id"`
+	LBID          string          `json:"lb_id"`
+	Name          string          `json:"name"`
+	Protocol      string          `json:"protocol"`
+	Port          int             `json:"port"`
+	Scheduler     string          `json:"scheduler"`
+	SessionType   string          `json:"session_type"`
+	SessionExpire int             `json:"session_expire"`
+	TargetGroupID string          `json:"target_group_id"`
+	Domain        string          `json:"domain,omitempty"`
+	URL           string          `json:"url,omitempty"`
+	SniSwitch     int             `json:"sni_switch,omitempty"`
+	Certificate   *CertificateReq `json:"certificate,omitempty"`
+	EndPort       int             `json:"end_port,omitempty"`
+}
+
+// CertificateReq 监听器证书请求
+type CertificateReq struct {
+	SSLMode      string   `json:"ssl_mode"`
+	CACloudID    string   `json:"ca_cloud_id,omitempty"`
+	CertCloudIDs []string `json:"cert_cloud_ids"`
+}
+
+// CreateListenerResp 创建监听器响应
+type CreateListenerResp struct {
+	Code    int32                   `json:"code"`
+	Message string                  `json:"message"`
+	Data    *CreateListenerRespData `json:"data"`
+}
+
+// CreateListenerRespData 创建监听器响应数据
+type CreateListenerRespData struct {
+	IDs []string `json:"ids"`
+}
+
+// UpdateListenerReq 更新监听器请求
+type UpdateListenerReq struct {
+	AccountID string                `json:"account_id"`
+	Name      string                `json:"name"`
+	Extension *UpdateListenerExtReq `json:"extension,omitempty"`
+}
+
+// UpdateListenerExtReq 更新监听器扩展配置
+type UpdateListenerExtReq struct {
+	Certificate *CertificateReq `json:"certificate,omitempty"`
+}
+
+// ListenerDetail 监听器详情
+type ListenerDetail struct {
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	CloudID         string          `json:"cloud_id"`
+	Vendor          string          `json:"vendor"`
+	AccountID       string          `json:"account_id"`
+	BkBizID         int64           `json:"bk_biz_id"`
+	LBID            string          `json:"lb_id"`
+	CloudLBID       string          `json:"cloud_lb_id"`
+	Protocol        string          `json:"protocol"`
+	Port            int             `json:"port"`
+	EndPort         int             `json:"end_port"`
+	Scheduler       string          `json:"scheduler"`
+	SessionType     string          `json:"session_type"`
+	SessionExpire   int             `json:"session_expire"`
+	TargetGroupID   string          `json:"target_group_id"`
+	TargetGroupName string          `json:"target_group_name"`
+	BindingStatus   string          `json:"binding_status"`
+	Domain          string          `json:"domain"`
+	URL             string          `json:"url"`
+	SniSwitch       int             `json:"sni_switch"`
+	Certificate     *CertificateReq `json:"certificate,omitempty"`
+}
+
+// GetListenerResp 查询监听器响应
+type GetListenerResp struct {
+	Code    int32           `json:"code"`
+	Message string          `json:"message"`
+	Data    *ListenerDetail `json:"data"`
+}
+
+// ListenerInfo 监听器列表项
+type ListenerInfo struct {
+	ID            string `json:"id"`
+	CloudID       string `json:"cloud_id"`
+	Name          string `json:"name"`
+	Protocol      string `json:"protocol"`
+	Port          int    `json:"port"`
+	EndPort       int    `json:"end_port"`
+	Scheduler     string `json:"scheduler"`
+	TargetGroupID string `json:"target_group_id"`
+	BindingStatus string `json:"binding_status"`
+}
+
+// BatchDeleteListenerReq 批量删除监听器请求
+type BatchDeleteListenerReq struct {
+	AccountID string   `json:"account_id"`
+	IDs       []string `json:"ids"`
+}
+
+// BatchDeleteListenerResp 批量删除监听器响应
+type BatchDeleteListenerResp struct {
+	Code    int32  `json:"code"`
+	Message string `json:"message"`
+	Data    *struct {
+		TaskManagementID string `json:"task_management_id"`
+	} `json:"data"`
+}
+
+// ===================== TCloud Rules =====================
+
+// CreateRuleItem 创建规则请求项
+type CreateRuleItem struct {
+	URL           string   `json:"url"`
+	Domains       []string `json:"domains"`
+	TargetGroupID string   `json:"target_group_id"`
+	Scheduler     string   `json:"scheduler,omitempty"`
+}
+
+// BatchCreateRulesReq 批量创建规则请求
+type BatchCreateRulesReq struct {
+	Rules []CreateRuleItem `json:"rules"`
+}
+
+// BatchCreateRulesResp 创建规则响应
+type BatchCreateRulesResp struct {
+	Code    int32  `json:"code"`
+	Message string `json:"message"`
+}
+
+// UpdateRuleReq 更新规则请求
+type UpdateRuleReq struct {
+	AccountID  string `json:"account_id,omitempty"`
+	Scheduler  string `json:"scheduler,omitempty"`
+	URL        string `json:"url,omitempty"`
+	Domain     string `json:"domain,omitempty"`
+	DomainRule string `json:"domain_rule,omitempty"`
+}
+
+// ListenerRuleInfo 监听器规则信息
+type ListenerRuleInfo struct {
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	CloudID            string   `json:"cloud_id"`
+	LblID              string   `json:"lbl_id"`
+	TargetGroupID      string   `json:"target_group_id"`
+	CloudTargetGroupID string   `json:"cloud_target_group_id"`
+	Domain             string   `json:"domain"`
+	URL                string   `json:"url"`
+	Scheduler          string   `json:"scheduler"`
+	Domains            []string `json:"domains"`
+}
+
+// BatchDeleteRuleReq 批量删除规则请求
+type BatchDeleteRuleReq struct {
+	IDs []string `json:"rule_ids"`
+}
+
+// BatchDeleteRuleResp 批量删除规则响应
+type BatchDeleteRuleResp struct {
+	Code    int32  `json:"code"`
+	Message string `json:"message"`
+}
+
 // ===================== Zone =====================
 
 // ZoneInfo 可用区信息
@@ -267,6 +641,37 @@ type HCMSimpleResp struct {
 	Code    int32       `json:"code"`
 	Message string      `json:"message"`
 	Data    interface{} `json:"data"`
+}
+
+// ===================== 云账号 =====================
+
+// ListAccountsReq 按业务查询云账号列表请求
+// 对应 bk-hcm 的 list_account_by_bk_biz_id：GET /api/v1/cloud/accounts/bizs/{bk_biz_id}
+type ListAccountsReq struct {
+	BkBizID     int64  `json:"-"`
+	AccountType string `json:"account_type,omitempty"`
+}
+
+// ListAccountsResp 云账号列表响应（data 为账号数组）
+type ListAccountsResp struct {
+	Result  bool          `json:"result"`
+	Code    int32         `json:"code"`
+	Message string        `json:"message"`
+	Data    []AccountInfo `json:"data"`
+}
+
+// AccountInfo 云账号信息（仅保留下拉与联动所需字段，其余按需忽略）
+type AccountInfo struct {
+	ID     string `json:"id"`
+	Vendor string `json:"vendor"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Site   string `json:"site"` // 站点：china=中国站、international=国际站
+	// BkBizID 为账号主属业务（共享账号为 -1）；与业务的关联关系另见 RelUsageBizID
+	BkBizID int64 `json:"bk_biz_id"`
+	// RelUsageBizID 为账号关联使用的业务，业务维度查询时该字段才等于目标业务
+	RelUsageBizID int64  `json:"rel_usage_biz_id"`
+	Memo          string `json:"memo"` // 账号备注
 }
 
 // ==================== WOA CVM ====================
@@ -420,6 +825,43 @@ type ListDeviceApplyReq struct {
 	Page   listPage         `json:"page"`
 }
 
+// CVMInfo bk-hcm 业务下虚拟机信息（get_biz_cvm / list_biz_cvm 返回）
+type CVMInfo struct {
+	ID                   string   `json:"id"`
+	CloudID              string   `json:"cloud_id"`
+	Name                 string   `json:"name"`
+	Vendor               string   `json:"vendor"`
+	BkBizID              int64    `json:"bk_biz_id"`
+	AccountID            string   `json:"account_id"`
+	Region               string   `json:"region"`
+	Zone                 string   `json:"zone"`
+	Status               string   `json:"status"`
+	MachineType          string   `json:"machine_type"`
+	OSName               string   `json:"os_name"`
+	PrivateIPv4Addresses []string `json:"private_ipv4_addresses,omitempty"`
+	PrivateIPv6Addresses []string `json:"private_ipv6_addresses,omitempty"`
+	PublicIPv4Addresses  []string `json:"public_ipv4_addresses,omitempty"`
+	PublicIPv6Addresses  []string `json:"public_ipv6_addresses,omitempty"`
+	RecycleStatus        string   `json:"recycle_status"`
+	BkCloudID            int64    `json:"bk_cloud_id"`
+	BkHostID             int64    `json:"bk_host_id"`
+}
+
+// getBizCvmResp get_biz_cvm 响应
+type getBizCvmResp struct {
+	Code    int32    `json:"code"`
+	Message string   `json:"message"`
+	Data    *CVMInfo `json:"data"`
+}
+
+// ListBizCvmsReq 业务下 CVM 列表查询条件（按 cloud_id / 内网 IP / 云账号反查，用于 CVM 导入纳管）
+// CloudIDs 与 IP 至少提供一项；同时提供时按 and 语义过滤
+type ListBizCvmsReq struct {
+	CloudIDs  []string
+	IP        string
+	AccountID string
+}
+
 // ListDeviceApplyResp WOA 设备申请结果查询响应
 type ListDeviceApplyResp struct {
 	Result  bool                 `json:"result"`
@@ -479,4 +921,20 @@ type CreateCVMRecycleOrderResp struct {
 // CreateCVMRecycleOrderRespData WOA 回收响应数据
 type CreateCVMRecycleOrderRespData struct {
 	OrderID int `json:"order_id"`
+}
+
+// ===================== Task Management =====================
+
+// 任务管理状态（异步任务终态之外均视为执行中）。
+const (
+	TaskManagementSuccess        = "success"
+	TaskManagementFailed         = "failed"
+	TaskManagementDeliverPartial = "deliver_partial"
+	TaskManagementCancel         = "cancel"
+)
+
+// TaskManagementState 任务管理单状态
+type TaskManagementState struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
 }

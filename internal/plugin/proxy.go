@@ -235,12 +235,12 @@ func buildInputMap(req *ProxyRequest) map[string]interface{} {
 		inputMap[k] = v
 	}
 	if req.ComponentType != "" {
-		if _, has := inputMap["component_type"]; !has {
+		if v, has := inputMap["component_type"]; !has || v == "" {
 			inputMap["component_type"] = req.ComponentType
 		}
 	}
 	if req.ComponentID != "" {
-		if _, has := inputMap["component_id"]; !has {
+		if v, has := inputMap["component_id"]; !has || v == "" {
 			inputMap["component_id"] = req.ComponentID
 		}
 	}

@@ -26,6 +26,7 @@
 
 import { onBeforeUnmount, ref } from 'vue';
 
+import { hasServerId, normalizeDagNodeSizeForHooks } from './helpers';
 import { hasDagTopologyDifference } from '@/utils/dag/cacheCompare';
 
 import type { DagEdge, DagEditorCache, DagNode, ViewportState } from '../types';
@@ -94,6 +95,7 @@ interface PersistCacheData {
   allNodes: DagNode[];
   edges: DagEdge[];
   nodes: DagNode[];
+  recycledNodes?: DagNode[];
   version: number;
   viewport: ViewportState;
 }
@@ -116,6 +118,7 @@ export const persistCache = (
     nodes: data.nodes,
     edges: data.edges,
     allNodes: data.allNodes,
+    ...(data.recycledNodes ? { recycledNodes: data.recycledNodes } : {}),
     viewport: data.viewport,
   };
   localStorage.setItem(key, JSON.stringify(payload));
@@ -138,6 +141,7 @@ export function useDagCache(ctx: DagEditorContext) {
     persistCache(ctx.spaceId.value, ctx.environmentId.value, {
       allNodes: ctx.allNodes.value,
       nodes: ctx.nodes.value,
+      recycledNodes: ctx.recycledNodes.value,
       edges: ctx.edges.value,
       version: ctx.version.value,
       viewport: ctx.viewport.value,
@@ -203,8 +207,35 @@ export function useDagCache(ctx: DagEditorContext) {
 
   const restoreCache = (renderGraph: () => void) => {
     if (!cacheSnapshot.value) return;
-    ctx.nodes.value = cacheSnapshot.value.nodes || [];
-    ctx.allNodes.value = cacheSnapshot.value.allNodes || [];
+    const snap = cacheSnapshot.value;
+    const normalizedNodes = (snap.nodes || []).map(normalizeDagNodeSizeForHooks);
+    const activeNodeIds = new Set(normalizedNodes.map(n => n.id));
+    const allSource = snap.allNodes && snap.allNodes.length > 0 ? snap.allNodes : snap.nodes || [];
+    const normalizedAllNodes = allSource.map(normalizeDagNodeSizeForHooks);
+
+    // 同步恢复回收站：优先使用缓存里的 recycledNodes；兼容旧缓存时从服务端已加载节点与 allNodes 中推导
+    let restoredRecycled: DagNode[] = [];
+    if (Array.isArray(snap.recycledNodes)) {
+      restoredRecycled = snap.recycledNodes.filter(n => !activeNodeIds.has(n.id)).map(normalizeDagNodeSizeForHooks);
+    } else {
+      const candidatePool = [...ctx.allNodes.value, ...normalizedAllNodes];
+      const seen = new Set<string>();
+      for (const node of candidatePool) {
+        if (activeNodeIds.has(node.id) || seen.has(node.id)) continue;
+        if (hasServerId(node)) {
+          seen.add(node.id);
+          restoredRecycled.push(normalizeDagNodeSizeForHooks(node));
+        }
+      }
+    }
+
+    ctx.nodes.value = normalizedNodes;
+    ctx.recycledNodes.value = restoredRecycled;
+    const mergedAllNodesMap = new Map<string, DagNode>();
+    for (const node of [...normalizedAllNodes, ...restoredRecycled, ...normalizedNodes]) {
+      mergedAllNodesMap.set(node.id, node);
+    }
+    ctx.allNodes.value = Array.from(mergedAllNodesMap.values());
     ctx.edges.value = cacheSnapshot.value.edges || [];
     ctx.viewport.value = cacheSnapshot.value.viewport || { zoom: 1, panX: 0, panY: 0 };
     ctx.version.value = cacheSnapshot.value.version || 0;
@@ -215,6 +246,10 @@ export function useDagCache(ctx: DagEditorContext) {
   };
 
   const discardCache = () => {
+    if (cacheTimer) {
+      window.clearTimeout(cacheTimer);
+      cacheTimer = null;
+    }
     clearCacheStorage(ctx.spaceId.value, ctx.environmentId.value);
     hasCache.value = false;
     cacheSnapshot.value = null;

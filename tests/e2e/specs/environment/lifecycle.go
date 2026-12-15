@@ -36,9 +36,11 @@ func TestEnvironment_Lifecycle(t testctx.T) {
 	_, err = client.Environment.Stop(ctx, spaceID, envID)
 	require.Error(t, err, "stop should fail for undeployed environment")
 
-	// Destroy should succeed (stub returns empty response)
-	_, err = client.Environment.Destroy(ctx, spaceID, envID)
+	// Empty environment destroy should sync-delete and return deleted=true
+	destroyResp, err := client.Environment.Destroy(ctx, spaceID, envID)
 	require.NoError(t, err)
+	require.NotNil(t, destroyResp.JSON)
+	require.Equal(t, true, destroyResp.JSON["deleted"])
 }
 
 // TestEnvironment_Archive_Success tests archiving a stopped environment

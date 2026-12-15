@@ -52,6 +52,9 @@ func (m *fakeComponentStore) Update(_ context.Context, inst *model.ComponentInst
 	return nil
 }
 func (m *fakeComponentStore) Delete(_ context.Context, _ uint64) error { return nil }
+func (m *fakeComponentStore) RestoreDeleted(_ context.Context, _ *model.ComponentInstance) error {
+	return nil
+}
 func (m *fakeComponentStore) List(
 	_ context.Context,
 	_ *componentstore.ListOptions,
@@ -72,12 +75,28 @@ func (m *fakeComponentStore) ListByEnvironment(
 ) ([]*model.ComponentInstance, int64, error) {
 	return nil, 0, nil
 }
-func (m *fakeComponentStore) ListSharedBySpace(
+func (m *fakeComponentStore) ListSpaceScoped(
 	_ context.Context,
 	_ string,
 	_ *componentstore.ListOptions,
 ) ([]*model.ComponentInstance, int64, error) {
 	return nil, 0, nil
+}
+func (m *fakeComponentStore) ListByComponentIDs(
+	_ context.Context,
+	componentIDs []string,
+) ([]*model.ComponentInstance, error) {
+	idSet := make(map[string]bool, len(componentIDs))
+	for _, id := range componentIDs {
+		idSet[id] = true
+	}
+	var result []*model.ComponentInstance
+	for _, inst := range m.byID {
+		if idSet[inst.ComponentID] {
+			result = append(result, inst)
+		}
+	}
+	return result, nil
 }
 func (m *fakeComponentStore) UpdateStatus(_ context.Context, _ uint64, _ string) error { return nil }
 func (m *fakeComponentStore) UpdateHealthStatus(_ context.Context, _ uint64, _, _ string) error {
@@ -92,10 +111,13 @@ func (m *fakeComponentStore) UpdateMetadata(_ context.Context, _ uint64, _ model
 func (m *fakeComponentStore) UpdateDependencies(_ context.Context, _ uint64, _ model.JSON) error {
 	return nil
 }
-func (m *fakeComponentStore) AddSharedRef(_ context.Context, _ uint64, _ string) error    { return nil }
-func (m *fakeComponentStore) RemoveSharedRef(_ context.Context, _ uint64, _ string) error { return nil }
+func (m *fakeComponentStore) AddSharedRef(_ context.Context, _ uint64, _ uint64) error    { return nil }
+func (m *fakeComponentStore) RemoveSharedRef(_ context.Context, _ uint64, _ uint64) error { return nil }
 func (m *fakeComponentStore) Exists(_ context.Context, _ string) (bool, error)            { return false, nil }
-func (m *fakeComponentStore) CountBySpace(_ context.Context, _ string) (int64, error)     { return 0, nil }
+func (m *fakeComponentStore) ExistsSpaceScopedName(_ context.Context, _, _ string) (bool, error) {
+	return false, nil
+}
+func (m *fakeComponentStore) CountBySpace(_ context.Context, _ string) (int64, error) { return 0, nil }
 func (m *fakeComponentStore) CountByEnvironment(_ context.Context, _ uint64) (int64, error) {
 	return 0, nil
 }

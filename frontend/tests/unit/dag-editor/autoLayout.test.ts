@@ -108,4 +108,46 @@ describe('autoLayout', () => {
       }
     }
   });
+
+  it('大量孤立节点（无边）应按二维网格排布而非单列竖线', async () => {
+    const nodes = Array.from({ length: 16 }, (_, i) => createNode(`n${i}`));
+    const result = await autoLayout(nodes, []);
+
+    const distinctXs = new Set(result.map(n => Math.round(n.position.x)));
+    const distinctYs = new Set(result.map(n => Math.round(n.position.y)));
+
+    expect(distinctXs.size).toBe(4);
+    expect(distinctYs.size).toBe(4);
+    for (let i = 0; i < result.length; i += 1) {
+      for (let j = i + 1; j < result.length; j += 1) {
+        expect(hasOverlap(result[i], result[j])).toBe(false);
+      }
+    }
+  });
+
+  it('混合少量连线与大量孤立节点时应分别排布连通子图与下方网格且无重叠', async () => {
+    const connected = [createNode('c1'), createNode('c2'), createNode('c3')];
+    const isolated = Array.from({ length: 25 }, (_, i) => createNode(`iso_${i}`));
+    const result = await autoLayout(
+      [...connected, ...isolated],
+      [createEdge('c1', 'c2'), createEdge('c2', 'c3')],
+    );
+
+    const connectedResult = result.slice(0, 3);
+    const isolatedResult = result.slice(3);
+
+    const maxConnectedBottom = Math.max(...connectedResult.map(n => n.position.y + n.size.height));
+    const minIsolatedTop = Math.min(...isolatedResult.map(n => n.position.y));
+    const distinctIsolatedXs = new Set(isolatedResult.map(n => Math.round(n.position.x)));
+    const distinctIsolatedYs = new Set(isolatedResult.map(n => Math.round(n.position.y)));
+
+    expect(minIsolatedTop).toBeGreaterThan(maxConnectedBottom);
+    expect(distinctIsolatedXs.size).toBe(5);
+    expect(distinctIsolatedYs.size).toBe(5);
+    for (let i = 0; i < result.length; i += 1) {
+      for (let j = i + 1; j < result.length; j += 1) {
+        expect(hasOverlap(result[i], result[j])).toBe(false);
+      }
+    }
+  });
 });

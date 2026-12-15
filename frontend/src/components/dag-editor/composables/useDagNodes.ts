@@ -30,12 +30,14 @@ import { useI18n } from 'vue-i18n';
 import {
   buildConfigStatus,
   buildPorts,
+  computeNodeHeightForHooks,
   createDagNode,
   generateUniqueDisplayName,
   generateUniqueInstanceName,
   hasConfigDifference,
   hasServerId,
   MAX_NODE_COUNT,
+  NODE_WIDTH,
   resolveInstanceName,
   resolveNodeId,
   WARN_NODE_COUNT,
@@ -43,7 +45,7 @@ import {
 } from './helpers';
 import { UpdateInstance } from '@/api/componentservice/api';
 
-import type { ComponentTemplate, DagNode } from '../types';
+import type { ComponentTemplate, DagNode, DagNodeMetadata } from '../types';
 import type { DagEditorContext } from './context';
 
 /**
@@ -123,7 +125,9 @@ export function useDagNodes(ctx: DagEditorContext) {
     nodeId: string,
     updates: {
       config?: Record<string, unknown>;
+      customAttributes?: Record<string, string>;
       displayName?: string;
+      identityConfirmed?: boolean;
       instanceType?: string;
       name?: string;
       provider?: string;
@@ -160,6 +164,8 @@ export function useDagNodes(ctx: DagEditorContext) {
       ...(configStatus ? { configStatus } : {}),
       desiredConfig: nextNodeWithName.config,
       hasConfigUpdates,
+      ...(updates.customAttributes !== undefined ? { customAttributes: updates.customAttributes } : {}),
+      ...(updates.identityConfirmed ? { identityConfirmed: true } : {}),
     };
     ctx.nodes.value.splice(index, 1, nextNodeWithName);
     // 同步更新 allNodes，确保 ConfigForm 等从 allNodes 查找节点时能获取最新 config
@@ -196,13 +202,20 @@ export function useDagNodes(ctx: DagEditorContext) {
 
     if (ctx.environmentId.value && hasServerId(nextNodeWithName)) {
       try {
+        // hooks 字段由 SaveCanvas 统一管理，UpdateInstance 的 inputConfig 不应含 hooks，
+        // 否则会被后端 JSON Schema 校验拒绝（hooks 不在组件模板 schema 中）。
+        const { hooks: _dropped, ...cleanInputConfig } = nextNodeWithName.config || {};
+        const customAttributes = nextNodeWithName.metadata?.customAttributes;
         await UpdateInstance({
           componentId: resolveNodeId(nextNodeWithName),
           displayName: nextNodeWithName.displayName,
-          inputConfig: nextNodeWithName.config,
+          inputConfig: cleanInputConfig,
+          ...(customAttributes !== undefined ? { customAttributes } : {}),
         });
       } catch {
-        console.error('更新组件配置失败');
+        // 必须给出可见反馈：此处失败意味着本次 input 与自定义属性都没落库，
+        // 而侧滑已关闭且本地节点已更新，只打 console 会让用户以为保存成功。
+        Message({ theme: 'error', message: t('更新组件配置失败') });
       }
     }
   };
@@ -215,7 +228,39 @@ export function useDagNodes(ctx: DagEditorContext) {
       metadata: { ...(ctx.nodes.value[index].metadata || {}), ...metaPatch },
     };
     ctx.nodes.value.splice(index, 1, nextNode);
+    const allIndex = ctx.allNodes.value.findIndex(n => n.id === nodeId);
+    if (allIndex !== -1) {
+      ctx.allNodes.value.splice(allIndex, 1, nextNode);
+    }
     ctx.graph.value?.getCellById(nodeId)?.setData(nextNode, { overwrite: true, deep: false });
+  };
+
+  /**
+   * 更新节点的生命周期 Hook 草稿（随 SaveCanvas 提交到服务端）
+   */
+  const updateNodeHooks = (nodeId: string, hooks: DagNodeMetadata['hooks']) => {
+    const index = ctx.nodes.value.findIndex(node => node.id === nodeId);
+    if (index === -1) return;
+    const hookList = Array.isArray(hooks) ? hooks : [];
+    const nextHeight = computeNodeHeightForHooks(hookList.length);
+    const prev = ctx.nodes.value[index];
+    const nextNode = {
+      ...prev,
+      metadata: { ...(prev.metadata || {}), hooks },
+      size: { ...(prev.size || { width: NODE_WIDTH, height: nextHeight }), width: NODE_WIDTH, height: nextHeight },
+    };
+    ctx.nodes.value.splice(index, 1, nextNode);
+    const allIndex = ctx.allNodes.value.findIndex(n => n.id === nodeId);
+    if (allIndex !== -1) {
+      ctx.allNodes.value.splice(allIndex, 1, nextNode);
+    }
+    const cell = ctx.graph.value?.getCellById(nodeId);
+    if (cell?.isNode()) {
+      cell.resize(NODE_WIDTH, nextHeight);
+    }
+    cell?.setData(nextNode, { overwrite: true, deep: false });
+    ctx.isDirty.value = true;
+    ctx.emit('cache:schedule');
   };
 
   const copyNode = async (nodeId: string): Promise<DagNode | null> => {
@@ -234,6 +279,7 @@ export function useDagNodes(ctx: DagEditorContext) {
       await updateNode(newNode.id, {
         displayName: uniqueCopyName,
         config: { ...sourceNode.config },
+        identityConfirmed: true,
       });
     }
     return newNode;
@@ -286,9 +332,17 @@ export function useDagNodes(ctx: DagEditorContext) {
       Message({ theme: 'warning', message: `${t('已达到组件数量上限')}（${MAX_NODE_COUNT}）` });
       return null;
     }
+    const nextMetadata = { ...(node.metadata || {}) };
+    if (String(nextMetadata.pendingChangeType || '').toLowerCase() === 'remove') {
+      nextMetadata.pendingChangeType = '';
+    }
+    if (String(nextMetadata.pending_change_type || '').toLowerCase() === 'remove') {
+      nextMetadata.pending_change_type = '';
+    }
     const restoredNode: DagNode = {
       ...node,
       position,
+      metadata: nextMetadata,
     };
     const uniqueDisplayName = generateUniqueDisplayName(restoredNode.displayName, ctx.nodes.value);
     if (uniqueDisplayName !== restoredNode.displayName) {
@@ -299,7 +353,7 @@ export function useDagNodes(ctx: DagEditorContext) {
       Object.assign(restoredNode, withInstanceName(restoredNode, uniqueInstanceName));
     }
     ctx.nodes.value.push(restoredNode);
-    ctx.allNodes.value.push(restoredNode);
+    ctx.allNodes.value = [...ctx.allNodes.value.filter(n => n.id !== restoredNode.id), restoredNode];
     ctx.graph.value?.addNode({
       id: restoredNode.id,
       shape: 'dag-component-node',
@@ -322,6 +376,7 @@ export function useDagNodes(ctx: DagEditorContext) {
     removeNode,
     restoreNode,
     updateNode,
+    updateNodeHooks,
     updateNodeMeta,
     copyNode,
     enrichNodesWithTemplates,

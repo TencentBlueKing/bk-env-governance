@@ -40,6 +40,17 @@ func (m *mockTemplateStore) GetByTemplateID(ctx context.Context, templateID stri
 	return args.Get(0).(*model.ComponentTemplate), args.Error(1)
 }
 
+func (m *mockTemplateStore) ListByTemplateIDs(
+	ctx context.Context,
+	templateIDs []string,
+) ([]*model.ComponentTemplate, error) {
+	args := m.Called(ctx, templateIDs)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*model.ComponentTemplate), args.Error(1)
+}
+
 func (m *mockTemplateStore) Update(ctx context.Context, template *model.ComponentTemplate) error {
 	args := m.Called(ctx, template)
 	return args.Error(0)
@@ -129,6 +140,17 @@ func (m *mockTemplateStore) GetByProviderAndComponentType(
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*model.ComponentTemplate), args.Error(1)
+}
+
+func (m *mockTemplateStore) ListTemplateCandidates(
+	ctx context.Context,
+	spaceID, provider, name string,
+) ([]*model.ComponentTemplate, error) {
+	args := m.Called(ctx, spaceID, provider, name)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*model.ComponentTemplate), args.Error(1)
 }
 
 func (m *mockTemplateStore) RegisterTemplate(ctx context.Context, template *model.ComponentTemplate) (string, error) {

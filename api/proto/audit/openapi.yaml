@@ -422,55 +422,6 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
-        post:
-            tags:
-                - AuditService
-            description: 记录单条审计日志
-            operationId: AuditService_RecordAuditLog
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/RecordAuditLogRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/RecordAuditLogResponse'
-                default:
-                    description: Default error response
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Status'
-    /api/v1/audit/logs/batch:
-        post:
-            tags:
-                - AuditService
-            description: 批量记录审计日志
-            operationId: AuditService_BatchRecordAuditLogs
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/BatchRecordAuditLogsRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/BatchRecordAuditLogsResponse'
-                default:
-                    description: Default error response
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Status'
     /api/v1/audit/logs/export:
         post:
             tags:
@@ -792,28 +743,6 @@ components:
                     type: string
                     format: date-time
             description: AuditLog 审计日志实体
-        BatchRecordAuditLogsRequest:
-            type: object
-            properties:
-                logs:
-                    type: array
-                    items:
-                        $ref: '#/components/schemas/RecordAuditLogRequest'
-            description: BatchRecordAuditLogsRequest 批量记录审计日志请求
-        BatchRecordAuditLogsResponse:
-            type: object
-            properties:
-                logIds:
-                    type: array
-                    items:
-                        type: string
-                successCount:
-                    type: integer
-                    format: int32
-                failedCount:
-                    type: integer
-                    format: int32
-            description: BatchRecordAuditLogsResponse 批量记录审计日志响应
         ChangedField:
             type: object
             properties:
@@ -1027,59 +956,6 @@ components:
                 userAgent:
                     type: string
             description: Operator 操作人信息
-        RecordAuditLogRequest:
-            type: object
-            properties:
-                spaceId:
-                    type: string
-                requestId:
-                    type: string
-                traceId:
-                    type: string
-                category:
-                    type: string
-                action:
-                    type: string
-                resourceType:
-                    type: string
-                resourceId:
-                    type: string
-                resourceName:
-                    type: string
-                operator:
-                    $ref: '#/components/schemas/Operator'
-                result:
-                    type: string
-                errorCode:
-                    type: string
-                errorMessage:
-                    type: string
-                beforeState:
-                    type: object
-                afterState:
-                    type: object
-                requestParams:
-                    type: object
-                responseSummary:
-                    type: object
-                durationMs:
-                    type: integer
-                    format: int32
-                metadata:
-                    type: object
-                labels:
-                    type: object
-                    additionalProperties:
-                        type: string
-                isSensitive:
-                    type: boolean
-            description: RecordAuditLogRequest 记录单条审计日志请求
-        RecordAuditLogResponse:
-            type: object
-            properties:
-                logId:
-                    type: string
-            description: RecordAuditLogResponse 记录单条审计日志响应
         ResolveAlertRequest:
             type: object
             properties:

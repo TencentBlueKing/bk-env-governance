@@ -11,7 +11,7 @@ import (
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
 	plugcommon "github.com/Tencent/bk-env-governance/internal/plugin/common"
-	"github.com/Tencent/bk-env-governance/pkg/component/cmdb"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/cmdb"
 )
 
 // Handler 实现 CMDB 相关的 PluginResourceService RPC 以及公共静态编码表接口。

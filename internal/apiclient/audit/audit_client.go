@@ -118,18 +118,6 @@ type AuditLog struct {
 	TraceId         *string                 `json:"traceId,omitempty"`
 }
 
-// BatchRecordAuditLogsRequest BatchRecordAuditLogsRequest 批量记录审计日志请求
-type BatchRecordAuditLogsRequest struct {
-	Logs *[]RecordAuditLogRequest `json:"logs,omitempty"`
-}
-
-// BatchRecordAuditLogsResponse BatchRecordAuditLogsResponse 批量记录审计日志响应
-type BatchRecordAuditLogsResponse struct {
-	FailedCount  *int32    `json:"failedCount,omitempty"`
-	LogIds       *[]string `json:"logIds,omitempty"`
-	SuccessCount *int32    `json:"successCount,omitempty"`
-}
-
 // ChangedField ChangedField 单个字段的变更
 type ChangedField struct {
 	Field *string `json:"field,omitempty"`
@@ -271,37 +259,6 @@ type Operator struct {
 	Username    *string `json:"username,omitempty"`
 }
 
-// RecordAuditLogRequest RecordAuditLogRequest 记录单条审计日志请求
-type RecordAuditLogRequest struct {
-	Action       *string                 `json:"action,omitempty"`
-	AfterState   *map[string]interface{} `json:"afterState,omitempty"`
-	BeforeState  *map[string]interface{} `json:"beforeState,omitempty"`
-	Category     *string                 `json:"category,omitempty"`
-	DurationMs   *int32                  `json:"durationMs,omitempty"`
-	ErrorCode    *string                 `json:"errorCode,omitempty"`
-	ErrorMessage *string                 `json:"errorMessage,omitempty"`
-	IsSensitive  *bool                   `json:"isSensitive,omitempty"`
-	Labels       *map[string]string      `json:"labels,omitempty"`
-	Metadata     *map[string]interface{} `json:"metadata,omitempty"`
-
-	// Operator Operator 操作人信息
-	Operator        *Operator               `json:"operator,omitempty"`
-	RequestId       *string                 `json:"requestId,omitempty"`
-	RequestParams   *map[string]interface{} `json:"requestParams,omitempty"`
-	ResourceId      *string                 `json:"resourceId,omitempty"`
-	ResourceName    *string                 `json:"resourceName,omitempty"`
-	ResourceType    *string                 `json:"resourceType,omitempty"`
-	ResponseSummary *map[string]interface{} `json:"responseSummary,omitempty"`
-	Result          *string                 `json:"result,omitempty"`
-	SpaceId         *string                 `json:"spaceId,omitempty"`
-	TraceId         *string                 `json:"traceId,omitempty"`
-}
-
-// RecordAuditLogResponse RecordAuditLogResponse 记录单条审计日志响应
-type RecordAuditLogResponse struct {
-	LogId *string `json:"logId,omitempty"`
-}
-
 // ResolveAlertRequest ResolveAlertRequest 解决告警请求
 type ResolveAlertRequest struct {
 	AlertId        *string `json:"alertId,omitempty"`
@@ -417,12 +374,6 @@ type AuditServiceUpdateAlertRuleJSONRequestBody = UpdateAlertRuleRequest
 
 // AuditServiceResolveAlertJSONRequestBody defines body for AuditServiceResolveAlert for application/json ContentType.
 type AuditServiceResolveAlertJSONRequestBody = ResolveAlertRequest
-
-// AuditServiceRecordAuditLogJSONRequestBody defines body for AuditServiceRecordAuditLog for application/json ContentType.
-type AuditServiceRecordAuditLogJSONRequestBody = RecordAuditLogRequest
-
-// AuditServiceBatchRecordAuditLogsJSONRequestBody defines body for AuditServiceBatchRecordAuditLogs for application/json ContentType.
-type AuditServiceBatchRecordAuditLogsJSONRequestBody = BatchRecordAuditLogsRequest
 
 // AuditServiceExportAuditLogsJSONRequestBody defines body for AuditServiceExportAuditLogs for application/json ContentType.
 type AuditServiceExportAuditLogsJSONRequestBody = ExportAuditLogsRequest
@@ -610,16 +561,6 @@ type ClientInterface interface {
 	// AuditServiceListAuditLogs request
 	AuditServiceListAuditLogs(ctx context.Context, params *AuditServiceListAuditLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AuditServiceRecordAuditLogWithBody request with any body
-	AuditServiceRecordAuditLogWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	AuditServiceRecordAuditLog(ctx context.Context, body AuditServiceRecordAuditLogJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AuditServiceBatchRecordAuditLogsWithBody request with any body
-	AuditServiceBatchRecordAuditLogsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	AuditServiceBatchRecordAuditLogs(ctx context.Context, body AuditServiceBatchRecordAuditLogsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// AuditServiceExportAuditLogsWithBody request with any body
 	AuditServiceExportAuditLogsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -805,54 +746,6 @@ func (c *Client) AuditServiceResolveAlert(ctx context.Context, alertId string, b
 
 func (c *Client) AuditServiceListAuditLogs(ctx context.Context, params *AuditServiceListAuditLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAuditServiceListAuditLogsRequest(c.Server, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) AuditServiceRecordAuditLogWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAuditServiceRecordAuditLogRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) AuditServiceRecordAuditLog(ctx context.Context, body AuditServiceRecordAuditLogJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAuditServiceRecordAuditLogRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) AuditServiceBatchRecordAuditLogsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAuditServiceBatchRecordAuditLogsRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) AuditServiceBatchRecordAuditLogs(ctx context.Context, body AuditServiceBatchRecordAuditLogsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAuditServiceBatchRecordAuditLogsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1808,86 +1701,6 @@ func NewAuditServiceListAuditLogsRequest(server string, params *AuditServiceList
 	return req, nil
 }
 
-// NewAuditServiceRecordAuditLogRequest calls the generic AuditServiceRecordAuditLog builder with application/json body
-func NewAuditServiceRecordAuditLogRequest(server string, body AuditServiceRecordAuditLogJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAuditServiceRecordAuditLogRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewAuditServiceRecordAuditLogRequestWithBody generates requests for AuditServiceRecordAuditLog with any type of body
-func NewAuditServiceRecordAuditLogRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/v1/audit/logs")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("POST", queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewAuditServiceBatchRecordAuditLogsRequest calls the generic AuditServiceBatchRecordAuditLogs builder with application/json body
-func NewAuditServiceBatchRecordAuditLogsRequest(server string, body AuditServiceBatchRecordAuditLogsJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAuditServiceBatchRecordAuditLogsRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewAuditServiceBatchRecordAuditLogsRequestWithBody generates requests for AuditServiceBatchRecordAuditLogs with any type of body
-func NewAuditServiceBatchRecordAuditLogsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/v1/audit/logs/batch")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("POST", queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewAuditServiceExportAuditLogsRequest calls the generic AuditServiceExportAuditLogs builder with application/json body
 func NewAuditServiceExportAuditLogsRequest(server string, body AuditServiceExportAuditLogsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2255,16 +2068,6 @@ type ClientWithResponsesInterface interface {
 	// AuditServiceListAuditLogsWithResponse request
 	AuditServiceListAuditLogsWithResponse(ctx context.Context, params *AuditServiceListAuditLogsParams, reqEditors ...RequestEditorFn) (*AuditServiceListAuditLogsResponse, error)
 
-	// AuditServiceRecordAuditLogWithBodyWithResponse request with any body
-	AuditServiceRecordAuditLogWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditServiceRecordAuditLogResponse, error)
-
-	AuditServiceRecordAuditLogWithResponse(ctx context.Context, body AuditServiceRecordAuditLogJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditServiceRecordAuditLogResponse, error)
-
-	// AuditServiceBatchRecordAuditLogsWithBodyWithResponse request with any body
-	AuditServiceBatchRecordAuditLogsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditServiceBatchRecordAuditLogsResponse, error)
-
-	AuditServiceBatchRecordAuditLogsWithResponse(ctx context.Context, body AuditServiceBatchRecordAuditLogsJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditServiceBatchRecordAuditLogsResponse, error)
-
 	// AuditServiceExportAuditLogsWithBodyWithResponse request with any body
 	AuditServiceExportAuditLogsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditServiceExportAuditLogsResponse, error)
 
@@ -2555,52 +2358,6 @@ func (r AuditServiceListAuditLogsResponse) StatusCode() int {
 	return 0
 }
 
-type AuditServiceRecordAuditLogResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *RecordAuditLogResponse
-	JSONDefault  *Status
-}
-
-// Status returns HTTPResponse.Status
-func (r AuditServiceRecordAuditLogResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AuditServiceRecordAuditLogResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-type AuditServiceBatchRecordAuditLogsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *BatchRecordAuditLogsResponse
-	JSONDefault  *Status
-}
-
-// Status returns HTTPResponse.Status
-func (r AuditServiceBatchRecordAuditLogsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AuditServiceBatchRecordAuditLogsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
 type AuditServiceExportAuditLogsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2823,40 +2580,6 @@ func (c *ClientWithResponses) AuditServiceListAuditLogsWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseAuditServiceListAuditLogsResponse(rsp)
-}
-
-// AuditServiceRecordAuditLogWithBodyWithResponse request with arbitrary body returning *AuditServiceRecordAuditLogResponse
-func (c *ClientWithResponses) AuditServiceRecordAuditLogWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditServiceRecordAuditLogResponse, error) {
-	rsp, err := c.AuditServiceRecordAuditLogWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAuditServiceRecordAuditLogResponse(rsp)
-}
-
-func (c *ClientWithResponses) AuditServiceRecordAuditLogWithResponse(ctx context.Context, body AuditServiceRecordAuditLogJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditServiceRecordAuditLogResponse, error) {
-	rsp, err := c.AuditServiceRecordAuditLog(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAuditServiceRecordAuditLogResponse(rsp)
-}
-
-// AuditServiceBatchRecordAuditLogsWithBodyWithResponse request with arbitrary body returning *AuditServiceBatchRecordAuditLogsResponse
-func (c *ClientWithResponses) AuditServiceBatchRecordAuditLogsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditServiceBatchRecordAuditLogsResponse, error) {
-	rsp, err := c.AuditServiceBatchRecordAuditLogsWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAuditServiceBatchRecordAuditLogsResponse(rsp)
-}
-
-func (c *ClientWithResponses) AuditServiceBatchRecordAuditLogsWithResponse(ctx context.Context, body AuditServiceBatchRecordAuditLogsJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditServiceBatchRecordAuditLogsResponse, error) {
-	rsp, err := c.AuditServiceBatchRecordAuditLogs(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAuditServiceBatchRecordAuditLogsResponse(rsp)
 }
 
 // AuditServiceExportAuditLogsWithBodyWithResponse request with arbitrary body returning *AuditServiceExportAuditLogsResponse
@@ -3275,72 +2998,6 @@ func ParseAuditServiceListAuditLogsResponse(rsp *http.Response) (*AuditServiceLi
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListAuditLogsResponse
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Status
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseAuditServiceRecordAuditLogResponse parses an HTTP response from a AuditServiceRecordAuditLogWithResponse call
-func ParseAuditServiceRecordAuditLogResponse(rsp *http.Response) (*AuditServiceRecordAuditLogResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AuditServiceRecordAuditLogResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest RecordAuditLogResponse
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Status
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseAuditServiceBatchRecordAuditLogsResponse parses an HTTP response from a AuditServiceBatchRecordAuditLogsWithResponse call
-func ParseAuditServiceBatchRecordAuditLogsResponse(rsp *http.Response) (*AuditServiceBatchRecordAuditLogsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AuditServiceBatchRecordAuditLogsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest BatchRecordAuditLogsResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

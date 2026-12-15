@@ -14,6 +14,10 @@ paths:
             description: 按环境、类型、状态等条件分页筛选任务列表
             operationId: TaskService_ListTasks
             parameters:
+                - name: spaceId
+                  in: query
+                  schema:
+                    type: string
                 - name: environmentId
                   in: query
                   schema:
@@ -328,6 +332,9 @@ components:
                 timeoutSeconds:
                     type: integer
                     format: int32
+                ordering:
+                    type: integer
+                    format: enum
             description: CreateTaskRequest 创建任务请求体
         CreateTaskResponse:
             type: object
@@ -670,6 +677,14 @@ components:
                     format: int32
                 retryConfig:
                     $ref: '#/components/schemas/StepRetryConfig'
+                operation:
+                    type: string
+                actionParams:
+                    type: object
+                expectedAction:
+                    type: string
+                expectedSpecVersion:
+                    type: string
             description: |-
                 TaskStepSpec 步骤规格定义 — 精简版，服务端根据 action_type + resource_id
                  自动填充完整信息

@@ -7,13 +7,13 @@ Feature: 空间列表管理
     Given 我在"spaces"页面
     Then 页面标题应包含"空间"
 
-  Scenario: 查看门户统计卡片
+  Scenario: 查看门户概览指标
     Given 系统中存在名为"统计测试空间"的空间
     And 我在"spaces"页面
     Then 我应该看到"总空间数"
     And 我应该看到"总环境数"
-    And 我应该看到"资源总使用率"
-    And 我应该看到"健康度分布"
+    And 我应该看到"总组件数"
+    And 我不应该看到"最近访问"
 
   Scenario: 创建第一个空间
     Given 我在"spaces"页面
@@ -52,4 +52,4 @@ Feature: 空间列表管理
     Given 系统中存在名为"卡片测试空间"的空间
     And 我在"spaces"页面
     Then 空间卡片"卡片测试空间"应展示环境数量
-    And 空间卡片"卡片测试空间"应展示资源使用率
+    And 空间卡片"卡片测试空间"应展示组件数量

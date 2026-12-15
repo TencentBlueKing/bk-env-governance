@@ -32,9 +32,9 @@ var _ server.Option
 // Client API for AuditService service
 
 type AuditService interface {
-	// 记录单条审计日志
+	// 记录单条审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	RecordAuditLog(ctx context.Context, in *RecordAuditLogRequest, opts ...client.CallOption) (*RecordAuditLogResponse, error)
-	// 批量记录审计日志
+	// 批量记录审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	BatchRecordAuditLogs(ctx context.Context, in *BatchRecordAuditLogsRequest, opts ...client.CallOption) (*BatchRecordAuditLogsResponse, error)
 	// 分页查询审计日志列表
 	ListAuditLogs(ctx context.Context, in *ListAuditLogsRequest, opts ...client.CallOption) (*ListAuditLogsResponse, error)
@@ -309,9 +309,9 @@ func (c *auditService) ResolveAlert(ctx context.Context, in *ResolveAlertRequest
 // Server API for AuditService service
 
 type AuditServiceHandler interface {
-	// 记录单条审计日志
+	// 记录单条审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	RecordAuditLog(context.Context, *RecordAuditLogRequest, *RecordAuditLogResponse) error
-	// 批量记录审计日志
+	// 批量记录审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	BatchRecordAuditLogs(context.Context, *BatchRecordAuditLogsRequest, *BatchRecordAuditLogsResponse) error
 	// 分页查询审计日志列表
 	ListAuditLogs(context.Context, *ListAuditLogsRequest, *ListAuditLogsResponse) error

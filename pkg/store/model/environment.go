@@ -20,10 +20,28 @@ const (
 	TaskTypeRebuildDelete = "rebuild_delete"
 )
 
+// Task variable keys persisted in task_engine_metadata.vars_json for environment lifecycle tasks.
+const (
+	// TaskVarEnvTaskType 记录环境级任务类型（"sync" | "delete" | "rebuild_delete"），供任务重试恢复 ActiveTasks 使用。
+	TaskVarEnvTaskType = "env_task_type"
+	// TaskVarEnvRunningStatus 记录任务执行期间环境应处于的过渡态（"deploying" | "stopping"），供任务重试恢复环境状态使用。
+	TaskVarEnvRunningStatus = "env_running_status"
+
+	// InitCancellationTaskIDPrefix 标识只允许取消 init 的内部补偿请求。
+	// 与真实任务 ID 不相交，旧版任务服务也不会将其解释为普通取消。
+	InitCancellationTaskIDPrefix = "init-only:"
+)
+
 // ActiveTask represents a task associated with the environment deployment.
 type ActiveTask struct {
 	TaskID   string `json:"task_id"`
 	TaskType string `json:"task_type"` // "delete" | "sync"
+	// AcquiredAt 区分同一任务 ID 的不同锁持有期；存量锁可能没有此字段。
+	AcquiredAt     *time.Time `json:"acquired_at,omitempty"`
+	FallbackStatus string     `json:"fallback_status,omitempty"`
+	Retry          bool       `json:"retry,omitempty"`
+	// CountDeployment 仅供抢锁写入部署计数，不进入持久化任务信息。
+	CountDeployment bool `json:"-"`
 }
 
 // ActiveTaskSlice is a slice of ActiveTask that implements GORM's Scanner/Valuer interfaces.
@@ -97,6 +115,13 @@ type Environment struct {
 	TemplateVersion string `gorm:"size:32" json:"template_version,omitempty"`
 	// Source environment (if cloned)
 	SourceEnvID string `gorm:"size:64" json:"source_env_id,omitempty"`
+
+	// BcsProjectCode 引用的 BCS 容器项目标识，空值即未指定。
+	// 取值必须是该空间 space_bcs_projects 中已关联的项目；创建后只读。
+	BcsProjectCode string `gorm:"size:64" json:"bcs_project_code,omitempty"`
+
+	// RequestedNumberCount 环境申请的连续正整数编号数量；NULL 表示普通环境（不启用编号分配），创建后只读。
+	RequestedNumberCount *int `gorm:"column:requested_number_count" json:"requested_number_count,omitempty"`
 
 	// Config stores environment configuration
 	Config EnvironmentConfig `gorm:"embedded;embeddedPrefix:config_" json:"config"`
@@ -221,6 +246,10 @@ type EnvironmentTemplate struct {
 	// Schema and configuration
 	ConfigSchema  JSON `gorm:"type:json" json:"config_schema,omitempty"`
 	DefaultConfig JSON `gorm:"type:json" json:"default_config,omitempty"`
+
+	// ManifestYAML 是 Phase 1 模板的唯一环境配置源。
+	ManifestYAML   string `gorm:"type:longtext" json:"manifest_yaml,omitempty"`
+	ComponentCount int    `gorm:"default:0" json:"component_count"`
 
 	// Components definition (JSON array)
 	Components JSON `gorm:"type:json" json:"components,omitempty"`

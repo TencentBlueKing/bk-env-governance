@@ -15,16 +15,25 @@ import (
 	microgrpc "go-micro.dev/v5/server/grpc"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/task"
+	"github.com/Tencent/bk-env-governance/internal/member"
 	"github.com/Tencent/bk-env-governance/internal/task"
+	"github.com/Tencent/bk-env-governance/internal/task/callback/componentinstance"
+	"github.com/Tencent/bk-env-governance/pkg/auth"
 	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/crypto"
+	"github.com/Tencent/bk-env-governance/pkg/lock"
 	"github.com/Tencent/bk-env-governance/pkg/log"
 	"github.com/Tencent/bk-env-governance/pkg/plugin"
 	"github.com/Tencent/bk-env-governance/pkg/registry"
 	"github.com/Tencent/bk-env-governance/pkg/resolver"
 	"github.com/Tencent/bk-env-governance/pkg/server"
 	componentstore "github.com/Tencent/bk-env-governance/pkg/store/component"
+	configsetstore "github.com/Tencent/bk-env-governance/pkg/store/configset"
 	environmentstore "github.com/Tencent/bk-env-governance/pkg/store/environment"
+	memberstore "github.com/Tencent/bk-env-governance/pkg/store/member"
 	"github.com/Tencent/bk-env-governance/pkg/store/mysql"
+	spacestore "github.com/Tencent/bk-env-governance/pkg/store/space"
+	taskenginestore "github.com/Tencent/bk-env-governance/pkg/store/taskengine"
 )
 
 var (
@@ -73,14 +82,33 @@ func main() {
 
 	// Create component instance store for resolving task steps
 	componentInstanceStore := componentstore.NewMySQLComponentInstanceStore(mysqlClient.DB())
+	componentTemplateStore := componentstore.NewMySQLComponentTemplateStore(mysqlClient.DB())
 	// Environment store for workflow-end callback (update env status when task completes)
 	envStore := environmentstore.NewMySQLEnvironmentStore(mysqlClient.DB())
+	envNumberingStore := environmentstore.NewMySQLEnvironmentNumberingStore(mysqlClient.DB())
+	// Space store for teardown callback to adjust environment_count
+	spaceStore := spacestore.NewMySQLStore(mysqlClient.DB())
+	componentinstance.OptionalSpaceCounter = spaceStore
+	componentinstance.OptionalSpaceComponentCounter = spaceStore
+	componentinstance.OptionalNumberingReleaser = envNumberingStore
 
 	// Initialize service registry
 	reg, err := registry.NewRegistry(&cfg.Registry, logger)
 	if err != nil {
 		logger.Fatal("failed to initialize registry", log.Error(err))
 	}
+
+	// 物理宿主级锁：同一台 CLB 等外部资源上的子资源操作跨 task-server 实例串行执行
+	etcdClient, err := registry.NewEtcdClient(&cfg.Registry.Etcd)
+	if err != nil {
+		logger.Fatal("failed to initialize etcd client for host lock", log.Error(err))
+	}
+	defer func() {
+		if err := etcdClient.Close(); err != nil {
+			logger.Error("failed to close etcd client", log.Error(err))
+		}
+	}()
+	hostLocker := lock.NewEtcd(etcdClient, "/bkenv/locks/")
 
 	// Create gRPC server with registry and address options
 	grpcServer := microgrpc.NewServer(
@@ -129,13 +157,40 @@ func main() {
 		}()
 	}
 
+	// 策略 x-secret 字段解密，encrypt 配置须与 environment-server 一致
+	secretCipher, err := crypto.NewEncryptionFromConfig(cfg.Encrypt)
+	if err != nil {
+		logger.Fatal("failed to initialize secret encryption", log.Error(err))
+	}
+
+	// 空间/环境级权限校验器（用于 ListTasks 等查询接口的租户隔离）
+	memberStore := memberstore.NewMySQLMemberStore(mysqlClient.DB())
+	roleStore := memberstore.NewMySQLRoleStore(mysqlClient.DB())
+	globalAdminChecker := auth.NewStaticGlobalAdminChecker(cfg.SpaceAuth.GlobalAdminUserIDs)
+	authorizer := auth.NewStoreAuthorizer(
+		auth.WithMemberStore(memberStore),
+		auth.WithRoleStore(roleStore),
+		auth.WithSpaceStore(spaceStore),
+		auth.WithGlobalAdminChecker(globalAdminChecker),
+		auth.WithBuiltinRoles(member.BuiltinRoleDefs()),
+	)
+	taskMetadataStore := taskenginestore.NewMySQLMetadataStore(mysqlClient.DB())
+
 	// Register handler
 	handler := task.NewHandler(
 		task.WithLogger(logger.Underlying()),
 		task.WithDatabaseDSN(cfg.Database.DSN()),
 		task.WithPluginClient(pluginClient),
 		task.WithComponentStore(componentInstanceStore),
+		task.WithComponentTemplateStore(componentTemplateStore),
+		task.WithComponentSubResourceStore(componentstore.NewMySQLComponentSubResourceStore(mysqlClient.DB())),
 		task.WithEnvironmentStore(envStore),
+		task.WithEnvironmentNumberingStore(envNumberingStore),
+		task.WithSecretCipher(secretCipher),
+		task.WithHostLocker(hostLocker),
+		task.WithConfigSetSource(configsetstore.NewMySQLStore(mysqlClient.DB())),
+		task.WithTaskMetadataStore(taskMetadataStore),
+		task.WithAuthorizer(authorizer),
 	)
 	if err := handler.InitError(); err != nil {
 		logger.Fatal("failed to initialize task handler", log.Error(err))

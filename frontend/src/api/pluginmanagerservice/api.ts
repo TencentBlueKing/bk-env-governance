@@ -4,9 +4,10 @@
  *
  * Source: plugin.proto
  * Package: plugin
- * Generated: 2026-05-15T04:08:49.246Z
+ * Generated: 2026-09-18T02:32:10.134Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   RegisterPluginRequest,
@@ -61,13 +62,17 @@ import type {
  * HTTP: POST /api/v1/plugins
  *
  * @param request - 请求参数 (RegisterPluginRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RegisterPluginResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RegisterPlugin(request: RegisterPluginRequest): Promise<RegisterPluginResponse> {
+export async function RegisterPlugin(
+  request: RegisterPluginRequest,
+  options?: AxiosRequestConfig,
+): Promise<RegisterPluginResponse> {
   const url = '/api/v1/plugins';
 
-  const response = await httpClient.post<RegisterPluginResponse>(url, request);
+  const response = await httpClient.post<RegisterPluginResponse>(url, request, options);
   return response.data;
 }
 
@@ -77,14 +82,16 @@ export async function RegisterPlugin(request: RegisterPluginRequest): Promise<Re
  * HTTP: DELETE /api/v1/plugins/{pluginId}
  *
  * @param request - 请求参数 (DeregisterPluginRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeregisterPlugin(request: DeregisterPluginRequest): Promise<void> {
+export async function DeregisterPlugin(request: DeregisterPluginRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/plugins/${request.pluginId}`;
 
   const { pluginId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -97,14 +104,16 @@ export async function DeregisterPlugin(request: DeregisterPluginRequest): Promis
  * HTTP: GET /api/v1/plugins/{pluginId}
  *
  * @param request - 请求参数 (GetPluginRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetPluginResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetPlugin(request: GetPluginRequest): Promise<GetPluginResponse> {
+export async function GetPlugin(request: GetPluginRequest, options?: AxiosRequestConfig): Promise<GetPluginResponse> {
   const url = `/api/v1/plugins/${request.pluginId}`;
 
   const { pluginId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -118,13 +127,18 @@ export async function GetPlugin(request: GetPluginRequest): Promise<GetPluginRes
  * HTTP: GET /api/v1/plugins
  *
  * @param request - 请求参数 (ListPluginsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListPluginsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListPlugins(request: ListPluginsRequest): Promise<ListPluginsResponse> {
+export async function ListPlugins(
+  request: ListPluginsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListPluginsResponse> {
   const url = '/api/v1/plugins';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -138,14 +152,18 @@ export async function ListPlugins(request: ListPluginsRequest): Promise<ListPlug
  * HTTP: PUT /api/v1/plugins/{pluginId}
  *
  * @param request - 请求参数 (UpdatePluginRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdatePluginResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdatePlugin(request: UpdatePluginRequest): Promise<UpdatePluginResponse> {
+export async function UpdatePlugin(
+  request: UpdatePluginRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdatePluginResponse> {
   const url = `/api/v1/plugins/${request.pluginId}`;
 
   const { pluginId, ...body } = request;
-  const response = await httpClient.put<UpdatePluginResponse>(url, body);
+  const response = await httpClient.put<UpdatePluginResponse>(url, body, options);
   return response.data;
 }
 
@@ -155,14 +173,18 @@ export async function UpdatePlugin(request: UpdatePluginRequest): Promise<Update
  * HTTP: POST /api/v1/plugins/{pluginId}/enable
  *
  * @param request - 请求参数 (EnablePluginRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<EnablePluginResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function EnablePlugin(request: EnablePluginRequest): Promise<EnablePluginResponse> {
+export async function EnablePlugin(
+  request: EnablePluginRequest,
+  options?: AxiosRequestConfig,
+): Promise<EnablePluginResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/enable`;
 
   const { pluginId, ...body } = request;
-  const response = await httpClient.post<EnablePluginResponse>(url, body);
+  const response = await httpClient.post<EnablePluginResponse>(url, body, options);
   return response.data;
 }
 
@@ -172,14 +194,18 @@ export async function EnablePlugin(request: EnablePluginRequest): Promise<Enable
  * HTTP: POST /api/v1/plugins/{pluginId}/disable
  *
  * @param request - 请求参数 (DisablePluginRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DisablePluginResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DisablePlugin(request: DisablePluginRequest): Promise<DisablePluginResponse> {
+export async function DisablePlugin(
+  request: DisablePluginRequest,
+  options?: AxiosRequestConfig,
+): Promise<DisablePluginResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/disable`;
 
   const { pluginId, ...body } = request;
-  const response = await httpClient.post<DisablePluginResponse>(url, body);
+  const response = await httpClient.post<DisablePluginResponse>(url, body, options);
   return response.data;
 }
 
@@ -189,14 +215,18 @@ export async function DisablePlugin(request: DisablePluginRequest): Promise<Disa
  * HTTP: POST /api/v1/plugins/{pluginId}/deprecate
  *
  * @param request - 请求参数 (DeprecatePluginRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DeprecatePluginResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeprecatePlugin(request: DeprecatePluginRequest): Promise<DeprecatePluginResponse> {
+export async function DeprecatePlugin(
+  request: DeprecatePluginRequest,
+  options?: AxiosRequestConfig,
+): Promise<DeprecatePluginResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/deprecate`;
 
   const { pluginId, ...body } = request;
-  const response = await httpClient.post<DeprecatePluginResponse>(url, body);
+  const response = await httpClient.post<DeprecatePluginResponse>(url, body, options);
   return response.data;
 }
 
@@ -206,14 +236,18 @@ export async function DeprecatePlugin(request: DeprecatePluginRequest): Promise<
  * HTTP: POST /api/v1/plugins/{pluginId}/instances
  *
  * @param request - 请求参数 (RegisterInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RegisterInstanceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RegisterInstance(request: RegisterInstanceRequest): Promise<RegisterInstanceResponse> {
+export async function RegisterInstance(
+  request: RegisterInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<RegisterInstanceResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/instances`;
 
   const { pluginId, ...body } = request;
-  const response = await httpClient.post<RegisterInstanceResponse>(url, body);
+  const response = await httpClient.post<RegisterInstanceResponse>(url, body, options);
   return response.data;
 }
 
@@ -223,14 +257,19 @@ export async function RegisterInstance(request: RegisterInstanceRequest): Promis
  * HTTP: DELETE /api/v1/plugins/{pluginId}/instances/{instanceId}
  *
  * @param request - 请求参数 (DeregisterInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeregisterInstance(request: DeregisterInstanceRequest): Promise<void> {
+export async function DeregisterInstance(
+  request: DeregisterInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/plugins/${request.pluginId}/instances/${request.instanceId}`;
 
   const { pluginId, instanceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -243,14 +282,19 @@ export async function DeregisterInstance(request: DeregisterInstanceRequest): Pr
  * HTTP: GET /api/v1/plugins/{pluginId}/instances
  *
  * @param request - 请求参数 (ListInstancesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListInstancesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListInstances(request: ListInstancesRequest): Promise<ListInstancesResponse> {
+export async function ListInstances(
+  request: ListInstancesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListInstancesResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/instances`;
 
   const { pluginId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -264,16 +308,18 @@ export async function ListInstances(request: ListInstancesRequest): Promise<List
  * HTTP: PUT /api/v1/plugins/{pluginId}/instances/{instanceId}/weight
  *
  * @param request - 请求参数 (UpdateInstanceWeightRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateInstanceWeightResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function UpdateInstanceWeight(
   request: UpdateInstanceWeightRequest,
+  options?: AxiosRequestConfig,
 ): Promise<UpdateInstanceWeightResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/instances/${request.instanceId}/weight`;
 
   const { pluginId, instanceId, ...body } = request;
-  const response = await httpClient.put<UpdateInstanceWeightResponse>(url, body);
+  const response = await httpClient.put<UpdateInstanceWeightResponse>(url, body, options);
   return response.data;
 }
 
@@ -283,14 +329,18 @@ export async function UpdateInstanceWeight(
  * HTTP: POST /api/v1/plugins/{pluginId}/instances/{instanceId}/drain
  *
  * @param request - 请求参数 (DrainInstanceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DrainInstanceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DrainInstance(request: DrainInstanceRequest): Promise<DrainInstanceResponse> {
+export async function DrainInstance(
+  request: DrainInstanceRequest,
+  options?: AxiosRequestConfig,
+): Promise<DrainInstanceResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/instances/${request.instanceId}/drain`;
 
   const { pluginId, instanceId, ...body } = request;
-  const response = await httpClient.post<DrainInstanceResponse>(url, body);
+  const response = await httpClient.post<DrainInstanceResponse>(url, body, options);
   return response.data;
 }
 
@@ -300,14 +350,15 @@ export async function DrainInstance(request: DrainInstanceRequest): Promise<Drai
  * HTTP: POST /api/v1/plugins/{pluginId}/heartbeat
  *
  * @param request - 请求参数 (HeartbeatRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<HeartbeatResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function Heartbeat(request: HeartbeatRequest): Promise<HeartbeatResponse> {
+export async function Heartbeat(request: HeartbeatRequest, options?: AxiosRequestConfig): Promise<HeartbeatResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/heartbeat`;
 
   const { pluginId, ...body } = request;
-  const response = await httpClient.post<HeartbeatResponse>(url, body);
+  const response = await httpClient.post<HeartbeatResponse>(url, body, options);
   return response.data;
 }
 
@@ -317,14 +368,18 @@ export async function Heartbeat(request: HeartbeatRequest): Promise<HeartbeatRes
  * HTTP: POST /api/v1/plugins/{pluginId}/health-check
  *
  * @param request - 请求参数 (CheckHealthRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CheckHealthResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CheckHealth(request: CheckHealthRequest): Promise<CheckHealthResponse> {
+export async function CheckHealth(
+  request: CheckHealthRequest,
+  options?: AxiosRequestConfig,
+): Promise<CheckHealthResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/health-check`;
 
   const { pluginId, ...body } = request;
-  const response = await httpClient.post<CheckHealthResponse>(url, body);
+  const response = await httpClient.post<CheckHealthResponse>(url, body, options);
   return response.data;
 }
 
@@ -334,13 +389,17 @@ export async function CheckHealth(request: CheckHealthRequest): Promise<CheckHea
  * HTTP: POST /api/v1/plugins/batch-health-check
  *
  * @param request - 请求参数 (BatchCheckHealthRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchCheckHealthResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function BatchCheckHealth(request: BatchCheckHealthRequest): Promise<BatchCheckHealthResponse> {
+export async function BatchCheckHealth(
+  request: BatchCheckHealthRequest,
+  options?: AxiosRequestConfig,
+): Promise<BatchCheckHealthResponse> {
   const url = '/api/v1/plugins/batch-health-check';
 
-  const response = await httpClient.post<BatchCheckHealthResponse>(url, request);
+  const response = await httpClient.post<BatchCheckHealthResponse>(url, request, options);
   return response.data;
 }
 
@@ -350,13 +409,17 @@ export async function BatchCheckHealth(request: BatchCheckHealthRequest): Promis
  * HTTP: POST /api/v1/plugins/execute
  *
  * @param request - 请求参数 (ExecuteActionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ExecuteActionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ExecuteAction(request: ExecuteActionRequest): Promise<ExecuteActionResponse> {
+export async function ExecuteAction(
+  request: ExecuteActionRequest,
+  options?: AxiosRequestConfig,
+): Promise<ExecuteActionResponse> {
   const url = '/api/v1/plugins/execute';
 
-  const response = await httpClient.post<ExecuteActionResponse>(url, request);
+  const response = await httpClient.post<ExecuteActionResponse>(url, request, options);
   return response.data;
 }
 
@@ -366,13 +429,17 @@ export async function ExecuteAction(request: ExecuteActionRequest): Promise<Exec
  * HTTP: POST /api/v1/plugins/execute-custom
  *
  * @param request - 请求参数 (ExecuteCustomActionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ExecuteCustomActionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ExecuteCustomAction(request: ExecuteCustomActionRequest): Promise<ExecuteCustomActionResponse> {
+export async function ExecuteCustomAction(
+  request: ExecuteCustomActionRequest,
+  options?: AxiosRequestConfig,
+): Promise<ExecuteCustomActionResponse> {
   const url = '/api/v1/plugins/execute-custom';
 
-  const response = await httpClient.post<ExecuteCustomActionResponse>(url, request);
+  const response = await httpClient.post<ExecuteCustomActionResponse>(url, request, options);
   return response.data;
 }
 
@@ -382,13 +449,17 @@ export async function ExecuteCustomAction(request: ExecuteCustomActionRequest): 
  * HTTP: POST /api/v1/plugins/batch-execute
  *
  * @param request - 请求参数 (BatchExecuteActionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchExecuteActionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function BatchExecuteAction(request: BatchExecuteActionRequest): Promise<BatchExecuteActionResponse> {
+export async function BatchExecuteAction(
+  request: BatchExecuteActionRequest,
+  options?: AxiosRequestConfig,
+): Promise<BatchExecuteActionResponse> {
   const url = '/api/v1/plugins/batch-execute';
 
-  const response = await httpClient.post<BatchExecuteActionResponse>(url, request);
+  const response = await httpClient.post<BatchExecuteActionResponse>(url, request, options);
   return response.data;
 }
 
@@ -398,16 +469,19 @@ export async function BatchExecuteAction(request: BatchExecuteActionRequest): Pr
  * HTTP: GET /api/v1/plugins/{pluginId}/capabilities
  *
  * @param request - 请求参数 (GetPluginCapabilitiesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetPluginCapabilitiesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetPluginCapabilities(
   request: GetPluginCapabilitiesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetPluginCapabilitiesResponse> {
   const url = `/api/v1/plugins/${request.pluginId}/capabilities`;
 
   const { pluginId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -421,15 +495,18 @@ export async function GetPluginCapabilities(
  * HTTP: GET /api/v1/plugins/find
  *
  * @param request - 请求参数 (FindPluginsForComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<FindPluginsForComponentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function FindPluginsForComponent(
   request: FindPluginsForComponentRequest,
+  options?: AxiosRequestConfig,
 ): Promise<FindPluginsForComponentResponse> {
   const url = '/api/v1/plugins/find';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -443,13 +520,18 @@ export async function FindPluginsForComponent(
  * HTTP: GET /api/v1/plugins/call-logs
  *
  * @param request - 请求参数 (ListCallLogsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListCallLogsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListCallLogs(request: ListCallLogsRequest): Promise<ListCallLogsResponse> {
+export async function ListCallLogs(
+  request: ListCallLogsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListCallLogsResponse> {
   const url = '/api/v1/plugins/call-logs';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -463,13 +545,18 @@ export async function ListCallLogs(request: ListCallLogsRequest): Promise<ListCa
  * HTTP: GET /api/v1/plugins/statistics
  *
  * @param request - 请求参数 (GetCallStatisticsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetCallStatisticsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetCallStatistics(request: GetCallStatisticsRequest): Promise<GetCallStatisticsResponse> {
+export async function GetCallStatistics(
+  request: GetCallStatisticsRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetCallStatisticsResponse> {
   const url = '/api/v1/plugins/statistics';
 
   const config = {
+    ...options,
     params: request,
   };
 

@@ -112,22 +112,6 @@ type EnableCredentialResponse struct {
 	Credential *Credential `json:"credential,omitempty"`
 }
 
-// GetCredentialDataRequest 获取凭证数据请求（含敏感数据）
-type GetCredentialDataRequest struct {
-	CredentialId *string `json:"credentialId,omitempty"`
-	Purpose      *string `json:"purpose,omitempty"`
-	ResourceId   *string `json:"resourceId,omitempty"`
-	ResourceType *string `json:"resourceType,omitempty"`
-	SpaceId      *string `json:"spaceId,omitempty"`
-}
-
-// GetCredentialDataResponse 获取凭证数据响应
-type GetCredentialDataResponse struct {
-	CredentialId *string                 `json:"credentialId,omitempty"`
-	Data         *map[string]interface{} `json:"data,omitempty"`
-	Type         *string                 `json:"type,omitempty"`
-}
-
 // GetCredentialResponse 获取凭证响应
 type GetCredentialResponse struct {
 	// Credential 凭证信息（不含敏感数据）
@@ -340,9 +324,6 @@ type CredentialServiceCreateCredentialJSONRequestBody = CreateCredentialRequest
 // CredentialServiceUpdateCredentialJSONRequestBody defines body for CredentialServiceUpdateCredential for application/json ContentType.
 type CredentialServiceUpdateCredentialJSONRequestBody = UpdateCredentialRequest
 
-// CredentialServiceGetCredentialDataJSONRequestBody defines body for CredentialServiceGetCredentialData for application/json ContentType.
-type CredentialServiceGetCredentialDataJSONRequestBody = GetCredentialDataRequest
-
 // CredentialServiceUpdateRotationConfigJSONRequestBody defines body for CredentialServiceUpdateRotationConfig for application/json ContentType.
 type CredentialServiceUpdateRotationConfigJSONRequestBody = UpdateRotationConfigRequest
 
@@ -523,11 +504,6 @@ type ClientInterface interface {
 
 	CredentialServiceUpdateCredential(ctx context.Context, spaceId string, credentialId string, body CredentialServiceUpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CredentialServiceGetCredentialDataWithBody request with any body
-	CredentialServiceGetCredentialDataWithBody(ctx context.Context, spaceId string, credentialId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	CredentialServiceGetCredentialData(ctx context.Context, spaceId string, credentialId string, body CredentialServiceGetCredentialDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// CredentialServiceCheckCredentialDeletable request
 	CredentialServiceCheckCredentialDeletable(ctx context.Context, spaceId string, credentialId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -691,30 +667,6 @@ func (c *Client) CredentialServiceUpdateCredentialWithBody(ctx context.Context, 
 
 func (c *Client) CredentialServiceUpdateCredential(ctx context.Context, spaceId string, credentialId string, body CredentialServiceUpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCredentialServiceUpdateCredentialRequest(c.Server, spaceId, credentialId, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) CredentialServiceGetCredentialDataWithBody(ctx context.Context, spaceId string, credentialId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCredentialServiceGetCredentialDataRequestWithBody(c.Server, spaceId, credentialId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) CredentialServiceGetCredentialData(ctx context.Context, spaceId string, credentialId string, body CredentialServiceGetCredentialDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCredentialServiceGetCredentialDataRequest(c.Server, spaceId, credentialId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1467,60 +1419,6 @@ func NewCredentialServiceUpdateCredentialRequestWithBody(server string, spaceId 
 	return req, nil
 }
 
-// NewCredentialServiceGetCredentialDataRequest calls the generic CredentialServiceGetCredentialData builder with application/json body
-func NewCredentialServiceGetCredentialDataRequest(server string, spaceId string, credentialId string, body CredentialServiceGetCredentialDataJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewCredentialServiceGetCredentialDataRequestWithBody(server, spaceId, credentialId, "application/json", bodyReader)
-}
-
-// NewCredentialServiceGetCredentialDataRequestWithBody generates requests for CredentialServiceGetCredentialData with any type of body
-func NewCredentialServiceGetCredentialDataRequestWithBody(server string, spaceId string, credentialId string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "credentialId", credentialId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/v1/spaces/%s/credentials/%s/data", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("POST", queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewCredentialServiceCheckCredentialDeletableRequest generates requests for CredentialServiceCheckCredentialDeletable
 func NewCredentialServiceCheckCredentialDeletableRequest(server string, spaceId string, credentialId string) (*http.Request, error) {
 	var err error
@@ -2069,11 +1967,6 @@ type ClientWithResponsesInterface interface {
 
 	CredentialServiceUpdateCredentialWithResponse(ctx context.Context, spaceId string, credentialId string, body CredentialServiceUpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*CredentialServiceUpdateCredentialResponse, error)
 
-	// CredentialServiceGetCredentialDataWithBodyWithResponse request with any body
-	CredentialServiceGetCredentialDataWithBodyWithResponse(ctx context.Context, spaceId string, credentialId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CredentialServiceGetCredentialDataResponse, error)
-
-	CredentialServiceGetCredentialDataWithResponse(ctx context.Context, spaceId string, credentialId string, body CredentialServiceGetCredentialDataJSONRequestBody, reqEditors ...RequestEditorFn) (*CredentialServiceGetCredentialDataResponse, error)
-
 	// CredentialServiceCheckCredentialDeletableWithResponse request
 	CredentialServiceCheckCredentialDeletableWithResponse(ctx context.Context, spaceId string, credentialId string, reqEditors ...RequestEditorFn) (*CredentialServiceCheckCredentialDeletableResponse, error)
 
@@ -2302,29 +2195,6 @@ func (r CredentialServiceUpdateCredentialResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r CredentialServiceUpdateCredentialResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-type CredentialServiceGetCredentialDataResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *GetCredentialDataResponse
-	JSONDefault  *Status
-}
-
-// Status returns HTTPResponse.Status
-func (r CredentialServiceGetCredentialDataResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r CredentialServiceGetCredentialDataResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -2618,23 +2488,6 @@ func (c *ClientWithResponses) CredentialServiceUpdateCredentialWithResponse(ctx 
 		return nil, err
 	}
 	return ParseCredentialServiceUpdateCredentialResponse(rsp)
-}
-
-// CredentialServiceGetCredentialDataWithBodyWithResponse request with arbitrary body returning *CredentialServiceGetCredentialDataResponse
-func (c *ClientWithResponses) CredentialServiceGetCredentialDataWithBodyWithResponse(ctx context.Context, spaceId string, credentialId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CredentialServiceGetCredentialDataResponse, error) {
-	rsp, err := c.CredentialServiceGetCredentialDataWithBody(ctx, spaceId, credentialId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCredentialServiceGetCredentialDataResponse(rsp)
-}
-
-func (c *ClientWithResponses) CredentialServiceGetCredentialDataWithResponse(ctx context.Context, spaceId string, credentialId string, body CredentialServiceGetCredentialDataJSONRequestBody, reqEditors ...RequestEditorFn) (*CredentialServiceGetCredentialDataResponse, error) {
-	rsp, err := c.CredentialServiceGetCredentialData(ctx, spaceId, credentialId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCredentialServiceGetCredentialDataResponse(rsp)
 }
 
 // CredentialServiceCheckCredentialDeletableWithResponse request returning *CredentialServiceCheckCredentialDeletableResponse
@@ -2991,39 +2844,6 @@ func ParseCredentialServiceUpdateCredentialResponse(rsp *http.Response) (*Creden
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCredentialResponse
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Status
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseCredentialServiceGetCredentialDataResponse parses an HTTP response from a CredentialServiceGetCredentialDataWithResponse call
-func ParseCredentialServiceGetCredentialDataResponse(rsp *http.Response) (*CredentialServiceGetCredentialDataResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &CredentialServiceGetCredentialDataResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest GetCredentialDataResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

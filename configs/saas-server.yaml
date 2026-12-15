@@ -1,0 +1,94 @@
+# UI 专属后端（saas-server）默认配置
+# 所有关键参数均可通过环境变量覆盖，适配现有 K8s/Docker 与后续蓝鲸开发者中心（BkApp）部署。
+
+service:
+  name: bkenv-saas
+  version: v1.0.0
+
+server:
+  address: 0.0.0.0
+  # 默认 3000 兼容原 UI 容器；部署到蓝鲸开发者中心时通过环境变量 PORT=5000 覆盖
+  port: 3000
+  read_timeout: 30s
+  write_timeout: 120s
+  idle_timeout: 120s
+  shutdown_timeout: 30s
+
+static:
+  dir: ./dist
+  index_file: index.html
+
+# 前端运行时配置（由 GET /__env.js 动态下发，支持同名环境变量 BK_* 覆盖）
+# bk_api_url 留空表示浏览器同源访问 UI 容器后端，再由后端代理至 bkenv
+frontend_env:
+  bk_api_url: ""
+  bk_login_url: ""
+  bk_login_callback_url: ""
+  bk_enable_login: ""
+  bk_user_web_url: ""
+
+upstream:
+  bkenv:
+    # 现阶段默认 direct 直连 cmd/gateway；后续 bkenv 注册蓝鲸 API 网关后可切换为 apigw
+    mode: direct
+    endpoint: http://gateway:8080
+    timeout: 60s
+    flush_interval: 100ms
+    apigw:
+      app_code: ""
+      app_secret: ""
+      gateway_name: bk-env
+      stage: stag
+  # 预留扩展：后续对接第三方平台或其他蓝鲸 API 网关服务时在此登记
+  # credential 控制调用该服务时携带的用户凭证：
+  #   none（默认）：不携带任何用户凭证；apigw 模式下只带应用身份
+  #   bk_ticket：只携带用户登录票据（apigw 模式写入 X-Bkapi-Authorization，直连模式只发票据 Cookie）
+  #   禁止配置 forward：原样转发浏览器 Cookie / Authorization 仅限 bkenv 主上游
+  # 示例：
+  #   bk_sops:
+  #     mode: apigw
+  #     endpoint: https://bkapi.example.com/api/bk-sops/prod
+  #     timeout: 30s
+  #     credential: bk_ticket
+  services: {}
+
+# SaaS 独立 MySQL 数据库配置（严格不与 bkenv 共享数据库）
+# 默认 enabled: false 保持纯代理模式兼容；在蓝鲸开发者中心开启 MySQL 增强服务后，
+# 平台自动注入 MYSQL_HOST / MYSQL_PORT / MYSQL_USER / MYSQL_PASSWORD / MYSQL_NAME 并自动启用
+database:
+  enabled: false
+  host: ""
+  port: 3306
+  username: ""
+  password: ""
+  database: ""
+  charset: utf8mb4
+  max_idle_conns: 10
+  max_open_conns: 50
+  conn_max_lifetime: 1h
+  connect_retries: 3
+  connect_retry_interval: 2s
+  ping_timeout: 2s
+
+# 入口登录态认证与 CSRF 防护配置
+# 现阶段 direct 模式下默认关闭以兼容原网关直通；启用 SaaS 业务接口或切换 apigw 时按需开启
+auth:
+  enabled: false
+  local_routes: false
+  login_host: ""
+  login_inner_host: ""
+  user_info_path: ""
+  csrf_enabled: false
+  csrf_cookie_name: bkenv_csrftoken
+  csrf_header_name: X-CSRFToken
+
+# 权限检查与短时进程内缓存配置
+authz:
+  cache_ttl: 30s
+
+log:
+  level: info
+  format: json
+  output: stdout
+  enable_caller: true
+  enable_stacktrace: false

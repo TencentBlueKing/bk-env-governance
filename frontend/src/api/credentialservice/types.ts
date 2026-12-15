@@ -140,7 +140,7 @@ export interface CreateCredentialRequest {
   spaceId?: string;
   /** 凭证名称（必填） */
   name?: string;
-  /** 显示名称（必填） */
+  /** 显示名称（可选） */
   displayName?: string;
   /** 描述（可选） */
   description?: string;

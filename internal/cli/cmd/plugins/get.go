@@ -94,9 +94,7 @@ func getPluginsList(
 		return fmt.Errorf("plugin client: %w", err)
 	}
 	params := &pluginapi.PluginManagerServiceListPluginsParams{}
-	if v, _ := cmd.Flags().GetString("status"); v != "" {
-		params.Status = &v
-	}
+	params.Status = cmdutil.OptionalStringFlag(cmd, "status")
 	pg := cmdutil.GetPagination(cmd)
 	params.Page = pg.Page
 	params.PageSize = pg.PageSize

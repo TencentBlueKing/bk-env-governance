@@ -45,16 +45,24 @@ fi
 CHANGED_GO_FILES=$(git diff --name-only "$DIFF_BASE" "$LOCAL_SHA" | grep '\.go$' | grep -v '_test\.go$' | grep -v '^tests/' || true)
 
 if [ -n "$CHANGED_GO_FILES" ]; then
-    CHANGED_PKGS=$(echo "$CHANGED_GO_FILES" | xargs -I{} dirname {} | sort -u | sed 's|^|./|')
+    # 跳过已删除目录：diff 仍会列出删除文件的旧路径，go test 会对不存在的包 setup failed
+    CHANGED_PKGS=$(echo "$CHANGED_GO_FILES" | xargs -I{} dirname {} | sort -u | sed 's|^|./|' | while read -r pkg; do
+        [ -d "$pkg" ] && printf '%s\n' "$pkg"
+    done)
 
-    echo "==> Running tests for changed packages:"
-    echo "$CHANGED_PKGS"
+    if [ -z "$CHANGED_PKGS" ]; then
+        echo "==> 变更的 Go 包均已删除，跳过增量测试"
+    else
+        echo "==> Running tests for changed packages:"
+        echo "$CHANGED_PKGS"
 
-    if ! go test -gcflags=all=-l -race -count=1 $CHANGED_PKGS 2>&1; then
-        echo ""
-        echo "❌ 测试失败，请修复后重新推送"
-        echo "提示: 运行 'go test -gcflags=all=-l -v <package>' 查看详细错误"
-        exit 1
+        # shellcheck disable=SC2086
+        if ! go test -gcflags=all=-l -race -count=1 $CHANGED_PKGS 2>&1; then
+            echo ""
+            echo "❌ 测试失败，请修复后重新推送"
+            echo "提示: 运行 'go test -gcflags=all=-l -v <package>' 查看详细错误"
+            exit 1
+        fi
     fi
 else
     echo "==> 无 Go 源文件变更，跳过增量测试"

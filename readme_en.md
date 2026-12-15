@@ -150,6 +150,7 @@ After startup, the frontend is available at `http://localhost:3000`, and the API
 
 ## Support
 
+- [wiki](https://github.com/Tencent/bk-env-governance/wiki)
 - [White paper](https://bk.tencent.com/docs/)
 - [BlueKing forum](https://bk.tencent.com/s-mart/community)
 - [BlueKing DevOps online video tutorials](https://bk.tencent.com/s-mart/video/)

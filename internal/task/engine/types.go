@@ -38,9 +38,17 @@ type WorkflowTaskDef struct {
 
 // CreateWorkflowRequest is the input for CreateTask (pending metadata only; no DagInstance).
 type CreateWorkflowRequest struct {
-	ProjectID string
-	TaskID    string // business id, equals workflow / task id in APIs
-	DAG       *WorkflowDAG
+	ProjectID     string
+	TaskID        string // business id, equals workflow / task id in APIs
+	SpaceID       string // 所属空间 ID
+	EnvironmentID string // 所属环境 ID
+	Name          string // 任务显示名称
+	Description   string // 任务说明
+	TaskType      string // 任务类型
+	Priority      string // 任务优先级
+	TriggerType   string // 触发类型（如 manual / api / schedule）
+	TriggerSource string // 触发来源
+	DAG           *WorkflowDAG
 	// Vars are run-time variables / spec passed at creation (snapshot with metadata).
 	Vars map[string]any
 	// Operator is the user or principal creating the workflow.
@@ -60,6 +68,8 @@ type WorkflowInstance struct {
 	UpdatedAt        *time.Time
 	CompletedAt      *time.Time
 	CallbackNotified bool
+	// RetryPending 表示引擎尚未消费重试命令，此时不能用上一轮步骤推断失败。
+	RetryPending bool
 }
 
 // WorkflowStep is one step in a workflow for list/get APIs.

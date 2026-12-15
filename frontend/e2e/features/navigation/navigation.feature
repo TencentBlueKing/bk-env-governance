@@ -5,7 +5,7 @@ Feature: 全局导航
 
   Scenario: 查看顶部导航栏
     Given 我在"spaces"页面
-    Then 我应该看到"蓝鲸环境治理平台"
+    Then 我应该看到"蓝鲸环境治理"
 
   Scenario: 从空间列表导航到组件市场
     Given 我在"spaces"页面

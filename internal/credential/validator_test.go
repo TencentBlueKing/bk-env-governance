@@ -21,11 +21,11 @@ func TestValidateCreateRequest_MissingFields(t *testing.T) {
 		assert.Error(t, err)
 	})
 
-	t.Run("display_name", func(t *testing.T) {
+	t.Run("display_name optional", func(t *testing.T) {
 		err := ValidateCreateRequest(&pb.CreateCredentialRequest{
 			SpaceId: "1", Name: "ab", Type: "t", Data: data, Scope: &pb.CredentialScope{Type: "space"},
 		})
-		assert.Error(t, err)
+		assert.NoError(t, err)
 	})
 
 	t.Run("type", func(t *testing.T) {

@@ -53,3 +53,15 @@ func envDescribeSections() []printer.DescribeSection {
 		},
 	}
 }
+
+func envNumberingDescribeSection() printer.DescribeSection {
+	return printer.DescribeSection{
+		Title: "Numbering",
+		Fields: []printer.DescribeField{
+			{Label: "Status", Field: "numbering.status", Format: ""},
+			{Label: "Requested Count", Field: "numbering.requested_count", Format: ""},
+			{Label: "Primary Number", Field: "numbering.number", Format: ""},
+			{Label: "Numbers", Field: "numbering.numbers", Format: ""},
+		},
+	}
+}

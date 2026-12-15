@@ -1,7 +1,7 @@
 <template>
   <div
     v-bkloading="{ loading }"
-    class="flex flex-col h-[calc(100%-52px)] py-4"
+    class="space-detail flex flex-col min-h-0 min-w-0 h-[calc(100%-52px)] gap-3 py-4 px-5 max-sm:px-3 overflow-auto text-[12px]"
   >
     <!-- 错误提示 -->
     <div
@@ -9,148 +9,211 @@
       class="flex-center flex-col py-20 text-content"
     >
       <p>{{ error }}</p>
-      <button
-        class="px-4 py-2 bg-primary text-white border-none rounded-sm text-sm cursor-pointer hover:brightness-90"
+      <bk-button
+        theme="primary"
         @click="fetchSpaceData"
       >
         {{ t('重试') }}
-      </button>
+      </bk-button>
     </div>
-    <div v-else>
-      <div class="flex-between mb-6 px-6">
-        <div class="flex items-center gap-3">
-          <h1 class="text-xl font-semibold text-title m-0">
-            {{ space?.displayName || space?.name }}
-          </h1>
-          <span
-            :class="[
-              'inline-flex px-2 py-0.5 rounded-sm text-xs w-fit',
-              space?.labels?.type === 'personal' ? 'bg-[#E1ECFF] text-primary' : 'bg-[#E5F9F2] text-success',
-            ]"
-          >
-            {{ space?.labels?.type === 'personal' ? t('个人') : t('团队') }}
-          </span>
-          <span
-            v-if="space?.status === 'disabled'"
-            class="inline-flex px-2 py-0.5 rounded-sm text-xs w-fit bg-btn-secondary text-text-light"
-          >
-            {{ t('已禁用') }}
-          </span>
-        </div>
-        <div class="flex gap-3">
-          <bk-button
-            theme="primary"
-            @click="goToCreateEnv"
-          >
-            {{ t('创建环境') }}
-          </bk-button>
-          <bk-button v-if="space?.labels?.type === 'team'">
-            {{ t('成员管理') }}
-          </bk-button>
-          <bk-button
-            v-if="space?.status === 'active'"
-            theme="warning"
-            @click="showDisableDialog = true"
-          >
-            {{ t('禁用空间') }}
-          </bk-button>
-          <bk-button
-            v-else
-            theme="primary"
-            @click="handleEnableSpace"
-          >
-            {{ t('启用空间') }}
-          </bk-button>
-          <bk-button
-            theme="danger"
-            @click="openDeleteSpaceDialog"
-          >
-            {{ t('删除空间') }}
-          </bk-button>
-        </div>
+    <div
+      v-else
+      class="shrink-0 flex-between flex-wrap gap-3 min-h-[40px]"
+    >
+      <div class="flex flex-wrap min-w-0 items-center gap-2.5">
+        <h1 class="text-[17px] font-semibold text-title m-0 leading-[1.3] [overflow-wrap:anywhere]">
+          {{ currentSectionTitle }}
+        </h1>
+        <span
+          v-if="space"
+          :class="[
+            'inline-flex items-center px-1.5 py-0.5 rounded-[2px] text-[11px] w-fit',
+            space?.labels?.type === 'personal' ? 'bg-primary-tag text-primary' : 'bg-success-bg text-success',
+          ]"
+        >
+          {{ space?.labels?.type === 'personal' ? t('个人') : t('团队') }}
+        </span>
+        <span
+          v-if="space?.status === 'disabled'"
+          class="inline-flex items-center px-1.5 py-0.5 rounded-[2px] text-[11px] w-fit bg-btn-secondary text-content"
+        >
+          {{ t('已禁用') }}
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <bk-button
+          v-if="activeTab === 'envs'"
+          theme="primary"
+          @click="goToCreateEnv"
+        >
+          {{ t('创建环境') }}
+        </bk-button>
       </div>
     </div>
 
     <div
-      v-if="!error"
-      class="grid grid-cols-4 gap-4 mb-6 px-6"
+      v-if="!error && activeTab === 'settings'"
+      class="flex-1 min-h-0 min-w-0 overflow-auto"
     >
-      <StatCard
-        :label="t('环境总数')"
-        :unit="t('个')"
-        :value="space?.statistics?.environmentCount || 0"
+      <SpaceSettingsTab
+        :space="space"
+        :space-id="spaceId"
+        @delete="openDeleteSpaceDialog"
+        @disable="showDisableDialog = true"
+        @enable="handleEnableSpace"
+        @refresh="fetchSpaceData"
       />
-      <StatCard
-        :label="t('组件数量')"
-        :unit="t('个')"
-        :value="space?.statistics?.componentCount || 0"
-      />
-      <StatCard
-        :label="t('成员数量')"
-        :unit="t('人')"
-        :value="space?.statistics?.memberCount || 0"
-      />
-      <StatCard :label="t('平均健康评分')">
-        <div class="flex items-baseline gap-1">
-          <span class="text-7 font-semibold leading-none text-success">100</span>
-        </div>
-      </StatCard>
     </div>
 
-    <bk-tab
-      v-if="!error"
-      :active="activeTab"
-      class="mx-6 bg-white border border-border"
-      type="unborder-card"
-      @change="handleTabChange"
+    <div
+      v-else-if="!error && activeTab === 'envs' && workbench.isAvatarView.value"
+      class="flex-1 min-h-0 min-w-0 flex flex-col gap-3"
     >
-      <bk-tab-panel
-        :label="t('环境列表')"
-        name="envs"
+      <AvatarEnvList
+        :key="spaceId"
+        :active="true"
+        :space-id="spaceId"
+        :space-name="space?.displayName || space?.name || spaceId"
+        @refresh="fetchSpaceData"
+      />
+    </div>
+
+    <div
+      v-else-if="!error && activeTab === 'zones'"
+      class="flex-1 min-h-0 min-w-0 flex flex-col gap-3"
+    >
+      <AvatarZoneList
+        :key="spaceId"
+        :space-id="spaceId"
+      />
+    </div>
+
+    <div
+      v-else-if="!error && activeTab === 'tasks'"
+      class="flex-1 min-h-0 min-w-0 flex flex-col gap-3"
+    >
+      <AvatarTaskCenter
+        :key="spaceId"
+        :space-id="spaceId"
+      />
+    </div>
+
+    <div
+      v-else-if="!error && activeTab === 'envs'"
+      class="flex-1 min-h-0 min-w-0 flex flex-col gap-3"
+    >
+      <div
+        v-if="space"
+        class="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3"
       >
+        <div class="gov-panel px-3.5 py-2.5 flex flex-col gap-1">
+          <div class="text-[12px] text-text-light">{{ t('环境总数') }}</div>
+          <strong class="text-[20px] font-semibold leading-[1.25] text-title font-mono tabular-nums">
+            {{ space?.statistics?.environmentCount ?? '--' }}
+          </strong>
+          <div class="text-[12px] text-content truncate">
+            {{ space.displayName || space.name || spaceId }}
+          </div>
+        </div>
+        <div class="gov-panel px-3.5 py-2.5 flex flex-col gap-1">
+          <div class="text-[12px] text-text-light">{{ t('组件实例总数') }}</div>
+          <strong class="text-[20px] font-semibold leading-[1.25] text-title font-mono tabular-nums">
+            {{ space?.statistics?.componentCount ?? '--' }}
+          </strong>
+          <div class="text-[12px] text-content">{{ t('当前空间') }}</div>
+        </div>
+        <button
+          class="gov-panel px-3.5 py-2.5 flex flex-col gap-1 text-left cursor-pointer hover:border-primary transition-colors"
+          type="button"
+          @click="router.push(routePaths.spaceDetail(spaceId, 'members'))"
+        >
+          <div class="text-[12px] text-text-light">{{ t('成员数量') }}</div>
+          <strong class="text-[20px] font-semibold leading-[1.25] text-primary font-mono tabular-nums">
+            {{ space?.statistics?.memberCount ?? '--' }}
+          </strong>
+          <div class="text-[12px] text-content">{{ t('管理空间成员') }}</div>
+        </button>
+      </div>
+
+      <div class="gov-panel flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
         <EnvironmentListTab
-          :active="activeTab === 'envs'"
+          :key="spaceId"
+          :active="true"
           :space-id="spaceId"
           @create="goToCreateEnv"
+          @created="fetchSpaceData"
           @deleted="fetchSpaceData"
           @deploy-error="handleDeployError"
           @deploy-success="handleDeploySuccess"
-          @edit-canvas="handleEditCanvas"
         />
-      </bk-tab-panel>
+      </div>
+    </div>
 
-      <bk-tab-panel
-        :label="t('空间设置')"
-        name="settings"
-        render-directive="if"
+    <div
+      v-else-if="!error"
+      class="gov-panel flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden"
+    >
+      <SpaceComponentListTab
+        v-if="activeTab === 'components'"
+        :active="true"
+        :space-id="spaceId"
+      />
+
+      <div
+        v-else-if="activeTab === 'templates'"
+        class="flex-1 min-h-0 flex flex-col overflow-hidden"
       >
-        <SpaceSettingsTab
-          :space="space"
+        <div
+          v-if="workbench.isAvatarView.value"
+          class="px-4 py-2 bg-[#f0f5ff] border-b border-[#d4e3ff] text-[12px] text-[#313238] flex items-center justify-between gap-2 shrink-0"
+        >
+          <span>
+            {{
+              t(
+                '与默认视图共享空间环境模板，可直接配置游戏运行实例、区表、端口暴露与应用脚本；如需编排更多组件可切换为标准编辑。',
+              )
+            }}
+          </span>
+        </div>
+        <TemplateManagementTab
+          :key="spaceId"
+          :avatar-view="workbench.isAvatarView.value"
           :space-id="spaceId"
-          @refresh="fetchSpaceData"
         />
-      </bk-tab-panel>
+      </div>
 
-      <bk-tab-panel
-        :label="t('成员管理')"
-        name="members"
-        render-directive="if"
+      <ConfigSetManagementTab
+        v-else-if="activeTab === 'configSets'"
+        :active="true"
+        :space-id="spaceId"
+      />
+
+      <div
+        v-else-if="activeTab === 'members'"
+        class="flex-1 min-h-0 flex flex-col overflow-hidden"
       >
         <MemberManagementTab
           :space-id="spaceId"
           @refresh="fetchSpaceData"
         />
-      </bk-tab-panel>
-    </bk-tab>
+      </div>
 
-    <!-- Disable Space Confirm Dialog -->
+      <div
+        v-else-if="activeTab === 'credentials'"
+        class="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <CredentialManagementTab :space-id="spaceId" />
+      </div>
+    </div>
+
+    <!-- 禁用空间确认弹窗 -->
     <DisableSpaceDialog
       v-model:is-show="showDisableDialog"
       :space="space"
       @success="fetchSpaceData"
     />
 
-    <!-- Delete Space Dialog -->
+    <!-- 删除空间弹窗 -->
     <DeleteSpaceDialog
       v-model:is-show="showDeleteSpaceDialog"
       :space="space"
@@ -160,31 +223,49 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, ref, watch } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
   import { Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
 
+  import ConfigSetManagementTab from './components/ConfigSetManagementTab.vue';
+  import CredentialManagementTab from './components/CredentialManagementTab.vue';
   import DeleteSpaceDialog from './components/DeleteSpaceDialog.vue';
   import DisableSpaceDialog from './components/DisableSpaceDialog.vue';
   import EnvironmentListTab from './components/EnvironmentListTab.vue';
   import MemberManagementTab from './components/MemberManagementTab.vue';
+  import SpaceComponentListTab from './components/SpaceComponentListTab.vue';
   import SpaceSettingsTab from './components/SpaceSettingsTab.vue';
+  import TemplateManagementTab from './components/TemplateManagementTab.vue';
   import { EnableSpace, GetSpace, ListSpaces } from '@/api/spaceservice/api';
-  import StatCard from '@/components/common/StatCard.vue';
+  import { useSpaceWorkbench } from '@/composables/useSpaceWorkbench';
   import { routePaths } from '@/router/constants';
+  import AvatarEnvList from '@/views/workbench/AvatarEnvList.vue';
+  import AvatarTaskCenter from '@/views/workbench/AvatarTaskCenter.vue';
+  import AvatarZoneList from '@/views/workbench/AvatarZoneList.vue';
 
   import type { Environment } from '@/api/environmentservice/types';
-  import type { Space } from '@/api/spaceservice/types';
+  import type { SpaceDetail } from '@/api/spaceservice/types';
 
   const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const spaceId = computed(() => route.params.spaceId as string);
+  const workbench = useSpaceWorkbench();
 
-  // Tab 路由同步
-  const SPACE_TABS = ['envs', 'settings', 'members'] as const;
+  // 左侧菜单 / 路由 tab 同步
+  const SPACE_TABS = [
+    'envs',
+    'zones',
+    'tasks',
+    'templates',
+    'components',
+    'configSets',
+    'settings',
+    'members',
+    'credentials',
+  ] as const;
   const DEFAULT_TAB = 'envs';
   const tabIdSet = new Set<string>(SPACE_TABS);
   const activeTab = computed(() => {
@@ -192,20 +273,30 @@
     return tabIdSet.has(currentTab) ? currentTab : DEFAULT_TAB;
   });
 
-  const handleTabChange = (tabId: string) => {
-    if (!tabIdSet.has(tabId) || tabId === activeTab.value) {
-      return;
-    }
-    router.push(routePaths.spaceDetail(spaceId.value, tabId));
-  };
+  const currentSectionTitle = computed(() => {
+    const titleMap: Record<string, string> = {
+      envs: workbench.isAvatarView.value ? t('环境') : t('环境列表'),
+      zones: t('区表'),
+      tasks: t('任务中心'),
+      templates: t('环境模板'),
+      components: t('共享组件'),
+      configSets: t('配置集'),
+      settings: t('空间设置'),
+      members: t('成员管理'),
+      credentials: t('凭证管理'),
+    };
+    return titleMap[activeTab.value] || space.value?.displayName || space.value?.name || t('空间详情');
+  });
 
   // 加载状态
   const loading = ref(false);
   const error = ref<null | string>(null);
 
   // 数据状态
-  const space = ref<null | Space>(null);
+  const space = ref<null | SpaceDetail>(null);
   const allSpaces = ref<Array<{ id: string; name: string }>>([]);
+  let requestVersion = 0;
+  let disposed = false;
 
   // Dialogs
   const showDisableDialog = ref(false);
@@ -214,13 +305,20 @@
   // 获取空间数据
   const fetchSpaceData = async () => {
     const currentSpaceId = spaceId.value;
+    const version = ++requestVersion;
+    const isCurrent = () => !disposed && version === requestVersion && currentSpaceId === spaceId.value;
     if (!currentSpaceId) {
+      space.value = null;
+      allSpaces.value = [];
+      loading.value = false;
       error.value = t('空间 ID 无效');
       return;
     }
 
     loading.value = true;
     error.value = null;
+    space.value = null;
+    allSpaces.value = [];
 
     try {
       // 关键数据请求（任一失败即进入错误态）
@@ -229,16 +327,18 @@
         ListSpaces({ pageSize: 100 }),
       ]);
 
-      space.value = spaceRes.space;
+      if (!isCurrent()) return;
+      space.value = spaceRes.space ?? null;
       allSpaces.value = (spacesRes.spaces || []).map(s => ({
         id: s.spaceId,
         name: s.name || s.displayName,
       }));
     } catch (e) {
+      if (!isCurrent()) return;
       console.error('获取空间数据失败:', e);
-      error.value = e.message || t('加载失败，请重试');
+      error.value = e instanceof Error ? e.message : t('加载失败，请重试');
     } finally {
-      loading.value = false;
+      if (isCurrent()) loading.value = false;
     }
   };
 
@@ -258,17 +358,13 @@
     },
   );
 
+  onBeforeUnmount(() => {
+    disposed = true;
+    requestVersion += 1;
+  });
+
   const goToCreateEnv = () => {
     router.push(routePaths.envCreate(spaceId.value));
-  };
-
-  const handleEditCanvas = (env: Environment) => {
-    const targetEnvId = env?.environmentId || env?.id || '';
-    if (!targetEnvId) {
-      Message({ theme: 'error', message: t('环境信息不完整，无法编排') });
-      return;
-    }
-    router.push(routePaths.envEdit(spaceId.value, targetEnvId));
   };
 
   const handleDeploySuccess = async () => {
@@ -300,3 +396,10 @@
     }
   };
 </script>
+
+<style scoped>
+  .space-detail :deep(.bk-button) {
+    border-radius: 2px;
+    font-size: 14px;
+  }
+</style>

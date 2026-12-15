@@ -33,6 +33,200 @@ export enum CanvasOperation {
 // Message Interfaces
 // ========================================
 
+/** 配置集文件 */
+export interface ConfigSetFile {
+  /** 文件名，匹配 ^[A-Za-z0-9._-]{1,128}$，配置集内唯一 */
+  name?: string;
+  /** 文件正文（UTF-8 纯文本；列表接口不返回） */
+  content?: string;
+  /** 正文摘要（只读，服务端计算） */
+  sha256?: string;
+  /** 文件描述 */
+  description?: string;
+  /** 正文字节数（只读） */
+  size?: number;
+  /** 文件分组（选填，仅用于页面分组展示） */
+  group?: string;
+}
+
+/** 配置集 */
+export interface ConfigSet {
+  /** 业务 ID（configset-xxxxxxxx） */
+  configSetId?: string;
+  /** 空间 ID */
+  spaceId?: string;
+  /** 名称（kebab-case，空间内唯一） */
+  name?: string;
+  /** 展示名 */
+  displayName?: string;
+  /** 描述 */
+  description?: string;
+  /** 当前编辑修订号 */
+  latestVersion?: number;
+  /** 本次返回的文件所属版本号 */
+  version?: number;
+  /** 文件列表 */
+  files?: ConfigSetFile[];
+  /** 文件数 */
+  fileCount?: number;
+  /** 文件总字节数 */
+  totalBytes?: number;
+  /** 本版本变更说明 */
+  memo?: string;
+  /** 引用该配置集的组件数（仅列表接口返回） */
+  referenceCount?: number;
+  /** 创建者 */
+  createdBy?: string;
+  /** 最后更新者 */
+  updatedBy?: string;
+  /** 创建时间 */
+  createdAt?: Date;
+  /** 更新时间 */
+  updatedAt?: Date;
+  /** 本版本创建者 */
+  versionCreatedBy?: string;
+  /** 本版本创建时间 */
+  versionCreatedAt?: Date;
+}
+
+/** 创建配置集请求 */
+export interface CreateConfigSetRequest {
+  /** 空间 ID（必填） */
+  spaceId?: string;
+  /** 名称（必填，kebab-case） */
+  name?: string;
+  /** 展示名 */
+  displayName?: string;
+  /** 描述 */
+  description?: string;
+  /** 文件列表（至少一个） */
+  files?: ConfigSetFile[];
+  /** 变更说明 */
+  memo?: string;
+}
+
+/** 创建配置集响应 */
+export interface CreateConfigSetResponse {
+  configSet?: ConfigSet;
+}
+
+/** 更新配置集请求 */
+export interface UpdateConfigSetRequest {
+  /** 空间 ID（必填） */
+  spaceId?: string;
+  /** 名称（必填，不可修改） */
+  name?: string;
+  /** 期望的当前编辑修订号（必填，不一致时拒绝） */
+  expectedVersion?: number;
+  /** 展示名 */
+  displayName?: string;
+  /** 描述 */
+  description?: string;
+  /** 全量文件列表；与当前版本一致时不新增版本 */
+  files?: ConfigSetFile[];
+  /** 变更说明 */
+  memo?: string;
+}
+
+/** 更新配置集响应 */
+export interface UpdateConfigSetResponse {
+  configSet?: ConfigSet;
+  /** 是否新增了版本 */
+  versionCreated?: boolean;
+  /** 本次文件变化 */
+  changes?: ConfigSetFileChange[];
+}
+
+/** 配置集文件变化 */
+export interface ConfigSetFileChange {
+  /** added / modified / removed */
+  op?: string;
+  /** 文件名 */
+  name?: string;
+  /** 变更前摘要 */
+  fromSha256?: string;
+  /** 变更后摘要 */
+  toSha256?: string;
+}
+
+/** 查询配置集请求 */
+export interface GetConfigSetRequest {
+  /** 空间 ID（必填） */
+  spaceId?: string;
+  /** 名称（必填） */
+  name?: string;
+}
+
+/** 查询配置集响应 */
+export interface GetConfigSetResponse {
+  configSet?: ConfigSet;
+}
+
+/** 配置集列表请求 */
+export interface ListConfigSetsRequest {
+  /** 空间 ID（必填） */
+  spaceId?: string;
+  /** 页码，从 1 开始 */
+  page?: number;
+  /** 每页数量，默认 20，最大 100 */
+  pageSize?: number;
+  /** 按名称或展示名模糊搜索 */
+  keyword?: string;
+}
+
+/** 配置集列表响应 */
+export interface ListConfigSetsResponse {
+  configSets?: ConfigSet[];
+  total?: number;
+  page?: number;
+  pageSize?: number;
+}
+
+/** 删除配置集请求 */
+export interface DeleteConfigSetRequest {
+  /** 空间 ID（必填） */
+  spaceId?: string;
+  /** 名称（必填） */
+  name?: string;
+}
+
+/** 查询配置集引用请求 */
+export interface ListConfigSetReferencesRequest {
+  /** 空间 ID（必填） */
+  spaceId?: string;
+  /** 名称（必填） */
+  name?: string;
+}
+
+/** 配置集引用方 */
+export interface ConfigSetReference {
+  /** 环境业务 ID（空间级公共组件为空） */
+  environmentId?: string;
+  /** 环境名称（空间级公共组件为空） */
+  environmentName?: string;
+  /** 组件 ID */
+  componentId?: string;
+  /** 组件名称 */
+  componentName?: string;
+}
+
+/** 查询配置集引用响应 */
+export interface ListConfigSetReferencesResponse {
+  references?: ConfigSetReference[];
+}
+
+/** 发布预览中的配置集文件版本变化 */
+export interface ConfigSetFileVersionChange {
+  /** 配置集名 */
+  configSet?: string;
+  /** 文件名 */
+  file?: string;
+  /** 当前生效配置记录的版本 */
+  fromVersion?: number;
+  /** 本次发布将使用的版本 */
+  toVersion?: number;
+}
+
 /** 环境 */
 export interface Environment {
   /** 环境ID */
@@ -77,6 +271,28 @@ export interface Environment {
   updatedAt?: Date;
   /** 当前活跃的任务列表 */
   activeTasks?: ActiveTask[];
+  /** 引用的 BCS 容器项目标识，空即未指定（创建后只读） */
+  bcsProjectCode?: string;
+  /** 环境编号状态与分配结果（普通环境为空） */
+  numbering?: EnvironmentNumbering;
+}
+
+/** 环境编号申请声明，供创建环境时指定需要分配的连续编号数量 */
+export interface EnvironmentNumberingSpec {
+  /** 申请的连续正整数环境编号数量（>= 1，不超过空间 max_count） */
+  count?: number;
+}
+
+/** 环境编号状态与分配结果 */
+export interface EnvironmentNumbering {
+  /** PENDING（待分配）/ BOUND（已绑定） */
+  status?: string;
+  /** 申请的连续编号数量 */
+  requested_count?: number;
+  /** 主编号（首次发布绑定后有值，待分配时省略） */
+  number?: number;
+  /** 完整连续编号列表（从小到大，第 0 项等于 number） */
+  numbers?: number[];
 }
 
 /** 环境关联的活跃任务 */
@@ -131,7 +347,7 @@ export interface EnvironmentComponent {
   provider?: string;
   /** 组件类型 */
   componentType?: string;
-  /** 组件引用别名 */
+  /** [已废弃] 实例级字段，请使用 name；响应恒为空 */
   componentRef?: string;
   /** 组件描述 */
   description?: string;
@@ -211,6 +427,12 @@ export interface EnvironmentTemplate {
   createdAt?: Date;
   /** 更新时间 */
   updatedAt?: Date;
+  /** 环境声明 v2 YAML */
+  manifestYaml?: string;
+  /** 组件数 */
+  componentCount?: number;
+  /** 更新人 */
+  updatedBy?: string;
 }
 
 /** 模板组件定义 */
@@ -333,6 +555,10 @@ export interface CreateEnvironmentRequest {
   config?: EnvironmentConfig;
   /** 标签（可选） */
   labels?: Record<string, string>;
+  /** 引用的 BCS 容器项目（可选，省略即不指定） */
+  bcsProject?: BcsProjectRef;
+  /** 环境编号申请声明（可选，省略按普通环境创建） */
+  numbering?: EnvironmentNumberingSpec;
 }
 
 /** 创建环境响应 */
@@ -341,6 +567,18 @@ export interface CreateEnvironmentResponse {
   environment?: Environment;
   /** 关联任务ID */
   taskId?: string;
+  /** 是否为预检 */
+  dryRun?: boolean;
+  /** 脱敏后的渲染结果 */
+  renderedYaml?: string;
+  /** 组件变更 */
+  diff?: ApplyEnvironmentDiff;
+  /** 变更摘要 */
+  summary?: ApplyEnvironmentSummary;
+  /** 环境已创建时的发布错误 */
+  deployError?: string;
+  /** 关联删除任务 ID */
+  deleteTaskId?: string;
 }
 
 /** 基于模板创建环境请求 */
@@ -367,6 +605,14 @@ export interface CreateEnvironmentFromTemplateRequest {
   labels?: Record<string, string>;
   /** 是否自动部署 */
   autoDeploy?: boolean;
+  /** 预检不写入 */
+  dryRun?: boolean;
+  /** 是否发布，省略时使用 autoDeploy */
+  deploy?: boolean;
+  /** 目标环境关联的 BCS 容器项目 */
+  bcsProject?: BcsProjectRef;
+  /** 目标环境编号申请 */
+  numbering?: EnvironmentNumberingSpec;
 }
 
 /** 克隆环境请求 */
@@ -573,6 +819,34 @@ export interface ComponentChangePreview {
   category?: string;
   /** 配置差异列表 */
   diff?: ConfigDiffItem[];
+  /** 本体操作：none/create/update/recreate/delete（仅声明策略的组件） */
+  baseOp?: string;
+  /** 子资源逐项操作计划（仅声明策略的组件） */
+  subPlan?: SubResourceOperation[];
+  /** 子资源规划失败原因（规划失败时发布会阻断该组件） */
+  planError?: string;
+  /** 组件类型 */
+  componentType?: string;
+  /** 待发布变更类型 */
+  pendingChangeType?: string;
+  /** 本次发布带入的配置集文件版本变化 */
+  configSetChanges?: ConfigSetFileVersionChange[];
+}
+
+/** 子资源逐项操作 */
+export interface SubResourceOperation {
+  /** create/update/recreate/delete */
+  op?: string;
+  /** 子资源类型 */
+  subType?: string;
+  /** 身份键 */
+  slotKey?: string;
+  /** 上级子资源类型 */
+  parentType?: string;
+  /** 上级子资源身份键 */
+  parentKey?: string;
+  /** 来源策略条目 key */
+  policyKey?: string;
 }
 
 /** 部署层级 */
@@ -601,6 +875,8 @@ export interface PreviewDeployResponse {
   deployOrder?: DeployLevel[];
   /** 受影响的依赖组件ID列表 */
   affectedDependents?: string[];
+  /** 环境编号预览状态（已绑定展示原编号，待分配展示申请数量） */
+  numbering?: EnvironmentNumbering;
 }
 
 /** 部署环境请求 */
@@ -619,6 +895,30 @@ export interface DeployEnvironmentRequest {
   includeDependencies?: boolean;
   /** 是否强制部署（默认false） */
   force?: boolean;
+  /** 方式3：按给定顺序执行部署和组件自定义动作 有序部署步骤列表（可选，为空时使用原有部署方式） */
+  orderedSteps?: OrderedDeployStep[];
+}
+
+/** 有序部署步骤 */
+export interface OrderedDeployStep {
+  /** 目标组件 ID（必填，须属于该环境） */
+  componentId?: string;
+  /** 组件自定义动作名，与 deploy 二选一 */
+  operation?: string;
+  /** 自定义动作输入参数（仅与 operation 一起使用） */
+  actionParams?: Record<string, any>;
+  /** 组件部署选项，与 operation 二选一 */
+  deploy?: OrderedDeployOptions;
+  /** 单步超时（秒，0 表示默认） */
+  timeoutSeconds?: number;
+}
+
+/** 有序步骤的组件部署选项 */
+export interface OrderedDeployOptions {
+  /** 预期部署动作断言，不匹配则拒绝 */
+  expectedAction?: string;
+  /** 预期组件规格版本，不匹配则拒绝（0 表示未指定） */
+  expectedSpecVersion?: number;
 }
 
 /** 部署环境响应 */
@@ -671,22 +971,36 @@ export interface RestartEnvironmentResponse {
   environment?: Environment;
 }
 
-/** 销毁环境请求 */
+/** 销毁环境请求（完整拆除：先删环境内组件，成功后再删环境） */
 export interface DestroyEnvironmentRequest {
   /** 空间ID（必填） */
   spaceId?: string;
   /** 环境ID（必填） */
   environmentId?: string;
-  /** 是否强制销毁 */
+  /** 保留字段；完整拆除不依赖此开关 */
   force?: boolean;
-  /** 是否保留数据 */
+  /** 保留字段；本期忽略 */
   keepData?: boolean;
+  /** 只预览，零写入零任务 */
+  dryRun?: boolean;
 }
 
 /** 销毁环境响应 */
 export interface DestroyEnvironmentResponse {
-  /** 关联的任务ID */
+  /** 有组件异步拆除时非空 */
   taskId?: string;
+  /** 空环境短路同步删除后为 true */
+  deleted?: boolean;
+  /** 回显是否 dry-run */
+  dryRun?: boolean;
+  /** 环境业务 ID */
+  environmentId?: string;
+  /** 环境 name */
+  environmentName?: string;
+  /** 环境内组件名（稳定排序，不含空间级） */
+  componentNames?: string[];
+  /** 环境内组件数 */
+  componentCount?: number;
 }
 
 /** 归档环境请求 */
@@ -835,6 +1149,10 @@ export interface RegisterTemplateRequest {
   tags?: string[];
   /** 元数据 */
   metadata?: TemplateMetadata;
+  /** 环境声明 v2 YAML */
+  manifestYaml?: string;
+  /** 省略时启用 */
+  enabled?: boolean;
 }
 
 /** 注册模板响应 */
@@ -869,6 +1187,16 @@ export interface UpdateTemplateRequest {
   tags?: string[];
   /** 元数据 */
   metadata?: TemplateMetadata;
+  /** 环境声明 v2 YAML */
+  manifestYaml?: string;
+  /** 模板版本号 */
+  version?: string;
+  /** 模板名称 */
+  name?: string;
+  /** 启用状态 */
+  enabled?: boolean;
+  /** 为 true 时以 variables 替换已有定义（含空列表） */
+  replaceVariables?: boolean;
 }
 
 /** 更新模板响应 */
@@ -899,7 +1227,7 @@ export interface ListTemplatesRequest {
   status?: string;
   /** 分类过滤 */
   category?: string;
-  /** 启用状态过滤 */
+  /** 启用状态过滤，省略时返回全部 */
   enabled?: boolean;
   /** 标签过滤 */
   tags?: string[];
@@ -979,6 +1307,10 @@ export interface SaveEnvironmentAsTemplateRequest {
   category?: string;
   /** 标签列表 */
   tags?: string[];
+  /** 从导出 YAML 提取模板变量定义 */
+  extractVariables?: boolean;
+  /** 仅预览模板内容 */
+  dryRun?: boolean;
 }
 
 /** 将环境保存为模板响应 */
@@ -1005,7 +1337,7 @@ export interface CanvasComponentSpec {
   templateId?: string;
   /** 实例名称（必填） */
   name?: string;
-  /** 组件引用别名（用于变量引用） */
+  /** 画布兼容别名：name 优先，仅 name 为空时用于变量引用与依赖解析 */
   componentRef?: string;
   /** 显示名称 */
   displayName?: string;
@@ -1019,6 +1351,96 @@ export interface CanvasComponentSpec {
   provider?: string;
   /** 实例类型（如 managed/imported/derived） */
   instanceType?: string;
+  /** 生命周期 Hook 配置 */
+  hooks?: ComponentHookSpec[];
+  /** 自定义属性（与 input 正交的平台侧元数据；字段缺失=不改，空对象=清空，非空=全量替换） */
+  customAttributes?: Record<string, any>;
+}
+
+/** 生命周期 Hook 配置（内嵌在组件配置中） */
+export interface ComponentHookSpec {
+  /** Hook 稳定名称（保留 tag 1 wire 兼容） */
+  name?: string;
+  /** beforeCreate / afterCreate / beforeUpdate / afterUpdate / beforeDelete / afterDelete */
+  hookEvent?: string;
+  /** 同触发点内顺序 */
+  orderIndex?: number;
+  /** Hook 模板引用 */
+  templateRef?: string;
+  /** Hook 模板版本 */
+  templateVersion?: string;
+  /** 显示名称 */
+  displayName?: string;
+  /** Hook 输入配置 */
+  inputConfig?: Record<string, any>;
+  /** 是否必需 */
+  required?: boolean;
+  /** 超时时间 */
+  timeoutSeconds?: number;
+  /** 重试次数 */
+  retryCount?: number;
+}
+
+/** 列出生命周期 Hook 模板请求 */
+export interface ListLifecycleHookTemplatesRequest {
+  /** 空间ID（必填） */
+  spaceId?: string;
+  /** 宿主组件类型（必填），如 mysql、clb */
+  componentType?: string;
+  /** 触发点（可选）；为空则返回支持任意触发点的模板（仍按组件类型过滤） */
+  hookEvent?: string;
+}
+
+/** 单个 Hook 模板定义（供前端渲染） */
+export interface LifecycleHookTemplateItem {
+  /** 模板稳定名（template_ref） */
+  name?: string;
+  /** 展示名 */
+  displayName?: string;
+  /** 专属组件类型；空表示通用模板 */
+  componentType?: string;
+  /** 支持的触发点 */
+  supportedEvents?: string[];
+  /** 后端实现标识 */
+  implementation?: string;
+  /** JSON Schema（object），用于表单渲染 */
+  inputSchema?: Record<string, any>;
+  /** 默认绑定（模板字符串） */
+  defaultBindings?: Record<string, any>;
+  /** 可编辑字段；空表示全部可编辑 */
+  allowUserEditFields?: string[];
+  /** 模板版本 */
+  version?: string;
+}
+
+/** 列出生命周期 Hook 模板响应 */
+export interface ListLifecycleHookTemplatesResponse {
+  templates?: LifecycleHookTemplateItem[];
+}
+
+/** 空间已关联的 BCS 容器项目 */
+export interface BcsProject {
+  /** 项目英文标识 */
+  projectCode?: string;
+  /** 关联时记录的展示名快照，可能与 BCS 侧当前名称不一致 */
+  projectName?: string;
+}
+
+/** 环境对空间已挂 BCS 容器项目的引用 */
+export interface BcsProjectRef {
+  /** 必须已存在于该空间的关联列表 */
+  projectCode?: string;
+}
+
+/** 列出空间已挂 BCS 容器项目请求 */
+export interface ListBcsProjectsRequest {
+  /** 空间ID（必填） */
+  spaceId?: string;
+}
+
+/** 列出空间已挂 BCS 容器项目响应 */
+export interface ListBcsProjectsResponse {
+  projects?: BcsProject[];
 }
 
 /** 画布依赖定义（简化版，支持通过 ref 引用） */
@@ -1051,6 +1473,8 @@ export interface ExportEnvironmentRequest {
   spaceId?: string;
   /** 环境业务 ID（必填） */
   environmentId?: string;
+  /** 导出的 YAML 版本："2"（默认，按模板层级分 resources / components / applications 三段）/ "1"（单一 components 列表） */
+  manifestVersion?: string;
 }
 
 /** 导出环境为 YAML 响应 */
@@ -1059,22 +1483,49 @@ export interface ExportEnvironmentResponse {
   yamlContent?: string;
 }
 
-/** 从 YAML 导入创建环境请求 */
-export interface ImportEnvironmentRequest {
+/** 声明式应用环境请求 */
+export interface ApplyEnvironmentRequest {
   /** 目标空间 ID（必填） */
   spaceId?: string;
   /** manifest YAML 文本（必填） */
   yamlContent?: string;
-  /** 可选：覆盖 manifest 中的环境名称 */
-  name?: string;
-  /** 可选：覆盖 manifest 中的显示名称 */
-  displayName?: string;
+  /** 只预览部署漂移 */
+  dryRun?: boolean;
+  /** 保存后发起部署；dryRun 时忽略 */
+  deploy?: boolean;
 }
 
-/** 从 YAML 导入创建环境响应 */
-export interface ImportEnvironmentResponse {
-  /** 创建的环境 */
-  environment?: Environment;
+/** 声明式应用环境响应 */
+export interface ApplyEnvironmentResponse {
+  environmentId?: string;
+  environmentName?: string;
+  dryRun?: boolean;
+  environmentMetadataWillUpdate?: boolean;
+  diff?: ApplyEnvironmentDiff;
+  summary?: ApplyEnvironmentSummary;
+  deleteTaskId?: string;
+  taskId?: string;
+}
+
+export interface ApplyEnvironmentDiff {
+  create?: ApplyEnvironmentDiffItem[];
+  update?: ApplyEnvironmentDiffItem[];
+  delete?: ApplyEnvironmentDiffItem[];
+  unchanged?: ApplyEnvironmentDiffItem[];
+}
+
+export interface ApplyEnvironmentDiffItem {
+  name?: string;
+  pending?: boolean;
+  changedBlocks?: string[];
+}
+
+export interface ApplyEnvironmentSummary {
+  create?: number;
+  update?: number;
+  delete?: number;
+  unchanged?: number;
+  environmentMetadataWillUpdate?: boolean;
 }
 
 /** 画布保存汇总 */
@@ -1095,7 +1546,7 @@ export interface CanvasSaveSummary {
 export interface CanvasSaveResult {
   /** 组件ID（新增的会返回生成的ID） */
   componentId?: string;
-  /** 组件引用 */
+  /** 保存结果回显的变量命名空间（与 name 一致） */
   componentRef?: string;
   /** 组件名称 */
   name?: string;

@@ -1,7 +1,8 @@
 # Build stage
 FROM golang:1.25-alpine AS builder
 
-RUN apk add --no-cache ca-certificates tzdata git
+# crypto-golang-sdk (SM4) needs CGO + OpenSSL headers
+RUN apk add --no-cache ca-certificates tzdata git gcc musl-dev pkgconfig openssl-dev
 
 WORKDIR /app
 
@@ -12,7 +13,9 @@ COPY . .
 
 ARG TARGETOS=linux
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
+# crypto-golang-sdk 在 Linux 无 #cgo LDFLAGS，需显式 -lssl -lcrypto
+RUN CGO_ENABLED=1 CGO_LDFLAGS="-lssl -lcrypto" \
+    GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
     -ldflags="-w -s" \
     -o /app/environment-server \
     ./cmd/environment-server
@@ -24,7 +27,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
 # Runtime stage
 FROM alpine:3.19
 
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata libssl3
 
 # Create non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup

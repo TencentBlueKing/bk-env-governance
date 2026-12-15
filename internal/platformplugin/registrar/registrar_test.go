@@ -268,6 +268,44 @@ func TestToInstanceTypesProto(t *testing.T) {
 		assert.Contains(t, result, "imported")
 		assert.Contains(t, result, "derived")
 	})
+
+	t.Run("custom actions are converted", func(t *testing.T) {
+		instanceTypes := map[types.InstanceType]*plugin.InstanceTypeDefinition{
+			types.InstanceTypeManaged: {
+				Title: "托管",
+				Lifecycle: &plugin.UnifiedLifecycle{
+					Create: &plugin.ActionDefinitionV2{Action: "create"},
+					CustomActions: []*plugin.CustomActionDefinition{
+						nil,
+						{
+							Name:             "truncate",
+							Description:      "清档",
+							ApplicableStatus: []string{"running"},
+							TimeoutSeconds:   1800,
+							InputSchema: map[string]interface{}{
+								"type": "object",
+								"properties": map[string]interface{}{
+									"file": map[string]interface{}{"type": "string"},
+								},
+							},
+						},
+					},
+				},
+			},
+		}
+
+		result, err := toInstanceTypesProto(instanceTypes)
+		require.NoError(t, err)
+
+		actions := result["managed"].Lifecycle.CustomActions
+		require.Len(t, actions, 1)
+		assert.Equal(t, "truncate", actions[0].Name)
+		assert.Equal(t, "清档", actions[0].Description)
+		assert.Equal(t, []string{"running"}, actions[0].ApplicableStatus)
+		assert.Equal(t, int32(1800), actions[0].TimeoutSeconds)
+		require.NotNil(t, actions[0].InputSchema)
+		assert.Equal(t, "object", actions[0].InputSchema.AsMap()["type"])
+	})
 }
 
 func TestToActionDefinitionV2Proto(t *testing.T) {
@@ -395,6 +433,134 @@ func TestBuildRegisterTemplateRequest(t *testing.T) {
 	assert.NotNil(t, req.InstanceTypes)
 	assert.Contains(t, req.Tags, "mysql")
 	assert.Contains(t, req.Tags, "database")
+}
+
+// TestBuildRegisterRequest_PassesLayer 覆盖：插件模板声明的 layer 透传到注册请求。
+func TestBuildRegisterRequest_PassesLayer(t *testing.T) {
+	r := New(Config{}, zap.NewNop())
+	req, err := r.buildRegisterRequest(plugin.TemplateDefinition{
+		Name: "sandbox", Version: "v1.0.0", Provider: "system", ComponentType: "sandbox", Layer: "resource",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "resource", req.GetLayer())
+
+	req, err = r.buildRegisterRequest(plugin.TemplateDefinition{Name: "mysql", Provider: "system"})
+	require.NoError(t, err)
+	assert.Empty(t, req.GetLayer(), "未声明 layer 的存量模板保持为空")
+}
+
+// TestBuildRegisterRequest_SerializesPolicyContractsAndSubResourceTypes 验证策略契约、子资源类型与实例 SpecSchema 序列化。
+func TestBuildRegisterRequest_SerializesPolicyContractsAndSubResourceTypes(t *testing.T) {
+	r := New(Config{}, zap.NewNop())
+
+	// 1. 声明了 PolicyContracts、SubResourceTypes 与 InstanceType.SpecSchema
+	req, err := r.buildRegisterRequest(plugin.TemplateDefinition{
+		Name:          "mysql",
+		Version:       "v1.1.0",
+		Provider:      "dbm",
+		ComponentType: "mysql",
+		Layer:         "component",
+		InstanceTypes: map[types.InstanceType]*plugin.InstanceTypeDefinition{
+			types.InstanceTypeManaged: {
+				Title: "托管 MySQL",
+				SpecSchema: map[string]interface{}{
+					"type": "object",
+					"properties": map[string]interface{}{
+						"cluster_name": map[string]interface{}{
+							"type":     "string",
+							"x-update": "immutable",
+						},
+					},
+				},
+			},
+		},
+		SubResourceTypes: []*plugin.SubResourceTypeDefinition{
+			{
+				Name:  "account",
+				Title: "MySQL 账号",
+				SpecSchema: map[string]interface{}{
+					"type": "object",
+					"properties": map[string]interface{}{
+						"name":   map[string]interface{}{"type": "string", "x-update": "immutable"},
+						"grants": map[string]interface{}{"type": "array", "x-update": "in_place"},
+					},
+				},
+			},
+		},
+		PolicyContracts: []*plugin.PolicyContractDefinition{
+			{
+				Field:            "accounts",
+				Title:            "数据库账号",
+				UniqueBy:         []string{"name"},
+				KeyFormat:        "account/{name}",
+				SubResourceTypes: []string{"account"},
+				ItemSchema: map[string]interface{}{
+					"type": "object",
+					"properties": map[string]interface{}{
+						"name": map[string]interface{}{"type": "string", "x-update": "immutable", "x-ref": "forbid"},
+					},
+				},
+				OutputSchema: map[string]interface{}{
+					"type": "object",
+					"properties": map[string]interface{}{
+						"user":     map[string]interface{}{"type": "string"},
+						"password": map[string]interface{}{"type": "string", "x-secret": true},
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "component", req.GetLayer())
+
+	require.Len(t, req.GetSubResourceTypes(), 1)
+	subDef := req.GetSubResourceTypes()[0]
+	assert.Equal(t, "account", subDef.GetName())
+	assert.Equal(t, "MySQL 账号", subDef.GetTitle())
+	assert.Empty(t, subDef.GetParentTypes())
+	subProps := subDef.GetSpecSchema().AsMap()["properties"].(map[string]interface{})
+	assert.Equal(t, "immutable", subProps["name"].(map[string]interface{})["x-update"])
+	assert.Equal(t, "in_place", subProps["grants"].(map[string]interface{})["x-update"])
+
+	require.Len(t, req.GetPolicyContracts(), 1)
+	contract := req.GetPolicyContracts()[0]
+	assert.Equal(t, "accounts", contract.GetField())
+	assert.Equal(t, []string{"name"}, contract.GetUniqueBy())
+	assert.Equal(t, "account/{name}", contract.GetKeyFormat())
+	assert.Equal(t, []string{"account"}, contract.GetSubResourceTypes())
+	outProps := contract.GetOutputSchema().AsMap()["properties"].(map[string]interface{})
+	assert.Equal(t, true, outProps["password"].(map[string]interface{})["x-secret"])
+
+	managedSpec := req.GetInstanceTypes()["managed"].GetSpecSchema().AsMap()["properties"].(map[string]interface{})
+	assert.Equal(t, "immutable", managedSpec["cluster_name"].(map[string]interface{})["x-update"])
+
+	// 2. 未声明时保持为空，存量插件不受影响
+	legacyReq, err := r.buildRegisterRequest(plugin.TemplateDefinition{
+		Name:          "redis",
+		Version:       "v1.0.0",
+		Provider:      "system",
+		ComponentType: "redis",
+	})
+	require.NoError(t, err)
+	assert.Nil(t, legacyReq.GetSubResourceTypes())
+	assert.Nil(t, legacyReq.GetPolicyContracts())
+}
+
+// TestBuildRegisterRequest_PassesApplication 覆盖：插件模板声明的应用定义透传到注册请求，未声明时为 nil。
+func TestBuildRegisterRequest_PassesApplication(t *testing.T) {
+	r := New(Config{}, zap.NewNop())
+	def := &componentpb.ApplicationDefinition{
+		Flow: "binary", CarrierTypes: []string{"cvm", "sandbox"}, EndpointKind: "instances", DynamicReleaseSteps: true,
+	}
+	req, err := r.buildRegisterRequest(plugin.TemplateDefinition{
+		Name: "binary-app", Provider: "system", ComponentType: "binary-app", Layer: "application", Application: def,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, def, req.GetApplication())
+
+	req, err = r.buildRegisterRequest(plugin.TemplateDefinition{Name: "mysql", Provider: "system"})
+	require.NoError(t, err)
+	assert.Nil(t, req.GetApplication())
 }
 
 func TestMergeProviderIntoMetadata(t *testing.T) {

@@ -91,3 +91,16 @@ func environmentAuditSnapshot(e *model.Environment) map[string]interface{} {
 	}
 	return out
 }
+
+func environmentAuditMetadataSnapshot(e *model.Environment) map[string]interface{} {
+	if e == nil {
+		return nil
+	}
+	return map[string]interface{}{
+		"environment_id": e.EnvironmentID,
+		"space_id":       e.SpaceID,
+		"name":           e.Name,
+		"status":         e.Status,
+		"type":           e.Type,
+	}
+}

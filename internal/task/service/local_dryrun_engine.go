@@ -10,15 +10,17 @@ import (
 )
 
 type localDryRunWorkflowEngine struct {
-	mu    sync.RWMutex
-	tasks map[string]*engine.WorkflowInstance
+	mu           sync.RWMutex
+	tasks        map[string]*engine.WorkflowInstance
+	initCanceled map[string]bool
 }
 
 // NewLocalDryRunWorkflowEngine returns an in-memory workflow engine for local
 // dry-run execution.
 func NewLocalDryRunWorkflowEngine() engine.WorkflowEngine {
 	return &localDryRunWorkflowEngine{
-		tasks: make(map[string]*engine.WorkflowInstance),
+		tasks:        make(map[string]*engine.WorkflowInstance),
+		initCanceled: make(map[string]bool),
 	}
 }
 
@@ -44,6 +46,7 @@ func (e *localDryRunWorkflowEngine) CreateTask(
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	delete(e.initCanceled, req.TaskID)
 	e.tasks[req.TaskID] = workflow
 	return cloneWorkflowInstance(workflow), nil
 }
@@ -65,11 +68,28 @@ func (e *localDryRunWorkflowEngine) StartTask(_ context.Context, taskID string) 
 }
 
 func (e *localDryRunWorkflowEngine) CancelTask(_ context.Context, taskID string) error {
+	return e.cancelTask(taskID, false)
+}
+
+func (e *localDryRunWorkflowEngine) CancelInitTask(_ context.Context, taskID string) error {
+	return e.cancelTask(taskID, true)
+}
+
+func (e *localDryRunWorkflowEngine) cancelTask(taskID string, initOnly bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	task := e.tasks[taskID]
 	if task == nil {
 		return engine.ErrGetTaskNotFound()
+	}
+	if initOnly && task.Status != engine.TaskMetaStatusInit {
+		if task.Status == engine.TaskMetaStatusCanceled && e.initCanceled[taskID] {
+			return nil
+		}
+		return engine.ErrStartTaskAlreadyStarted()
+	}
+	if task.Status == engine.TaskMetaStatusInit {
+		e.initCanceled[taskID] = true
 	}
 	task.Status = engine.TaskMetaStatusCanceled
 	now := time.Now()

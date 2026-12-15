@@ -1,4 +1,4 @@
-import { ROUTE_NAMES } from '../constants';
+import { ROUTE_NAMES, routePaths } from '../constants';
 import i18n from '@/i18n';
 
 /*
@@ -33,6 +33,14 @@ const t = i18n.global.t;
 export const marketRoutes: RouteRecordRaw[] = [
   {
     path: '/spaces/:spaceId/market',
+    redirect: to => routePaths.componentMarket(String(to.params.spaceId)),
+  },
+  {
+    path: '/spaces/:spaceId/market/:componentId',
+    redirect: to => routePaths.componentMarketDetail(String(to.params.spaceId), String(to.params.componentId)),
+  },
+  {
+    path: '/component-market',
     name: ROUTE_NAMES.MARKET,
     component: () => import('@/views/market/ComponentMarket.vue'),
     meta: {
@@ -42,7 +50,7 @@ export const marketRoutes: RouteRecordRaw[] = [
     },
   },
   {
-    path: '/spaces/:spaceId/market/:componentId',
+    path: '/component-market/:componentId',
     name: ROUTE_NAMES.MARKET_DETAIL,
     component: () => import('@/views/market/ComponentDetail.vue'),
     meta: {

@@ -264,6 +264,10 @@ paths:
                   required: true
                   schema:
                     type: string
+                - name: spaceId
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -368,6 +372,37 @@ paths:
                 "200":
                     description: OK
                     content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/components/{componentId}/discard-draft:
+        post:
+            tags:
+                - ComponentService
+            description: 放弃组件草稿：草稿配置恢复为当前生效配置
+            operationId: ComponentService_DiscardDraft
+            parameters:
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DiscardDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DiscardDraftResponse'
                 default:
                     description: Default error response
                     content:
@@ -554,7 +589,7 @@ paths:
         post:
             tags:
                 - ComponentService
-            description: 引用共享组件
+            description: 'Deprecated: 请迁移至 SpaceScoped* 系列接口'
             operationId: ComponentService_ReferenceSharedInstance
             parameters:
                 - name: componentId
@@ -582,7 +617,7 @@ paths:
         delete:
             tags:
                 - ComponentService
-            description: 取消引用共享组件
+            description: 'Deprecated: 请迁移至 SpaceScoped* 系列接口'
             operationId: ComponentService_UnreferenceSharedInstance
             parameters:
                 - name: componentId
@@ -731,6 +766,42 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/components/{componentId}/console-sessions:
+        post:
+            tags:
+                - ComponentService
+            description: 创建沙箱实例 WebConsole 临时会话（仅服务端校验归属与权限并申请短效链接）
+            operationId: ComponentService_CreateConsoleSession
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateConsoleSessionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateConsoleSessionResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/spaces/{spaceId}/derivable-components:
         get:
             tags:
@@ -778,7 +849,9 @@ paths:
         get:
             tags:
                 - ComponentService
-            description: 查询组件实例列表
+            description: |-
+                查询组件实例列表。
+                 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
             operationId: ComponentService_ListInstances
             parameters:
                 - name: spaceId
@@ -819,7 +892,7 @@ paths:
                   in: query
                   schema:
                     type: string
-                - name: sharedOnly
+                - name: spaceScopedOnly
                   in: query
                   schema:
                     type: boolean
@@ -853,7 +926,9 @@ paths:
         post:
             tags:
                 - ComponentService
-            description: 创建组件实例
+            description: |-
+                创建组件实例。
+                 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
             operationId: ComponentService_CreateInstance
             parameters:
                 - name: spaceId
@@ -889,7 +964,7 @@ paths:
         get:
             tags:
                 - ComponentService
-            description: 查询共享组件列表
+            description: 'Deprecated: 请迁移至 SpaceScoped* 系列接口'
             operationId: ComponentService_ListSharedInstances
             parameters:
                 - name: spaceId
@@ -931,7 +1006,7 @@ paths:
         post:
             tags:
                 - ComponentService
-            description: 创建共享组件
+            description: 'Deprecated: 请迁移至 SpaceScoped* 系列接口'
             operationId: ComponentService_CreateSharedInstance
             parameters:
                 - name: spaceId
@@ -952,6 +1027,224 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/CreateSharedInstanceResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/space-scoped-components:
+        get:
+            tags:
+                - ComponentService
+            description: |-
+                查询空间级组件列表。
+                 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+            operationId: ComponentService_ListSpaceScopedComponents
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentType
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListSpaceScopedComponentsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - ComponentService
+            description: |-
+                创建空间级组件（支持共享）。
+                 创建 space-scoped 组件时优先使用本接口，而非 CreateInstance。
+            operationId: ComponentService_CreateSpaceScopedComponent
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateSpaceScopedComponentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateSpaceScopedComponentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/space-scoped-components/{componentId}:
+        get:
+            tags:
+                - ComponentService
+            description: 获取空间级组件详情
+            operationId: ComponentService_GetSpaceScopedComponent
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetSpaceScopedComponentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - ComponentService
+            description: 更新空间级组件
+            operationId: ComponentService_UpdateSpaceScopedComponent
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateSpaceScopedComponentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateSpaceScopedComponentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - ComponentService
+            description: 删除空间级组件
+            operationId: ComponentService_DeleteSpaceScopedComponent
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: force
+                  in: query
+                  schema:
+                    type: boolean
+                - name: skipCleanup
+                  in: query
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/space-scoped-components/{componentId}/deploy:
+        post:
+            tags:
+                - ComponentService
+            description: |-
+                部署空间级组件：创建并启动单组件 Task，驱动组件产出真实状态与 OutputValues。
+                 空间级组件没有归属环境，无法被 DeployEnvironment 编排，本接口是其专属部署入口。
+            operationId: ComponentService_DeploySpaceScopedComponent
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeploySpaceScopedComponentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeploySpaceScopedComponentResponse'
                 default:
                     description: Default error response
                     content:
@@ -992,6 +1285,24 @@ components:
                 outputSchema:
                     type: object
             description: 操作定义V2（新，带 input/output schema）
+        ApplicationDefinition:
+            type: object
+            properties:
+                flow:
+                    type: string
+                carrierTypes:
+                    type: array
+                    items:
+                        type: string
+                endpointKind:
+                    type: string
+                releaseSteps:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ReleaseStepDefinition'
+                dynamicReleaseSteps:
+                    type: boolean
+            description: 应用定义：layer=application 的模板声明部署载体、运行端点与有序发布步骤
         BatchHealthCheckRequest:
             type: object
             properties:
@@ -1018,6 +1329,35 @@ components:
                 isRequired:
                     type: boolean
             description: 组件依赖
+        ComponentHookSpec:
+            type: object
+            properties:
+                name:
+                    type: string
+                hookEvent:
+                    type: string
+                orderIndex:
+                    type: integer
+                    format: int32
+                templateRef:
+                    type: string
+                templateVersion:
+                    type: string
+                displayName:
+                    type: string
+                inputConfig:
+                    type: object
+                required:
+                    type: boolean
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+            description: |-
+                组件实例
+                 ComponentHookSpec 定义组件生命周期 Hook。
         ComponentInstance:
             type: object
             properties:
@@ -1104,7 +1444,19 @@ components:
                     type: string
                 statusMessage:
                     type: string
-            description: 组件实例
+                hooks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentHookSpec'
+                hookCount:
+                    type: integer
+                    format: int32
+                customAttributes:
+                    type: object
+                policies:
+                    type: object
+                specVersion:
+                    type: string
         ComponentTemplate:
             type: object
             properties:
@@ -1163,7 +1515,43 @@ components:
                     additionalProperties:
                         $ref: '#/components/schemas/InstanceTypeDefinition'
                     description: 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+                layer:
+                    type: string
+                subResourceTypes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SubResourceTypeDefinition'
+                policyContracts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PolicyContractDefinition'
+                application:
+                    $ref: '#/components/schemas/ApplicationDefinition'
             description: 组件模板
+        CreateConsoleSessionRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                componentId:
+                    type: string
+                environmentId:
+                    type: string
+                instanceName:
+                    type: string
+            description: 创建沙箱实例 WebConsole 临时会话请求
+        CreateConsoleSessionResponse:
+            type: object
+            properties:
+                consoleUrl:
+                    type: string
+                expiresInSeconds:
+                    type: string
+                instanceName:
+                    type: string
+                instanceIp:
+                    type: string
+            description: 创建沙箱实例 WebConsole 临时会话响应
         CreateDerivedInstanceRequest:
             type: object
             properties:
@@ -1209,7 +1597,17 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/ComponentDependency'
-            description: 创建实例请求
+                hooks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentHookSpec'
+                customAttributes:
+                    type: object
+                policies:
+                    type: object
+            description: |-
+                创建实例请求。
+                 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
         CreateInstanceResponse:
             type: object
             properties:
@@ -1242,6 +1640,40 @@ components:
                 taskId:
                     type: string
             description: 创建共享组件响应
+        CreateSpaceScopedComponentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                templateId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                inputConfig:
+                    type: object
+                hooks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentHookSpec'
+                policies:
+                    type: object
+                customAttributes:
+                    type: object
+            description: |-
+                创建空间级组件请求。
+                 创建 space-scoped 组件（支持共享）时优先使用本接口，而非 CreateInstance。
+        CreateSpaceScopedComponentResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 创建空间级组件响应
         CustomAction:
             type: object
             properties:
@@ -1259,7 +1691,26 @@ components:
                     type: array
                     items:
                         type: string
+                timeoutSeconds:
+                    type: integer
+                    format: int32
             description: 自定义扩展操作
+        DeploySpaceScopedComponentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                componentId:
+                    type: string
+            description: 部署空间级组件请求
+        DeploySpaceScopedComponentResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 部署空间级组件响应
         DerivationInfo:
             type: object
             properties:
@@ -1284,6 +1735,20 @@ components:
                     type: string
                     format: date-time
             description: 派生实例引用
+        DiscardDraftRequest:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                specVersion:
+                    type: string
+            description: 放弃草稿请求
+        DiscardDraftResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+            description: 放弃草稿响应
         ExecuteActionRequest:
             type: object
             properties:
@@ -1293,6 +1758,8 @@ components:
                     type: string
                 inputParams:
                     type: object
+                spaceId:
+                    type: string
             description: 执行扩展操作请求
         ExecuteActionResponse:
             type: object
@@ -1320,6 +1787,12 @@ components:
                 outputValues:
                     type: object
             description: 获取输出值响应
+        GetSpaceScopedComponentResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+            description: 获取空间级组件响应
         GetTemplateResponse:
             type: object
             properties:
@@ -1377,6 +1850,8 @@ components:
                     type: object
                 inputConfig:
                     type: object
+                customAttributes:
+                    type: object
             description: 导入实例请求
         ImportInstanceResponse:
             type: object
@@ -1397,6 +1872,10 @@ components:
                     $ref: '#/components/schemas/ActionDefinitionV2'
                 healthCheck:
                     $ref: '#/components/schemas/ActionDefinitionV2'
+                customActions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CustomAction'
             description: 实例生命周期定义（新）
         InstanceTypeDefinition:
             type: object
@@ -1407,6 +1886,9 @@ components:
                     type: string
                 lifecycle:
                     $ref: '#/components/schemas/InstanceLifecycle'
+                specSchema:
+                    type: object
+                    description: 基础配置结构（创建与更新共用），字段支持 x-update / x-key / x-secret / x-ref 注解
             description: 实例类型定义（新）
         LifecycleDefinition:
             type: object
@@ -1502,6 +1984,23 @@ components:
                     type: integer
                     format: int32
             description: 查询共享组件列表响应
+        ListSpaceScopedComponentsResponse:
+            type: object
+            properties:
+                instances:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentInstance'
+                total:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 查询空间级组件列表响应
         ListTemplatesResponse:
             type: object
             properties:
@@ -1519,6 +2018,28 @@ components:
                     type: integer
                     format: int32
             description: 查询模板列表响应
+        PolicyContractDefinition:
+            type: object
+            properties:
+                field:
+                    type: string
+                title:
+                    type: string
+                itemSchema:
+                    type: object
+                uniqueBy:
+                    type: array
+                    items:
+                        type: string
+                keyFormat:
+                    type: string
+                subResourceTypes:
+                    type: array
+                    items:
+                        type: string
+                outputSchema:
+                    type: object
+            description: 策略契约定义：声明 policies 下一个策略列表的结构、唯一键与展开关系
         ReferenceSharedInstanceRequest:
             type: object
             properties:
@@ -1569,6 +2090,18 @@ components:
                     additionalProperties:
                         $ref: '#/components/schemas/InstanceTypeDefinition'
                     description: 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
+                layer:
+                    type: string
+                subResourceTypes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SubResourceTypeDefinition'
+                policyContracts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PolicyContractDefinition'
+                application:
+                    $ref: '#/components/schemas/ApplicationDefinition'
             description: 注册模板请求
         RegisterTemplateResponse:
             type: object
@@ -1576,6 +2109,17 @@ components:
                 template:
                     $ref: '#/components/schemas/ComponentTemplate'
             description: 注册模板响应
+        ReleaseStepDefinition:
+            type: object
+            properties:
+                name:
+                    type: string
+                title:
+                    type: string
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+            description: 发布步骤定义
         SetTemplateEnabledRequest:
             type: object
             properties:
@@ -1608,6 +2152,20 @@ components:
                         $ref: '#/components/schemas/GoogleProtobufAny'
                     description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
             description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        SubResourceTypeDefinition:
+            type: object
+            properties:
+                name:
+                    type: string
+                title:
+                    type: string
+                parentTypes:
+                    type: array
+                    items:
+                        type: string
+                specSchema:
+                    type: object
+            description: 子资源类型定义：子资源归父组件管理，不作为环境 DAG 节点
         SyncInstanceStatusResponse:
             type: object
             properties:
@@ -1653,9 +2211,26 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/ComponentDependency'
-                autoGenerateComponentRef:
-                    type: boolean
-            description: 更新实例请求
+                hooks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentHookSpec'
+                customAttributes:
+                    type: object
+                policies:
+                    type: object
+                specVersion:
+                    type: string
+            description: |-
+                更新实例请求。
+                 各字段的空值语义并不统一，勿从某一字段的行为推断其他字段：
+                 displayName/description 空串=不改，无法置空（proto3 标量不区分省略与空串）；
+                 inputConfig 缺失=不改，非缺失时按实例状态全量覆盖或按 Schema 合并，空对象不表示清空；
+                 dependencies 省略与 [] 同形，均=不改，清空依赖须改用 EnvironmentService.SaveCanvas；
+                 hooks 省略与 [] 同形，均=清空（与 dependencies 的取值相反）；
+                 customAttributes 缺失=不改，空对象=清空，非空=全量替换；
+                 policies 缺失=不改，空对象=清空全部策略，非空=全量替换；
+                 specVersion 为 0 时不做乐观锁校验，非 0 时须与实例当前版本一致。
         UpdateInstanceResponse:
             type: object
             properties:
@@ -1672,6 +2247,38 @@ components:
                 outputValues:
                     type: object
             description: 更新输出值请求
+        UpdateSpaceScopedComponentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                componentId:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                inputConfig:
+                    type: object
+                hooks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentHookSpec'
+                policies:
+                    type: object
+                customAttributes:
+                    type: object
+                specVersion:
+                    type: string
+            description: 更新空间级组件请求
+        UpdateSpaceScopedComponentResponse:
+            type: object
+            properties:
+                instance:
+                    $ref: '#/components/schemas/ComponentInstance'
+                taskId:
+                    type: string
+            description: 更新空间级组件响应
         UpdateTemplateRequest:
             type: object
             properties:
@@ -1700,6 +2307,18 @@ components:
                     description: 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
                 category:
                     type: string
+                layer:
+                    type: string
+                subResourceTypes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SubResourceTypeDefinition'
+                policyContracts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PolicyContractDefinition'
+                application:
+                    $ref: '#/components/schemas/ApplicationDefinition'
             description: 更新模板请求
         UpdateTemplateResponse:
             type: object

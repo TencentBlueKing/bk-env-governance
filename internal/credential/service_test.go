@@ -164,6 +164,16 @@ func (m *MockCredentialStore) Exists(ctx context.Context, spaceID string, name s
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockCredentialStore) ExistsActiveByType(
+	ctx context.Context,
+	spaceID string,
+	credType string,
+	excludeCredID uint64,
+) (bool, error) {
+	args := m.Called(ctx, spaceID, credType, excludeCredID)
+	return args.Bool(0), args.Error(1)
+}
+
 func (m *MockCredentialStore) CountBySpace(ctx context.Context, spaceID string) (int64, error) {
 	args := m.Called(ctx, spaceID)
 	return args.Get(0).(int64), args.Error(1)
@@ -361,6 +371,10 @@ func (s *stubEncryption) RotateKey() (string, error) {
 	return s.inner.RotateKey()
 }
 
+func (s *stubEncryption) Algorithm() string {
+	return s.inner.Algorithm()
+}
+
 // ==================== CreateCredential Tests ====================
 
 func TestService_CreateCredential_Success(t *testing.T) {
@@ -387,9 +401,13 @@ func TestService_CreateCredential_Success(t *testing.T) {
 		},
 	}
 
+	var created *model.Credential
 	mockStore.On("Exists", mock.Anything, "1", "my-aws-credential").Return(false, nil)
 	mockTypeStore.On("GetByCode", mock.Anything, "aws-access-key").Return(credType, nil)
-	mockStore.On("Create", mock.Anything, mock.AnythingOfType("*model.Credential")).Return(nil)
+	mockStore.On("Create", mock.Anything, mock.AnythingOfType("*model.Credential")).
+		Run(func(args mock.Arguments) {
+			created = args.Get(1).(*model.Credential)
+		}).Return(nil)
 
 	resp, err := svc.CreateCredential(context.Background(), req)
 
@@ -399,6 +417,10 @@ func TestService_CreateCredential_Success(t *testing.T) {
 	assert.Equal(t, "my-aws-credential", resp.Credential.Name)
 	assert.Equal(t, "aws-access-key", resp.Credential.Type)
 	assert.Equal(t, "active", resp.Credential.Status)
+	require.NotNil(t, created)
+	assert.Equal(t, "simple", created.Data.Algorithm)
+	assert.NotEqual(t, "AES-256-GCM", created.Data.Algorithm)
+
 	mockStore.AssertExpectations(t)
 	mockTypeStore.AssertExpectations(t)
 }
@@ -453,6 +475,63 @@ func TestService_CreateCredential_TypeNotFound(t *testing.T) {
 	assert.Error(t, err)
 	assert.Nil(t, resp)
 	assert.ErrorIs(t, err, ErrCredentialTypeNotFound)
+}
+
+func TestService_CreateCredential_Rainbow_DuplicateActive(t *testing.T) {
+	t.Parallel()
+
+	svc, mockStore, mockTypeStore, _ := newTestService()
+
+	credType := &model.CredentialType{Code: model.CredTypeRainbow, Name: "Rainbow", Provider: ""}
+	req := &pb.CreateCredentialRequest{
+		SpaceId:     "1",
+		Name:        "rainbow-cred-2",
+		DisplayName: "Rainbow 2",
+		Type:        model.CredTypeRainbow,
+		Data:        createTestCredentialData(),
+		Scope:       &pb.CredentialScope{Type: "space"},
+	}
+
+	mockStore.On("Exists", mock.Anything, "1", "rainbow-cred-2").Return(false, nil)
+	mockTypeStore.On("GetByCode", mock.Anything, model.CredTypeRainbow).Return(credType, nil)
+	mockStore.On("ExistsActiveByType", mock.Anything, "1", model.CredTypeRainbow, uint64(0)).Return(true, nil)
+
+	resp, err := svc.CreateCredential(context.Background(), req)
+
+	assert.Error(t, err)
+	assert.Nil(t, resp)
+	assert.ErrorIs(t, err, ErrCredentialActiveExists)
+	mockStore.AssertExpectations(t)
+	mockTypeStore.AssertExpectations(t)
+}
+
+func TestService_CreateCredential_Rainbow_SuccessWhenNoActive(t *testing.T) {
+	t.Parallel()
+
+	svc, mockStore, mockTypeStore, _ := newTestService()
+
+	credType := &model.CredentialType{Code: model.CredTypeRainbow, Name: "Rainbow", Provider: ""}
+	req := &pb.CreateCredentialRequest{
+		SpaceId:     "1",
+		Name:        "rainbow-cred",
+		DisplayName: "Rainbow",
+		Type:        model.CredTypeRainbow,
+		Data:        createTestCredentialData(),
+		Scope:       &pb.CredentialScope{Type: "space"},
+	}
+
+	mockStore.On("Exists", mock.Anything, "1", "rainbow-cred").Return(false, nil)
+	mockTypeStore.On("GetByCode", mock.Anything, model.CredTypeRainbow).Return(credType, nil)
+	mockStore.On("ExistsActiveByType", mock.Anything, "1", model.CredTypeRainbow, uint64(0)).Return(false, nil)
+	mockStore.On("Create", mock.Anything, mock.AnythingOfType("*model.Credential")).Return(nil)
+
+	resp, err := svc.CreateCredential(context.Background(), req)
+
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	assert.Equal(t, model.CredTypeRainbow, resp.Credential.Type)
+	mockStore.AssertExpectations(t)
+	mockTypeStore.AssertExpectations(t)
 }
 
 func TestService_CreateCredential_InvalidName(t *testing.T) {
@@ -889,6 +968,35 @@ func TestService_EnableCredential_Success(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
 	assert.Equal(t, "active", resp.Credential.Status)
+	mockStore.AssertExpectations(t)
+}
+
+func TestService_EnableCredential_Rainbow_DuplicateActive(t *testing.T) {
+	t.Parallel()
+
+	svc, mockStore, _, _ := newTestService()
+
+	cred := &model.Credential{
+		SpaceID: "1",
+		Name:    "rainbow-disabled",
+		Type:    model.CredTypeRainbow,
+		Status:  StatusDisabled,
+	}
+	cred.ID = 2
+
+	req := &pb.EnableCredentialRequest{
+		SpaceId:      "1",
+		CredentialId: "2",
+	}
+
+	mockStore.On("Get", mock.Anything, uint64(2)).Return(cred, nil)
+	mockStore.On("ExistsActiveByType", mock.Anything, "1", model.CredTypeRainbow, uint64(2)).Return(true, nil)
+
+	resp, err := svc.EnableCredential(context.Background(), req)
+
+	assert.Error(t, err)
+	assert.Nil(t, resp)
+	assert.ErrorIs(t, err, ErrCredentialActiveExists)
 	mockStore.AssertExpectations(t)
 }
 
@@ -1806,7 +1914,7 @@ func TestService_ListCredentials_DefaultPaginationAndFilters(t *testing.T) {
 			o.Filters["type"] == "aws-access-key" &&
 			o.Filters["status"] == "active" &&
 			o.Filters["provider"] == "aws" &&
-			o.Filters["keyword"] == "kw"
+			o.Keyword == "kw"
 	})).Return([]*model.Credential{}, int64(0), nil)
 
 	_, err := svc.ListCredentials(context.Background(), &pb.ListCredentialsRequest{

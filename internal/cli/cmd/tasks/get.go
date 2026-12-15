@@ -20,10 +20,10 @@ func newGetCmd() *cobra.Command {
 		Short:   "List or get tasks",
 		Long: `List all tasks or get a specific one by ID.
 
-When called without arguments, lists all tasks.
+When called without arguments, lists tasks in the selected space.
 When called with an ID argument, shows the specified task.`,
-		Example: `# List all tasks
-bkenv get tasks
+		Example: `# List tasks in a space
+bkenv get tasks --space <space-id>
 
 # Filter by status
 bkenv get tasks --status running
@@ -38,7 +38,7 @@ bkenv get tasks task-abc123
 bkenv get tasks -o wide
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, apiClient, err := cmdutil.ClientFromCmd(cmd)
+			cfg, apiClient, err := cmdutil.ClientFromCmd(cmd)
 			if err != nil {
 				return err
 			}
@@ -55,7 +55,11 @@ bkenv get tasks -o wide
 				return getTasksSingle(cmd.Context(), apiClient, p, columns, args[0])
 			}
 
-			return getTasksList(cmd, apiClient, p, columns)
+			spaceID, err := cmdutil.RequireSpace(cmd, cfg, "tasks")
+			if err != nil {
+				return err
+			}
+			return getTasksList(cmd, apiClient, p, columns, spaceID)
 		},
 	}
 	cmd.Flags().String("status", "", "Filter by task status")
@@ -88,18 +92,16 @@ func getTasksSingle(
 	return p.PrintSingle(unwrapTaskResource(data), columns)
 }
 
-func getTasksList(cmd *cobra.Command, apiClient *apiclient.Client, p printer.Printer, columns []printer.Column) error {
+func getTasksList(cmd *cobra.Command, apiClient *apiclient.Client, p printer.Printer,
+	columns []printer.Column, spaceID string) error {
 	tc, err := apiClient.TaskClient()
 	if err != nil {
 		return fmt.Errorf("task client: %w", err)
 	}
 	params := &taskapi.TaskServiceListTasksParams{}
-	if v, _ := cmd.Flags().GetString("status"); v != "" {
-		params.Status = &v
-	}
-	if v, _ := cmd.Flags().GetString("type"); v != "" {
-		params.Type = &v
-	}
+	params.SpaceId = &spaceID
+	params.Status = cmdutil.OptionalStringFlag(cmd, "status")
+	params.Type = cmdutil.OptionalStringFlag(cmd, "type")
 	pg := cmdutil.GetPagination(cmd)
 	params.Page = pg.Page
 	params.PageSize = pg.PageSize

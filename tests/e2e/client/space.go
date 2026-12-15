@@ -42,6 +42,7 @@ type ListOptions struct {
 	Status    string
 	Owner     string
 	Keyword   string
+	Name      string
 	SortBy    string
 	SortOrder string
 }
@@ -66,6 +67,9 @@ func (s *SpaceClient) ListWithOptions(ctx context.Context, page, pageSize int, o
 		}
 		if opts.Keyword != "" {
 			query.Set("keyword", opts.Keyword)
+		}
+		if opts.Name != "" {
+			query.Set("name", opts.Name)
 		}
 		if opts.SortBy != "" {
 			query.Set("sortBy", opts.SortBy)
@@ -121,4 +125,27 @@ func (s *SpaceClient) CheckQuota(
 		"increment":    increment,
 	}
 	return s.client.DoJSON(ctx, "POST", fmt.Sprintf("/api/v1/spaces/%s/quota/check", spaceID), payload)
+}
+
+// ListAuthorizedBcsProjects 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目。
+// bkBizID <= 0 时不带查询参数，用于覆盖缺 bkBizId 的校验。
+func (s *SpaceClient) ListAuthorizedBcsProjects(ctx context.Context, bkBizID int) (*Response, error) {
+	path := "/api/v1/extapi/bcs/authorized-projects"
+	if bkBizID > 0 {
+		path += fmt.Sprintf("?bkBizId=%d", bkBizID)
+	}
+	return s.client.DoJSON(ctx, "GET", path, nil)
+}
+
+// SearchBkccBusinesses 搜索当前用户有权限的蓝鲸 CC 业务。
+func (s *SpaceClient) SearchBkccBusinesses(ctx context.Context, keyword string) (*Response, error) {
+	q := url.Values{}
+	if keyword != "" {
+		q.Set("keyword", keyword)
+	}
+	path := "/api/v1/extapi/bkcc/businesses"
+	if encoded := q.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	return s.client.DoJSON(ctx, "GET", path, nil)
 }

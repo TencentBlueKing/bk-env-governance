@@ -4,11 +4,17 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/url"
 )
 
 // EnvironmentClient handles environment APIs.
 type EnvironmentClient struct {
 	client *Client
+}
+
+// ListBcsProjects 列出空间已关联的 BCS 容器项目。
+func (e *EnvironmentClient) ListBcsProjects(ctx context.Context, spaceID string) (*Response, error) {
+	return e.client.DoJSON(ctx, "GET", fmt.Sprintf("/api/v1/spaces/%s/bcs-projects", spaceID), nil)
 }
 
 // Create creates an environment in a space.
@@ -61,8 +67,17 @@ func (e *EnvironmentClient) ListWithPagination(
 
 // Deploy starts deployment for an environment.
 func (e *EnvironmentClient) Deploy(ctx context.Context, spaceID, envID string) (*Response, error) {
+	return e.DeployWithOptions(ctx, spaceID, envID, map[string]interface{}{})
+}
+
+// DeployWithOptions 按给定请求体部署环境，支持 orderedSteps。
+func (e *EnvironmentClient) DeployWithOptions(
+	ctx context.Context,
+	spaceID, envID string,
+	payload map[string]interface{},
+) (*Response, error) {
 	path := fmt.Sprintf("/api/v1/spaces/%s/environments/%s/deploy", spaceID, envID)
-	return e.client.DoJSON(ctx, "POST", path, map[string]interface{}{})
+	return e.client.DoJSON(ctx, "POST", path, payload)
 }
 
 // Stop stops an environment.
@@ -71,10 +86,22 @@ func (e *EnvironmentClient) Stop(ctx context.Context, spaceID, envID string) (*R
 	return e.client.DoJSON(ctx, "POST", path, map[string]interface{}{})
 }
 
-// Destroy destroys an environment.
+// Destroy destroys an environment (full teardown).
 func (e *EnvironmentClient) Destroy(ctx context.Context, spaceID, envID string) (*Response, error) {
+	return e.DestroyWithOptions(ctx, spaceID, envID, map[string]interface{}{})
+}
+
+// DestroyWithOptions destroys an environment with optional body fields (e.g. dryRun).
+func (e *EnvironmentClient) DestroyWithOptions(
+	ctx context.Context,
+	spaceID, envID string,
+	payload map[string]interface{},
+) (*Response, error) {
+	if payload == nil {
+		payload = map[string]interface{}{}
+	}
 	path := fmt.Sprintf("/api/v1/spaces/%s/environments/%s/destroy", spaceID, envID)
-	return e.client.DoJSON(ctx, "POST", path, map[string]interface{}{})
+	return e.client.DoJSON(ctx, "POST", path, payload)
 }
 
 // SaveCanvas saves the environment canvas state.
@@ -170,4 +197,69 @@ func (e *EnvironmentClient) Clone(
 func (e *EnvironmentClient) PreviewDeploy(ctx context.Context, spaceID, envID string) (*Response, error) {
 	path := fmt.Sprintf("/api/v1/spaces/%s/environments/%s/preview-deploy", spaceID, envID)
 	return e.client.DoJSON(ctx, "POST", path, map[string]interface{}{})
+}
+
+// ExportYAML exports an environment as a declarative YAML manifest.
+func (e *EnvironmentClient) ExportYAML(ctx context.Context, spaceID, envID string) (*Response, error) {
+	return e.client.DoJSON(ctx, "GET", fmt.Sprintf("/api/v1/spaces/%s/environments/%s/export-yaml", spaceID, envID), nil)
+}
+
+// ExportYAMLWithVersion exports an environment manifest in the given manifest version ("1" / "2").
+func (e *EnvironmentClient) ExportYAMLWithVersion(
+	ctx context.Context,
+	spaceID, envID, version string,
+) (*Response, error) {
+	path := fmt.Sprintf("/api/v1/spaces/%s/environments/%s/export-yaml?manifestVersion=%s", spaceID, envID, version)
+	return e.client.DoJSON(ctx, "GET", path, nil)
+}
+
+// ApplyYAML applies a declarative environment manifest in the target space.
+func (e *EnvironmentClient) ApplyYAML(
+	ctx context.Context,
+	spaceID string,
+	payload map[string]interface{},
+) (*Response, error) {
+	return e.client.DoJSON(ctx, "POST", fmt.Sprintf("/api/v1/spaces/%s/environments/apply", spaceID), payload)
+}
+
+// ListTemplates 按查询参数列出空间模板。
+func (e *EnvironmentClient) ListTemplates(ctx context.Context, spaceID string, query url.Values) (*Response, error) {
+	path := fmt.Sprintf("/api/v1/spaces/%s/environment-templates", spaceID)
+	if encoded := query.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	return e.client.DoJSON(ctx, "GET", path, nil)
+}
+
+// GetTemplate 读取空间环境模板详情。
+func (e *EnvironmentClient) GetTemplate(ctx context.Context, spaceID, templateID string) (*Response, error) {
+	return e.client.DoJSON(ctx, "GET", environmentTemplatePath(spaceID, templateID), nil)
+}
+
+// UpdateTemplate 更新空间环境模板。
+func (e *EnvironmentClient) UpdateTemplate(
+	ctx context.Context, spaceID, templateID string, body map[string]any,
+) (*Response, error) {
+	return e.client.DoJSON(ctx, "PUT", environmentTemplatePath(spaceID, templateID), body)
+}
+
+// SetTemplateEnabled 修改环境模板启用状态。
+func (e *EnvironmentClient) SetTemplateEnabled(
+	ctx context.Context, spaceID, templateID string, enabled bool,
+) (*Response, error) {
+	return e.client.DoJSON(ctx, "PATCH", environmentTemplatePath(spaceID, templateID)+"/enabled", map[string]any{
+		"enabled": enabled,
+	})
+}
+
+// SaveAsTemplate 将来源环境保存为模板。
+func (e *EnvironmentClient) SaveAsTemplate(
+	ctx context.Context, spaceID, envID string, body map[string]any,
+) (*Response, error) {
+	path := fmt.Sprintf("/api/v1/spaces/%s/environments/%s/save-as-template", spaceID, envID)
+	return e.client.DoJSON(ctx, "POST", path, body)
+}
+
+func environmentTemplatePath(spaceID, templateID string) string {
+	return fmt.Sprintf("/api/v1/spaces/%s/environment-templates/%s", spaceID, templateID)
 }

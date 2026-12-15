@@ -78,7 +78,8 @@ func TestTemplate_ShouldHaveCorrectMetadata(t *testing.T) {
 	assert.Equal(t, "MySQL 容器版", tmpl.DisplayName)
 	assert.Equal(t, string(types.ComponentTypeMySQL), tmpl.ComponentType)
 	assert.Equal(t, plugin.CategoryDatabase, tmpl.Category)
-	assert.Equal(t, "v2.0.3", tmpl.Version)
+	assert.Equal(t, "v2.0.4", tmpl.Version)
+	assert.Equal(t, "component", tmpl.Layer)
 }
 
 func TestTemplate_ShouldHaveNoTypeDependencies(t *testing.T) {

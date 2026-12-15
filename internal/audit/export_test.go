@@ -26,7 +26,7 @@ func TestRenderAuditLogsCSV_DefaultFields(t *testing.T) {
 		DurationMs:   42,
 		IsSensitive:  true,
 		CreatedAt:    ts,
-		Operator:     &pb.Operator{UserId: "u1", Username: "alice", DisplayName: "Alice", IpAddress: "127.0.0.10"},
+		Operator:     &pb.Operator{UserId: "u1", Username: "alice", DisplayName: "Alice", IpAddress: "10.0.0.1"},
 	}
 
 	out, err := renderAuditLogsCSV([]*pb.AuditLog{log}, nil)
@@ -58,7 +58,7 @@ func TestExtractAuditField_Cases(t *testing.T) {
 		Id: "1", SpaceId: "s", RequestId: "r", TraceId: "tr",
 		Category: "c", Action: "a", ResourceType: "rt", ResourceId: "rid", ResourceName: "rn",
 		Result: "ok", DurationMs: 3, IsSensitive: false, CreatedAt: ts,
-		Operator: &pb.Operator{UserId: "u", Username: "un", DisplayName: "dn", IpAddress: "127.0.0.11"},
+		Operator: &pb.Operator{UserId: "u", Username: "un", DisplayName: "dn", IpAddress: "1.1.1.1"},
 	}
 
 	assert.Equal(t, "", extractAuditField(nil, "id"))

@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Tencent/bk-env-governance/internal/task/engine"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/Tencent/bk-env-governance/internal/task/action"
+	"github.com/Tencent/bk-env-governance/internal/task/engine"
+
 	"github.com/Tencent/bk-env-governance/pkg/plugin"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 	"github.com/Tencent/bk-env-governance/pkg/templateutil"
 )
 
@@ -140,6 +143,24 @@ type CreateTaskRequest struct {
 	// Description provides task details
 	Description string
 
+	// Type 任务类型（如 environment_deploy / component_action / custom）
+	Type string
+
+	// Priority 任务优先级
+	Priority string
+
+	// SpaceID 所属空间 ID
+	SpaceID string
+
+	// EnvironmentID 所属环境 ID
+	EnvironmentID string
+
+	// TriggerType 触发类型（默认 manual）
+	TriggerType string
+
+	// TriggerSource 触发来源
+	TriggerSource string
+
 	// Steps contains the generic step definitions
 	Steps []*StepSpec
 
@@ -222,10 +243,18 @@ func (s *TaskService) CreateTask(ctx context.Context, req *CreateTaskRequest) (*
 	}
 
 	resp, err := s.workflowEngine.CreateTask(ctx, engine.CreateWorkflowRequest{
-		TaskID:   workflowID,
-		DAG:      dag,
-		Vars:     req.Variables,
-		Operator: req.Operator,
+		TaskID:        workflowID,
+		SpaceID:       req.SpaceID,
+		EnvironmentID: req.EnvironmentID,
+		Name:          req.Name,
+		Description:   req.Description,
+		TaskType:      req.Type,
+		Priority:      req.Priority,
+		TriggerType:   req.TriggerType,
+		TriggerSource: req.TriggerSource,
+		DAG:           dag,
+		Vars:          req.Variables,
+		Operator:      req.Operator,
 	})
 	if err != nil {
 		if s.logger != nil {
@@ -267,10 +296,11 @@ func (s *TaskService) StartTask(ctx context.Context, req *StartTaskRequest) erro
 		s.logger.Info("Starting task", zap.String("task_id", req.TaskID))
 	}
 	if err := s.workflowEngine.StartTask(ctx, req.TaskID); err != nil {
+		safeErr := redact.SafeErrorMessage(err)
 		if s.logger != nil {
-			s.logger.Error("Failed to start task", zap.String("task_id", req.TaskID), zap.Error(err))
+			s.logger.Error("Failed to start task", zap.String("task_id", req.TaskID), zap.String("error", safeErr))
 		}
-		return fmt.Errorf("failed to start task: %w", err)
+		return fmt.Errorf("failed to start task: %s", safeErr)
 	}
 	if s.logger != nil {
 		s.logger.Info("Task started", zap.String("task_id", req.TaskID))
@@ -280,7 +310,8 @@ func (s *TaskService) StartTask(ctx context.Context, req *StartTaskRequest) erro
 
 // CancelTaskRequest contains the task id to cancel.
 type CancelTaskRequest struct {
-	TaskID string
+	TaskID   string
+	InitOnly bool
 }
 
 // CancelTask cancels a running or pending task.
@@ -290,6 +321,14 @@ func (s *TaskService) CancelTask(ctx context.Context, req *CancelTaskRequest) er
 	}
 	if s.logger != nil {
 		s.logger.Info("Cancelling task", zap.String("task_id", req.TaskID))
+	}
+	if req.InitOnly {
+		if canceler, ok := s.workflowEngine.(interface {
+			CancelInitTask(context.Context, string) error
+		}); ok {
+			return canceler.CancelInitTask(ctx, req.TaskID)
+		}
+		return status.Error(codes.Unimplemented, "任务引擎不支持仅取消 init")
 	}
 	return s.workflowEngine.CancelTask(ctx, req.TaskID)
 }
@@ -366,10 +405,14 @@ func (s *TaskService) buildDAGFromSteps(workflowID string, steps []*StepSpec) (*
 // buildWorkflowDAGFromSteps builds project-owned WorkflowDAG DTO from generic StepSpec list.
 func (s *TaskService) buildWorkflowDAGFromSteps(workflowID string, steps []*StepSpec) (*engine.WorkflowDAG, error) {
 	tasks := make([]engine.WorkflowTaskDef, 0, len(steps))
+	jobUnits := countExternalJobUnits(steps)
 	for _, step := range steps {
 		task, err := s.convertStepToWorkflowTask(step)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert step %s: %w", step.StepKey, err)
+		}
+		if componentType, ok := externalJobComponentType(step); ok && jobUnits[componentType] > 1 {
+			task.Params["scoped_external_jobs"] = true
 		}
 		tasks = append(tasks, *task)
 	}
@@ -402,22 +445,7 @@ func (s *TaskService) buildComponentInstanceWorkflowTask(step *StepSpec) (*engin
 	var config map[string]any
 	if c, ok := step.Params["config"]; ok {
 		if cm, ok := c.(map[string]any); ok {
-			config = cm
-		}
-	}
-
-	// Escape template delimiters in config to prevent FastFlow renderParams
-	// from corrupting {{ .mysql.host }} style templates before RunBefore can process them
-	if config != nil {
-		config = templateutil.EscapeTemplateDelimiters(config)
-	}
-
-	// For display, prefer display_dependencies (forward deps) over execution deps.
-	// Delete uses reversed deps for execution but forward deps for frontend topology.
-	displayDeps := step.Dependencies
-	if dd, ok := step.Params["display_dependencies"]; ok {
-		if ds, ok := dd.([]string); ok && len(ds) > 0 {
-			displayDeps = ds
+			config = templateutil.EscapeTemplateDelimiters(cm)
 		}
 	}
 
@@ -430,17 +458,54 @@ func (s *TaskService) buildComponentInstanceWorkflowTask(step *StepSpec) (*engin
 		"plugin_service": target.PluginService,
 		"provider_type":  target.ProviderType,
 		"config":         config,
-		"dependencies":   displayDeps,
-		"timeout":        step.Timeout,
-		"instance_type":  target.InstanceType,
+		// 与 FastFlow DependOn 一致：含 hook 链锚定后的真实前驱，供任务详情 / 审计 DAG 还原真实串行顺序。
+		"dependencies":  step.Dependencies,
+		"instance_type": target.InstanceType,
+	}
+	// params["timeout"]：插件动作超时；有模板配置用模板，否则回退到整步 Timeout。
+	if pluginTimeout, ok := step.Params["timeout"]; ok {
+		params["timeout"] = pluginTimeout
+	} else {
+		params["timeout"] = step.Timeout
+	}
+	if pollRequestTimeout, ok := step.Params["poll_request_timeout"]; ok {
+		params["poll_request_timeout"] = pollRequestTimeout
+	}
+	if dd, ok := step.Params["display_dependencies"]; ok {
+		if ds := stringSliceFromWorkflowParam(dd); len(ds) > 0 {
+			// 环境语义上的 forward 依赖（如 namespace → cluster），与执行锚定依赖对照使用。
+			params["display_dependencies"] = ds
+		}
+	}
+	if step.Name != "" {
+		params["display_name"] = step.Name
+	}
+	if target.ResourceName != "" {
+		params["target_name"] = target.ResourceName
 	}
 
 	// Pass through any additional context params
 	if ctx, ok := step.Params["context"]; ok {
-		params["context"] = ctx
+		params["context"] = templateutil.EscapeValue(ctx)
 	}
 	if renderDeps, ok := step.Params["render_dependencies"]; ok {
 		params["render_dependencies"] = renderDeps
+	}
+	if renderData, ok := step.Params["render_data"]; ok {
+		params["render_data"] = templateutil.EscapeValue(renderData)
+	}
+	if actionParams, ok := step.Params["action_params"]; ok {
+		params["action_params"] = templateutil.EscapeValue(actionParams)
+	}
+	hookParamKeys := []string{
+		"name", "hook_event", "template_ref", "required", "noop",
+		"idempotent_skip", "row_cleanup", "await_row_cleanup",
+		"release_step", "release_steps", "operation", "configset_refs", "ordered_release", action.OrderedDeploySnapshotParam,
+	}
+	for _, key := range hookParamKeys {
+		if value, ok := step.Params[key]; ok {
+			params[key] = value
+		}
 	}
 
 	return &engine.WorkflowTaskDef{
@@ -460,6 +525,8 @@ type GetTaskRequest struct {
 
 // GetTaskResponse contains task details.
 type GetTaskResponse struct {
+	// RetryPending 防止服务层将重试前的步骤误推断为本次失败。
+	RetryPending bool
 	// TaskID is the task identifier
 	TaskID string
 
@@ -527,15 +594,16 @@ func (s *TaskService) GetTask(ctx context.Context, req *GetTaskRequest) (*GetTas
 	}
 
 	return &GetTaskResponse{
-		TaskID:      instance.TaskID,
-		WorkflowID:  instance.TaskID,
-		Status:      instance.Status,
-		Reason:      instance.Reason,
-		Variables:   instance.Vars,
-		Output:      cloneMap(instance.Output),
-		CreatedAt:   coalesceTime(instance.CreatedAt),
-		UpdatedAt:   coalesceTime(instance.UpdatedAt),
-		CompletedAt: instance.CompletedAt,
+		RetryPending: instance.RetryPending,
+		TaskID:       instance.TaskID,
+		WorkflowID:   instance.TaskID,
+		Status:       instance.Status,
+		Reason:       instance.Reason,
+		Variables:    instance.Vars,
+		Output:       cloneMap(instance.Output),
+		CreatedAt:    coalesceTime(instance.CreatedAt),
+		UpdatedAt:    coalesceTime(instance.UpdatedAt),
+		CompletedAt:  instance.CompletedAt,
 	}, nil
 }
 
@@ -829,6 +897,24 @@ func cloneMap(src map[string]any) map[string]any {
 		dst[k] = v
 	}
 	return dst
+}
+
+// stringSliceFromWorkflowParam normalizes display_dependencies from StepSpec.Params.
+func stringSliceFromWorkflowParam(v any) []string {
+	switch s := v.(type) {
+	case []string:
+		return s
+	case []any:
+		out := make([]string, 0, len(s))
+		for _, it := range s {
+			if str, ok := it.(string); ok && str != "" {
+				out = append(out, str)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
 }
 
 func coalesceTime(v *time.Time) time.Time {

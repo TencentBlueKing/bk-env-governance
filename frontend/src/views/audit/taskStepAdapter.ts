@@ -1,6 +1,3 @@
-import { autoLayout } from '@/utils/dag/autoLayout';
-
-import type { StepData } from '../TaskStepDialog.vue';
 /*
  * Tencent is pleased to support the open source community by making
  * 蓝鲸智云PaaS平台 (BlueKing PaaS) available.
@@ -26,14 +23,23 @@ import type { StepData } from '../TaskStepDialog.vue';
  * CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
+import { getEffectiveStepDisplayStatus } from './stepUtils';
+import { autoLayout } from '@/utils/dag/autoLayout';
+
+import type { TaskStep } from '@/api/taskservice/types';
 import type { DagEdge, DagNode } from '@/components/dag-editor/types';
 
+/** StepData is an alias for TaskStep used in adapter context. */
+export type StepData = TaskStep;
+
 const STEP_NODE_WIDTH = 200;
-const STEP_NODE_HEIGHT = 70;
+const STEP_NODE_HEIGHT = 76;
 
 /** StepData.status → DagNode.status (ComponentStatus) 映射 */
 const STATUS_MAP: Record<string, string> = {
   success: 'deployed',
+  /** 非必需 Hook 失败：与 success 同属已完成，拓扑上仍用 deployed；节点 UI 以 stepData 为准展示告警 */
+  warning: 'deployed',
   failed: 'error',
   running: 'running',
   pending: 'pending',
@@ -44,6 +50,7 @@ const STATUS_MAP: Record<string, string> = {
 /** 步骤状态对应色值 */
 export const STEP_STATUS_COLORS: Record<string, string> = {
   success: '#2DCB8D',
+  warning: '#FF9C01',
   failed: '#EA3636',
   running: '#3A84FF',
   pending: '#3A84FF',
@@ -55,12 +62,7 @@ export const STEP_STATUS_COLORS: Record<string, string> = {
 export async function mapStepsToDag(steps: StepData[]): Promise<{ edges: DagEdge[]; nodes: DagNode[] }> {
   if (steps.length === 0) return { nodes: [], edges: [] };
 
-  // 建立 name → id 索引（依赖关系按 name 引用）
-  const nameToId = new Map<string, string>();
-  steps.forEach(step => {
-    const name = step.name || '';
-    if (name) nameToId.set(name, step.stepId || step.id || '');
-  });
+  const depKeyToStepId = buildDependencyKeyToStepId(steps);
 
   // 节点映射
   const nodes: DagNode[] = steps.map(step => ({
@@ -72,7 +74,7 @@ export async function mapStepsToDag(steps: StepData[]): Promise<{ edges: DagEdge
     config: {},
     position: { x: 0, y: 0 },
     size: { width: STEP_NODE_WIDTH, height: STEP_NODE_HEIGHT },
-    status: (STATUS_MAP[step.status || ''] || 'unknown') as DagNode['status'],
+    status: (STATUS_MAP[getEffectiveStepDisplayStatus(step)] || 'unknown') as DagNode['status'],
     topologyLevel: step.level ?? step.sequence ?? 0,
     provider: '',
     instanceType: '',
@@ -94,8 +96,10 @@ export async function mapStepsToDag(steps: StepData[]): Promise<{ edges: DagEdge
     const deps = step.inputParams?.dependencies;
     if (!Array.isArray(deps) || deps.length === 0) return;
     const targetId = step.stepId || step.id || '';
-    deps.forEach((depName: string) => {
-      const sourceId = nameToId.get(depName);
+    deps.forEach((dep: unknown) => {
+      const depKey = typeof dep === 'string' ? dep.trim() : '';
+      if (!depKey) return;
+      const sourceId = depKeyToStepId.get(depKey);
       if (!sourceId || sourceId === targetId) return;
       // 避免重复边
       const edgeId = `${sourceId}-${targetId}`;
@@ -118,4 +122,45 @@ export async function mapStepsToDag(steps: StepData[]): Promise<{ edges: DagEdge
   // 自动布局
   const laidNodes = await autoLayout(nodes, edges);
   return { nodes: laidNodes, edges };
+}
+
+function buildDependencyKeyToStepId(steps: StepData[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const step of steps) {
+    const id = step.stepId || step.id || '';
+    if (!id) continue;
+    for (const key of collectDependencyLookupKeys(step)) {
+      map.set(key, id);
+    }
+  }
+  return map;
+}
+
+/**
+ * FastFlow / 组件任务步骤里，`inputParams.dependencies` 引用的是拓扑上的「实例引用」
+ *（与 `component_ref`、`instance_id` 一致，例如 `cluster`、`namespace`），
+ * 而不是步骤展示名 `name`（例如「BCS 集群」）。索引必须覆盖这些键，否则无法生成边。
+ */
+function collectDependencyLookupKeys(step: StepData): string[] {
+  const keys: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === 'string') {
+      const t = v.trim();
+      if (t) keys.push(t);
+    }
+  };
+
+  push(step.name);
+  const p = step.inputParams;
+  if (p && typeof p === 'object') {
+    const params = p as Record<string, unknown>;
+    push(params.component_ref);
+    push(params.instance_id);
+    push(params.target_name);
+  }
+  push(step.target?.name);
+  push(step.stepId);
+  push(step.id);
+
+  return keys;
 }

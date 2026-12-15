@@ -15,6 +15,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/bcs"
+	"github.com/Tencent/bk-env-governance/internal/platformplugin/plugin"
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/types"
 )
 
@@ -151,7 +152,8 @@ func TestTemplate_ShouldHaveCorrectMetadata(t *testing.T) {
 	assert.Equal(t, "cluster", tmpl.Name)
 	assert.Equal(t, "BCS 集群", tmpl.DisplayName)
 	assert.Equal(t, string(types.ComponentTypeCluster), tmpl.ComponentType)
-	assert.Equal(t, "v1.0.4", tmpl.Version)
+	assert.Equal(t, "v1.0.5", tmpl.Version)
+	assert.Equal(t, "resource", tmpl.Layer)
 }
 
 func TestTemplate_ShouldHaveCorrectInstanceTypes(t *testing.T) {
@@ -380,7 +382,7 @@ func TestCreate_Managed_WithValidConfig_ShouldCreateClusterAndReturnOutput(t *te
 		"region":        "ap-nanjing",
 		"vpc_id":        "vpc-faovacc5",
 		"version":       "1.30.0",
-		"nodes":         []string{"127.0.0.82"},
+		"nodes":         []string{"198.51.100.23"},
 	})
 
 	require.NoError(t, err)
@@ -404,7 +406,7 @@ func TestCreate_Managed_WithValidConfig_ShouldCreateClusterAndReturnOutput(t *te
 	assert.Equal(t, true, bcsClient.lastCreateReq.NetworkSettings.IsStaticIPMode)
 	assert.Equal(t, 300, bcsClient.lastCreateReq.NetworkSettings.ClaimExpiredSeconds)
 	assert.Empty(t, bcsClient.lastCreateReq.Master)
-	assert.Equal(t, []string{"127.0.0.82"}, bcsClient.lastCreateReq.Nodes)
+	assert.Equal(t, []string{"198.51.100.23"}, bcsClient.lastCreateReq.Nodes)
 	assert.Empty(t, bcsClient.lastCreateReq.ClusterBasicSettings.OS)
 
 	output, ok := result.(*types.ClusterOutput)
@@ -959,4 +961,40 @@ func TestMergeManagedOutput_ShouldPreserveCreateOutputFields(t *testing.T) {
 	assert.Equal(t, "MANAGED_CLUSTER", output.ManageType)
 	assert.Equal(t, "task-001", output.TaskID)
 	assert.Empty(t, output.TaskStatus)
+}
+
+// ==================== EnrichConfig ====================
+
+func TestClusterPlugin_EnrichConfig_ManagedCreate_InjectsContextFields(t *testing.T) {
+	p := New(newMockBCSClient(), zap.NewNop()).(*clusterPlugin)
+
+	config := map[string]interface{}{
+		"instance_type": string(types.InstanceTypeManaged),
+	}
+	p.EnrichConfig(types.ActionCreate, config, plugin.ActionContext{
+		Operator: "joeecai",
+		RequestContext: map[string]string{
+			"business_id": "100148",
+		},
+	})
+
+	require.Equal(t, "joeecai", config["creator"])
+	assert.Equal(t, "100148", config["business_id"])
+}
+
+func TestClusterPlugin_EnrichConfig_ImportedCreate_NoOp(t *testing.T) {
+	p := New(newMockBCSClient(), zap.NewNop()).(*clusterPlugin)
+
+	config := map[string]interface{}{
+		"instance_type": string(types.InstanceTypeImported),
+	}
+	p.EnrichConfig(types.ActionCreate, config, plugin.ActionContext{
+		Operator: "joeecai",
+		RequestContext: map[string]string{
+			"business_id": "100148",
+		},
+	})
+
+	_, hasCreator := config["creator"]
+	assert.False(t, hasCreator)
 }

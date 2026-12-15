@@ -54,6 +54,7 @@ SERVICES=(
     "task"
     "audit"
     "plugin"
+    "usertoken"
 )
 
 echo "==> 开始生成代码..."

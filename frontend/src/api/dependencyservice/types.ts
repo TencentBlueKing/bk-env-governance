@@ -24,17 +24,20 @@ export interface Dependency {
   componentRef?: string;
   /** 是否必需依赖 */
   isRequired?: boolean;
-  /** 输出映射列表 */
+  /** 曾设计为边级 output→input 映射（05-dependency-service / DAG FR-011）。
+未落地：CanvasDependency 无此字段，转换层丢弃；真传值靠 input_config
+的 {{ .ref.field }}。倾向删除（含 DependencyMapping / 相关 RPC），
+避免与 input_config 模板双真相源。 */
   mappings?: DependencyMapping[];
 }
 
-/** 依赖映射 */
+/** 依赖映射（曾设计；未接入主路径）。倾向随 mappings 删除，勿当作现行 SSOT。 */
 export interface DependencyMapping {
-  /** 目标字段路径 */
+  /** 目标字段路径（下游 input） */
   targetField?: string;
-  /** 源表达式 */
+  /** 源表达式（如 {{ .mysql.host }}） */
   sourceExpression?: string;
-  /** 默认值 */
+  /** 上游缺失时的默认值 */
   defaultValue?: any;
 }
 
@@ -64,7 +67,7 @@ export interface DependencyGraphEdge {
   toComponentId?: string;
   /** 是否必需依赖 */
   isRequired?: boolean;
-  /** 映射配置 */
+  /** 同 Dependency.mappings（倾向删除） */
   mappings?: DependencyMapping[];
 }
 
@@ -130,7 +133,7 @@ export interface DependencyChainNode {
   depth?: number;
   /** 是否必需依赖 */
   isRequired?: boolean;
-  /** 映射配置 */
+  /** 同 Dependency.mappings（倾向删除） */
   mappings?: DependencyMapping[];
 }
 
@@ -392,7 +395,7 @@ export interface RemoveDependencyRequest {
   dependencyComponentId?: string;
 }
 
-/** 更新依赖映射请求 */
+/** 更新依赖映射请求（倾向随 mappings 删除） */
 export interface UpdateDependencyMappingsRequest {
   /** 组件ID（必填） */
   componentId?: string;

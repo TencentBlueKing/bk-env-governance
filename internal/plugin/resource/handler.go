@@ -7,20 +7,49 @@ package resource
 import (
 	"context"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
+	pluginbksops "github.com/Tencent/bk-env-governance/internal/plugin/bksops"
 	"github.com/Tencent/bk-env-governance/internal/plugin/cloudresource"
 	plugincmdb "github.com/Tencent/bk-env-governance/internal/plugin/cmdb"
+	"github.com/Tencent/bk-env-governance/internal/plugin/tcaplusschema"
+	"github.com/Tencent/bk-env-governance/internal/plugin/tcapluszone"
 )
 
 // Handler 组合 HCM 云资源 handler 与 CMDB handler，实现完整的 PluginResourceServiceHandler 接口。
 type Handler struct {
-	hcm  *cloudresource.Handler
-	cmdb *plugincmdb.Handler
+	hcm         *cloudresource.Handler
+	cmdb        *plugincmdb.Handler
+	tcaplus     *tcaplusschema.Handler
+	tcaplusZone *tcapluszone.Handler
+	bksops      *pluginbksops.Handler
 }
 
 // NewHandler 创建组合 handler。
-func NewHandler(hcm *cloudresource.Handler, cmdb *plugincmdb.Handler) *Handler {
-	return &Handler{hcm: hcm, cmdb: cmdb}
+func NewHandler(
+	hcm *cloudresource.Handler,
+	cmdb *plugincmdb.Handler,
+	tcaplus ...*tcaplusschema.Handler,
+) *Handler {
+	handler := &Handler{hcm: hcm, cmdb: cmdb}
+	if len(tcaplus) > 0 {
+		handler.tcaplus = tcaplus[0]
+	}
+	return handler
+}
+
+// WithTcaplusZoneHandler 注入 tcapluszone.Handler，用于 OMS Set 查询。
+func (h *Handler) WithTcaplusZoneHandler(z *tcapluszone.Handler) *Handler {
+	h.tcaplusZone = z
+	return h
+}
+
+// WithBKSopsHandler 注入 bksops.Handler，用于标准运维模板/常量查询。
+func (h *Handler) WithBKSopsHandler(b *pluginbksops.Handler) *Handler {
+	h.bksops = b
+	return h
 }
 
 // --- HCM 云资源方法 ---
@@ -59,6 +88,15 @@ func (h *Handler) ListZones(
 	rsp *pb.ListZonesResponse,
 ) error {
 	return h.hcm.ListZones(ctx, req, rsp)
+}
+
+// ListAccounts lists available cloud accounts for a business.
+func (h *Handler) ListAccounts(
+	ctx context.Context,
+	req *pb.ListAccountsRequest,
+	rsp *pb.ListAccountsResponse,
+) error {
+	return h.hcm.ListAccounts(ctx, req, rsp)
 }
 
 // --- CMDB 方法 ---
@@ -144,4 +182,80 @@ func (h *Handler) ListCommonISPs(
 	rsp *pb.ListCommonISPsResponse,
 ) error {
 	return h.cmdb.ListCommonISPs(ctx, req, rsp)
+}
+
+// --- Tcaplus 表结构来源方法 ---
+
+// ListTcaplusSchemaBranches lists Tcaplus schema branches.
+func (h *Handler) ListTcaplusSchemaBranches(
+	ctx context.Context,
+	req *pb.ListTcaplusSchemaBranchesRequest,
+	rsp *pb.ListTcaplusSchemaNodesResponse,
+) error {
+	if h.tcaplus == nil {
+		return status.Error(codes.Unavailable, "tcaplus schema backend is not configured")
+	}
+	return h.tcaplus.ListTcaplusSchemaBranches(ctx, req, rsp)
+}
+
+// ListTcaplusSchemaVersions lists Tcaplus schema versions.
+func (h *Handler) ListTcaplusSchemaVersions(
+	ctx context.Context,
+	req *pb.ListTcaplusSchemaVersionsRequest,
+	rsp *pb.ListTcaplusSchemaNodesResponse,
+) error {
+	if h.tcaplus == nil {
+		return status.Error(codes.Unavailable, "tcaplus schema backend is not configured")
+	}
+	return h.tcaplus.ListTcaplusSchemaVersions(ctx, req, rsp)
+}
+
+// ListTcaplusSchemaArtifacts lists Tcaplus schema artifacts.
+func (h *Handler) ListTcaplusSchemaArtifacts(
+	ctx context.Context,
+	req *pb.ListTcaplusSchemaArtifactsRequest,
+	rsp *pb.ListTcaplusSchemaNodesResponse,
+) error {
+	if h.tcaplus == nil {
+		return status.Error(codes.Unavailable, "tcaplus schema backend is not configured")
+	}
+	return h.tcaplus.ListTcaplusSchemaArtifacts(ctx, req, rsp)
+}
+
+// ListTcaplusSets lists Tcaplus OMS sets for managed mode set_id selection.
+func (h *Handler) ListTcaplusSets(
+	ctx context.Context,
+	req *pb.ListTcaplusSetsRequest,
+	rsp *pb.ListTcaplusSetsResponse,
+) error {
+	if h.tcaplusZone == nil {
+		return status.Error(codes.Unavailable, "tcaplus oms backend is not configured")
+	}
+	return h.tcaplusZone.ListTcaplusSets(ctx, req, rsp)
+}
+
+// --- bksops(标准运维) 方法 ---
+
+// ListBkSopsTemplates lists bksops business flow templates.
+func (h *Handler) ListBkSopsTemplates(
+	ctx context.Context,
+	req *pb.ListBkSopsTemplatesRequest,
+	rsp *pb.ListBkSopsTemplatesResponse,
+) error {
+	if h.bksops == nil {
+		return status.Error(codes.Unavailable, "bksops backend is not configured")
+	}
+	return h.bksops.ListBkSopsTemplates(ctx, req, rsp)
+}
+
+// GetBkSopsTemplateInfo lists bksops template custom constants.
+func (h *Handler) GetBkSopsTemplateInfo(
+	ctx context.Context,
+	req *pb.GetBkSopsTemplateInfoRequest,
+	rsp *pb.GetBkSopsTemplateInfoResponse,
+) error {
+	if h.bksops == nil {
+		return status.Error(codes.Unavailable, "bksops backend is not configured")
+	}
+	return h.bksops.GetBkSopsTemplateInfo(ctx, req, rsp)
 }

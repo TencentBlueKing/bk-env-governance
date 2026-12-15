@@ -33,6 +33,10 @@ type ApigwJWTResult struct {
 	Username string
 	// AppCode is app.app_code from the JWT.
 	AppCode string
+	// AppVerified is app.verified from the JWT.
+	AppVerified bool
+	// UserVerified is user.verified from the JWT.
+	UserVerified bool
 }
 
 // apigwClaims is the registered + Blueking-specific JWT payload.
@@ -105,13 +109,10 @@ func ParseApigwJWT(cfg config.ApigwJWTConfig, publicKey *rsa.PublicKey, tokenStr
 	}
 
 	// Extract app sub-claims
-	appCode, err := extractAppClaims(claims.App)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrApigwJWTInvalid, err)
-	}
+	appCode, appVerified := extractAppClaims(claims.App)
 
 	// Extract user sub-claims
-	username, bkUsername, err := extractUserClaims(claims.User)
+	username, bkUsername, userVerified, err := extractUserClaims(claims.User)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrApigwJWTInvalid, err)
 	}
@@ -125,25 +126,29 @@ func ParseApigwJWT(cfg config.ApigwJWTConfig, publicKey *rsa.PublicKey, tokenStr
 	}
 
 	return &ApigwJWTResult{
-		UserID:   userID,
-		Username: username,
-		AppCode:  appCode,
+		UserID:       userID,
+		Username:     username,
+		AppCode:      appCode,
+		AppVerified:  appVerified,
+		UserVerified: userVerified,
 	}, nil
 }
 
-func extractAppClaims(app map[string]any) (appCode string, err error) {
+func extractAppClaims(app map[string]any) (appCode string, verified bool) {
 	if app == nil {
-		return "", nil
+		return "", false
 	}
 	if v, ok := app["app_code"]; ok {
-		appCode, _ = v.(string)
+		if s, ok := v.(string); ok {
+			appCode = strings.TrimSpace(s)
+		}
 	}
-	return appCode, nil
+	return appCode, claimBool(app, "verified")
 }
 
-func extractUserClaims(user map[string]any) (username, bkUsername string, err error) {
+func extractUserClaims(user map[string]any) (username, bkUsername string, verified bool, err error) {
 	if user == nil {
-		return "", "", fmt.Errorf("user claim is missing")
+		return "", "", false, fmt.Errorf("user claim is missing")
 	}
 	if v, ok := user["username"]; ok {
 		username, _ = v.(string)
@@ -151,5 +156,14 @@ func extractUserClaims(user map[string]any) (username, bkUsername string, err er
 	if v, ok := user["bk_username"]; ok {
 		bkUsername, _ = v.(string)
 	}
-	return username, bkUsername, nil
+	return username, bkUsername, claimBool(user, "verified"), nil
+}
+
+func claimBool(m map[string]any, key string) bool {
+	v, ok := m[key]
+	if !ok {
+		return false
+	}
+	b, ok := v.(bool)
+	return ok && b
 }

@@ -8,8 +8,11 @@ import (
 	"strings"
 	"sync"
 
+	"google.golang.org/protobuf/types/known/structpb"
+
 	pb "github.com/Tencent/bk-env-governance/api/proto/environment"
 	"github.com/Tencent/bk-env-governance/internal/componentconfig"
+	hooktemplate "github.com/Tencent/bk-env-governance/internal/hook/template"
 	"github.com/Tencent/bk-env-governance/pkg/depgraph"
 	"github.com/Tencent/bk-env-governance/pkg/jsonschema"
 	"github.com/Tencent/bk-env-governance/pkg/jsonutil"
@@ -44,6 +47,7 @@ func computeCanvasDiff(existing []*model.ComponentInstance, specs []*pb.CanvasCo
 	for _, inst := range existing {
 		existingMap[inst.ComponentID] = inst
 	}
+	refToID := buildCanvasAliasToIDMap(specs)
 
 	// Track which IDs were submitted
 	submittedIDs := make(map[string]bool)
@@ -55,7 +59,7 @@ func computeCanvasDiff(existing []*model.ComponentInstance, specs []*pb.CanvasCo
 		} else if inst, ok := existingMap[spec.ComponentId]; ok {
 			// ID exists in database
 			submittedIDs[spec.ComponentId] = true
-			if hasChanges(inst, spec) {
+			if hasChangesWithRefMap(inst, spec, refToID) {
 				diff.Updates = append(diff.Updates, spec)
 			} else {
 				diff.Unchanged = append(diff.Unchanged, inst)
@@ -76,6 +80,14 @@ func computeCanvasDiff(existing []*model.ComponentInstance, specs []*pb.CanvasCo
 
 // hasChanges checks if a component instance has changes compared to the spec.
 func hasChanges(inst *model.ComponentInstance, spec *pb.CanvasComponentSpec) bool {
+	return hasChangesWithRefMap(inst, spec, nil)
+}
+
+func hasChangesWithRefMap(
+	inst *model.ComponentInstance,
+	spec *pb.CanvasComponentSpec,
+	refToID map[string]string,
+) bool {
 	// Compare name
 	if inst.Name != spec.Name {
 		return true
@@ -101,23 +113,63 @@ func hasChanges(inst *model.ComponentInstance, spec *pb.CanvasComponentSpec) boo
 		return true
 	}
 
-	// Compare input_config
-	if spec.InputConfig != nil {
-		specConfigBytes, err := json.Marshal(spec.InputConfig.AsMap())
+	// Compare input_config and lifecycle hooks.
+	if spec.InputConfig != nil || len(spec.Hooks) > 0 {
+		specConfigBytes, err := specToInputConfig(spec)
+		if err == nil {
+			specConfigBytes, err = carryOverPolicies(specConfigBytes, inst.InputConfig)
+		}
 		if err == nil && !jsonutil.SemanticEqual(inst.InputConfig, specConfigBytes) {
 			return true
 		}
 	}
 
-	// Compare dependencies
-	if !dependenciesEqual(inst, spec) {
+	// Compare dependencies（按外部依赖保真合并后再比对，与 carryOverPolicies 口径一致）
+	if !dependenciesEqualWithCarryOver(inst, spec, refToID) {
+		return true
+	}
+
+	if customAttributesChanged(inst.CustomAttributes, spec) {
 		return true
 	}
 
 	return false
 }
 
-func canvasNamespaceFromSpec(spec *pb.CanvasComponentSpec) string {
+// customAttributesChanged 按 spec 字段三态判断自定义属性是否变更：
+//
+//	nil（字段缺失）→ 不参与比较，视为无变化（前端未编辑时省略该字段，避免把已有备注当变更丢掉）
+//	空对象         → 与实例已有非空属性不等则有变化；实例本就 0 条（NULL / {}）则无变化
+//	非空对象       → 与实例已有属性做语义比较（jsonutil.SemanticEqual），忽略键顺序
+func customAttributesChanged(instAttrs model.JSON, spec *pb.CanvasComponentSpec) bool {
+	if spec.CustomAttributes == nil {
+		return false
+	}
+	if len(spec.CustomAttributes.Fields) == 0 {
+		// 空对象：实例仍有属性则判为变更
+		return !isEmptyCustomAttributes(instAttrs)
+	}
+	// 非空：使用语义比较（json.Marshal of AsMap 保留字段语义，不依赖字节顺序）
+	specAttrsBytes, err := json.Marshal(spec.CustomAttributes.AsMap())
+	if err != nil {
+		return true
+	}
+	return !jsonutil.SemanticEqual(instAttrs, specAttrsBytes)
+}
+
+// isEmptyCustomAttributes 判断自定义属性是否为 0 条（nil、空字节、空 JSON 对象均视为 0 条）。
+func isEmptyCustomAttributes(attrs model.JSON) bool {
+	if len(attrs) == 0 {
+		return true
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(attrs, &m); err != nil {
+		return false
+	}
+	return len(m) == 0
+}
+
+func canvasNameFromSpec(spec *pb.CanvasComponentSpec) string {
 	if spec == nil {
 		return ""
 	}
@@ -127,7 +179,47 @@ func canvasNamespaceFromSpec(spec *pb.CanvasComponentSpec) string {
 	return strings.TrimSpace(spec.ComponentRef)
 }
 
-func canvasNamespaceFromInstance(inst *model.ComponentInstance) string {
+// backfillCanvasSpecComponentIDs 把未携带 component_id 的画布节点按组件名匹配到环境内的既有实例，
+// 就地回填 spec.ComponentId。组件名在环境内唯一，是组件的稳定标识；客户端若未回填上一次保存分配的
+// component_id（例如连续两次保存），缺了这一步就会把同一个组件当成新建，并把先前创建出来的实例
+// 判定为「画布中已删除」，凭空多出一条待删除记录。CLI 声明式 apply 走的也是同一套按名匹配语义。
+//
+// claimedIDs 必须在扫描 existing 之前收集完整：若某个 spec 已显式带上 component_id（例如重命名场景，
+// 旧实例被改名并显式提交了 ID），就不能让另一个恰好撞上旧名字、且未带 ID 的 spec 把这个已被认领的
+// 实例错配过去，否则会把一次「重命名 + 新建同名组件」误判为「更新旧实例」。
+func backfillCanvasSpecComponentIDs(existing []*model.ComponentInstance, specs []*pb.CanvasComponentSpec) {
+	claimedIDs := make(map[string]bool, len(specs))
+	for _, spec := range specs {
+		if spec.ComponentId != "" {
+			claimedIDs[spec.ComponentId] = true
+		}
+	}
+
+	byName := make(map[string]*model.ComponentInstance, len(existing))
+	for _, inst := range existing {
+		name := canvasNameFromInstance(inst)
+		if name == "" || claimedIDs[inst.ComponentID] {
+			continue
+		}
+		byName[name] = inst
+	}
+
+	for _, spec := range specs {
+		if spec.ComponentId != "" {
+			continue
+		}
+		name := canvasNameFromSpec(spec)
+		inst := byName[name]
+		if inst == nil {
+			continue
+		}
+		spec.ComponentId = inst.ComponentID
+		// 同名实例只能被一个节点认领，重名节点留给 validateCanvasComponentRefs 报错。
+		delete(byName, name)
+	}
+}
+
+func canvasNameFromInstance(inst *model.ComponentInstance) string {
 	if inst == nil {
 		return ""
 	}
@@ -141,7 +233,7 @@ func canvasSpecNodeID(spec *pb.CanvasComponentSpec) string {
 	if spec.ComponentId != "" {
 		return spec.ComponentId
 	}
-	return "temp:" + canvasNamespaceFromSpec(spec)
+	return "temp:" + canvasNameFromSpec(spec)
 }
 
 func buildCanvasAliasToIDMap(specs []*pb.CanvasComponentSpec) map[string]string {
@@ -163,7 +255,14 @@ func buildCanvasAliasToIDMap(specs []*pb.CanvasComponentSpec) map[string]string 
 
 // dependenciesEqual compares dependencies between instance and spec.
 func dependenciesEqual(inst *model.ComponentInstance, spec *pb.CanvasComponentSpec) bool {
-	// Parse instance dependencies
+	return dependenciesEqualWithCarryOver(inst, spec, nil)
+}
+
+func dependenciesEqualWithCarryOver(
+	inst *model.ComponentInstance,
+	spec *pb.CanvasComponentSpec,
+	refToID map[string]string,
+) bool {
 	var instDeps []model.ComponentDependency
 	if inst.Dependencies != nil {
 		if err := json.Unmarshal(inst.Dependencies, &instDeps); err != nil {
@@ -171,13 +270,16 @@ func dependenciesEqual(inst *model.ComponentInstance, spec *pb.CanvasComponentSp
 		}
 	}
 
-	// Quick length check
-	if len(instDeps) != len(spec.Dependencies) {
+	specDeps := resolveCanvasDependencies(spec.Dependencies, refToID)
+	if refToID != nil {
+		specDeps = carryOverExternalDeps(specDeps, instDeps, refToID)
+	}
+
+	if len(instDeps) != len(specDeps) {
 		return false
 	}
 
-	// Build map for comparison
-	instDepMap := make(map[string]model.ComponentDependency)
+	instDepMap := make(map[string]model.ComponentDependency, len(instDeps))
 	for _, dep := range instDeps {
 		key := dep.ComponentID
 		if key == "" {
@@ -186,9 +288,8 @@ func dependenciesEqual(inst *model.ComponentInstance, spec *pb.CanvasComponentSp
 		instDepMap[key] = dep
 	}
 
-	// Compare each spec dependency
-	for _, specDep := range spec.Dependencies {
-		key := specDep.ComponentId
+	for _, specDep := range specDeps {
+		key := specDep.ComponentID
 		if key == "" {
 			key = specDep.ComponentRef
 		}
@@ -298,7 +399,7 @@ func buildCanvasGraph(specs []*pb.CanvasComponentSpec, templateTypes map[string]
 		node := &CanvasNode{
 			ID:            id,
 			Type:          componentType,
-			Ref:           canvasNamespaceFromSpec(spec),
+			Ref:           canvasNameFromSpec(spec),
 			ComponentDeps: deps,
 		}
 		graph.AddNode(node)
@@ -307,14 +408,12 @@ func buildCanvasGraph(specs []*pb.CanvasComponentSpec, templateTypes map[string]
 	return graph
 }
 
-// validateCanvasDAG validates the canvas dependency graph for cycles.
-func validateCanvasDAG(graph *depgraph.Graph, validator *depgraph.Validator) *depgraph.ValidationResult {
-	return validator.ValidateGraphDAG(graph)
-}
-
 // validateCanvasReferences validates variable references in desired_config for all canvas components.
 // It ensures that template variable references (e.g. {{ .mysql.host }}) in input_config
 // are declared in the component's dependencies list.
+// Note: the "hooks" key is excluded from reference scanning because hook inputConfig values
+// are validated separately by validateCanvasHooks and may contain self-references to the
+// host component (e.g. {{ .cluster.cluster_id }} inside a cluster component's own hook).
 func validateCanvasReferences(
 	specs []*pb.CanvasComponentSpec,
 	validator *depgraph.Validator,
@@ -327,12 +426,50 @@ func validateCanvasReferences(
 		if spec.InputConfig == nil {
 			continue
 		}
-		config := spec.InputConfig.AsMap()
+		config := inputConfigWithoutHooks(spec.InputConfig.AsMap())
 		deps := buildReferenceValidationDeps(spec, graph, refToID)
-		refResult := validator.ValidateReferences(config, deps)
+		refResult := validator.ValidateReferences(config, deps, canvasNameFromSpec(spec))
 		result.Merge(refResult)
 	}
 	return result
+}
+
+// validateManifestReferences 校验声明式导入中 inputConfig 的变量引用：被引用组件须在本次导入中存在，
+// 不要求在 dependencies 中声明；执行顺序由 envdag 按引用推导。Hook 中的引用仍按 validateCanvasHookReferences 校验。
+func validateManifestReferences(
+	specs []*pb.CanvasComponentSpec,
+	validator *depgraph.Validator,
+) *depgraph.ValidationResult {
+	result := depgraph.NewValidationResult()
+	existing := make([]depgraph.Dependency, 0, len(specs))
+	for _, spec := range specs {
+		existing = append(existing, &CanvasDep{Ref: canvasNameFromSpec(spec)})
+	}
+	for _, spec := range specs {
+		if spec.InputConfig == nil {
+			continue
+		}
+		config := inputConfigWithoutHooks(spec.InputConfig.AsMap())
+		result.Merge(validator.ValidateReferences(config, existing, canvasNameFromSpec(spec)))
+	}
+	return result
+}
+
+// inputConfigWithoutHooks returns a shallow copy of config with the "hooks" key removed.
+// This prevents hook inputConfig template values from being scanned during cross-component
+// reference validation, since hooks are validated separately and may self-reference the
+// host component by its own ref name.
+func inputConfigWithoutHooks(config map[string]any) map[string]any {
+	if _, ok := config["hooks"]; !ok {
+		return config
+	}
+	filtered := make(map[string]any, len(config)-1)
+	for k, v := range config {
+		if k != "hooks" {
+			filtered[k] = v
+		}
+	}
+	return filtered
 }
 
 // buildReferenceValidationDeps 收集当前组件可引用的上游依赖集合。
@@ -474,37 +611,234 @@ func (b *CanvasSaveResultBuilder) Build() []*pb.CanvasSaveResult {
 	return b.results
 }
 
-// specToModelDeps converts proto dependencies to model dependencies.
-func specToModelDeps(spec *pb.CanvasComponentSpec, refToID map[string]string) ([]byte, error) {
-	if len(spec.Dependencies) == 0 {
-		return nil, nil
-	}
-
-	deps := make([]model.ComponentDependency, 0, len(spec.Dependencies))
-	for _, d := range spec.Dependencies {
-		dep := model.ComponentDependency{
-			ComponentID:  d.ComponentId,
+func resolveCanvasDependencies(input []*pb.CanvasDependency, refToID map[string]string) []model.ComponentDependency {
+	deps := make([]model.ComponentDependency, 0, len(input))
+	for _, d := range input {
+		id := d.ComponentId
+		if id == "" && d.ComponentRef != "" {
+			id = refToID[d.ComponentRef]
+		}
+		deps = append(deps, model.ComponentDependency{
+			ComponentID:  id,
 			ComponentRef: d.ComponentRef,
 			IsRequired:   d.IsRequired,
-		}
-		// If component_id is empty but ref is provided, resolve it
-		if dep.ComponentID == "" && dep.ComponentRef != "" && refToID != nil {
-			if id, ok := refToID[dep.ComponentRef]; ok {
-				dep.ComponentID = id
+		})
+	}
+	return deps
+}
+
+// carryOverExternalDeps 只补回画布外依赖；用户删掉的画布内连线不得恢复。
+func carryOverExternalDeps(
+	deps, existing []model.ComponentDependency,
+	refToID map[string]string,
+) []model.ComponentDependency {
+	if len(existing) == 0 {
+		return deps
+	}
+	seen := make(map[string]bool, len(deps))
+	for _, dep := range deps {
+		seen[dep.ComponentID+"|"+dep.ComponentRef] = true
+	}
+existingDeps:
+	for _, dep := range existing {
+		if dep.ComponentID != "" {
+			for _, id := range refToID {
+				if id == dep.ComponentID {
+					continue existingDeps
+				}
+			}
+		} else if dep.ComponentRef != "" {
+			if _, ok := refToID[dep.ComponentRef]; ok {
+				continue
 			}
 		}
+		key := dep.ComponentID + "|" + dep.ComponentRef
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		deps = append(deps, dep)
 	}
+	return deps
+}
 
+func marshalCanvasDependencies(
+	spec *pb.CanvasComponentSpec, stored model.JSON, refToID map[string]string,
+) ([]byte, error) {
+	deps := resolveCanvasDependencies(spec.Dependencies, refToID)
+	if len(stored) > 0 {
+		var existing []model.ComponentDependency
+		if err := json.Unmarshal(stored, &existing); err != nil {
+			return nil, err
+		}
+		deps = carryOverExternalDeps(deps, existing, refToID)
+	}
+	if len(deps) == 0 {
+		return nil, nil
+	}
 	return json.Marshal(deps)
 }
 
 // specToInputConfig converts proto input_config to JSON bytes.
 func specToInputConfig(spec *pb.CanvasComponentSpec) ([]byte, error) {
-	if spec.InputConfig == nil {
+	if spec.InputConfig == nil && len(spec.Hooks) == 0 {
 		return nil, nil
 	}
-	return json.Marshal(spec.InputConfig.AsMap())
+
+	config := make(map[string]any)
+	if spec.InputConfig != nil {
+		for key, value := range spec.InputConfig.AsMap() {
+			config[key] = value
+		}
+	}
+	if len(spec.Hooks) > 0 {
+		config["hooks"] = componentHooksFromSpec(spec.Hooks)
+	}
+	return json.Marshal(config)
+}
+
+func normalizeCanvasHooks(specs []*pb.CanvasComponentSpec) {
+	// name 不得由后端自动生成；默认值与 Schema 规范化在 validateCanvasHooks 中经公共入口完成。
+	_ = len(specs)
+}
+
+func validateCanvasHooks(
+	specs []*pb.CanvasComponentSpec,
+	templateTypes map[string]string,
+	registry *hooktemplate.Registry,
+) *depgraph.ValidationResult {
+	result := depgraph.NewValidationResult()
+	if registry == nil {
+		registry = hooktemplate.DefaultRegistry()
+	}
+
+	for _, spec := range specs {
+		if len(spec.GetHooks()) == 0 {
+			continue
+		}
+		componentName := canvasNameFromSpec(spec)
+		componentType := templateTypes[spec.GetTemplateId()]
+		normalized, err := hooktemplate.Normalize(hooktemplate.ConfigInput{
+			Hooks:         componentHooksFromSpec(spec.GetHooks()),
+			ComponentType: componentType,
+			Registry:      registry,
+		})
+		if err != nil {
+			addHookValidationError(result, componentName, err.Error())
+			continue
+		}
+		spec.Hooks = componentHooksToSpec(normalized.Hooks)
+	}
+	return result
+}
+
+func componentHooksToSpec(hooks []model.ComponentHook) []*pb.ComponentHookSpec {
+	result := make([]*pb.ComponentHookSpec, 0, len(hooks))
+	for _, hook := range hooks {
+		spec := &pb.ComponentHookSpec{
+			Name:            hook.Name,
+			HookEvent:       hook.HookEvent,
+			OrderIndex:      int32(hook.OrderIndex),
+			TemplateRef:     hook.TemplateRef,
+			TemplateVersion: hook.TemplateVersion,
+			DisplayName:     hook.DisplayName,
+			Required:        hook.Required,
+			TimeoutSeconds:  int32(hook.TimeoutSeconds),
+			RetryCount:      int32(hook.RetryCount),
+		}
+		if len(hook.InputConfig) > 0 {
+			if input, err := structpb.NewStruct(hook.InputConfig); err == nil {
+				spec.InputConfig = input
+			}
+		}
+		result = append(result, spec)
+	}
+	return result
+}
+
+// validateCanvasHookReferences 校验画布中每个 Hook 的 inputConfig 里的模板变量引用。
+//
+// 设计文档（§3.2.2）规定：
+//   - Hook inputConfig 与组件配置使用同一套 {{ .组件名.变量名 }} 语法，不引入 .self.* 语法。
+//   - 非 beforeCreate 事件：可以引用宿主组件自身输出 {{ .宿主组件名.字段 }}，
+//     也可以引用宿主组件已声明的上游依赖。
+//   - beforeCreate 事件：宿主组件尚未创建，不允许引用宿主自身输出，只允许引用上游依赖。
+//
+// 该函数须在 validateCanvasHooks（结构校验）之后执行。
+func validateCanvasHookReferences(
+	specs []*pb.CanvasComponentSpec,
+	validator *depgraph.Validator,
+) *depgraph.ValidationResult {
+	result := depgraph.NewValidationResult()
+	graph := buildCanvasGraph(specs, nil)
+	refToID := buildCanvasAliasToIDMap(specs)
+
+	for _, spec := range specs {
+		if len(spec.GetHooks()) == 0 {
+			continue
+		}
+		componentRef := canvasNameFromSpec(spec)
+
+		// 上游依赖允许的引用集（所有 hook 事件均可用）
+		upstreamDeps := buildReferenceValidationDeps(spec, graph, refToID)
+
+		// 非 beforeCreate 事件额外允许引用宿主自身
+		depsWithSelf := make([]depgraph.Dependency, 0, len(upstreamDeps)+1)
+		depsWithSelf = append(depsWithSelf, upstreamDeps...)
+		depsWithSelf = append(depsWithSelf, &CanvasDep{Ref: componentRef, Required: false})
+
+		for _, hook := range spec.GetHooks() {
+			if hook == nil || hook.GetInputConfig() == nil {
+				continue
+			}
+			hookInput := hook.GetInputConfig().AsMap()
+
+			var deps []depgraph.Dependency
+			if hook.GetHookEvent() == model.HookEventBeforeCreate {
+				// beforeCreate：宿主尚未创建，禁止引用宿主自身输出
+				deps = upstreamDeps
+			} else {
+				deps = depsWithSelf
+			}
+
+			refResult := validator.ValidateReferences(hookInput, deps, componentRef)
+			result.Merge(refResult)
+		}
+	}
+	return result
+}
+
+func addHookValidationError(result *depgraph.ValidationResult, nodeID, message string) {
+	result.AddError(&depgraph.ValidationError{
+		Code:    "HOOK-VAL-001",
+		Message: message,
+		NodeID:  nodeID,
+	})
+}
+
+func componentHooksFromSpec(specs []*pb.ComponentHookSpec) []model.ComponentHook {
+	hooks := make([]model.ComponentHook, 0, len(specs))
+	for _, spec := range specs {
+		if spec == nil {
+			continue
+		}
+		hook := model.ComponentHook{
+			Name:            spec.GetName(),
+			HookEvent:       spec.GetHookEvent(),
+			OrderIndex:      int(spec.GetOrderIndex()),
+			TemplateRef:     spec.GetTemplateRef(),
+			TemplateVersion: spec.GetTemplateVersion(),
+			DisplayName:     spec.GetDisplayName(),
+			Required:        spec.GetRequired(),
+			TimeoutSeconds:  int(spec.GetTimeoutSeconds()),
+			RetryCount:      int(spec.GetRetryCount()),
+		}
+		if spec.GetInputConfig() != nil {
+			hook.InputConfig = spec.GetInputConfig().AsMap()
+		}
+		hooks = append(hooks, hook)
+	}
+	return hooks
 }
 
 // validateCanvasComponentRefs 校验画布组件的 component_ref 唯一性。
@@ -514,7 +848,7 @@ func validateCanvasComponentRefs(specs []*pb.CanvasComponentSpec) *depgraph.Vali
 	seenNames := make(map[string]bool)
 	seenRefs := make(map[string]bool)
 	for _, spec := range specs {
-		ref := canvasNamespaceFromSpec(spec)
+		ref := canvasNameFromSpec(spec)
 		if ref == "" {
 			continue
 		}
@@ -581,8 +915,8 @@ func validateCanvasInputConfigs(
 					mu.Lock()
 					result.AddError(&depgraph.ValidationError{
 						Code:    "ENV-CVS-CFG-INVALID",
-						Message: fmt.Sprintf("组件 [%s](%s): provider 为必填项", spec.Name, canvasNamespaceFromSpec(spec)),
-						NodeID:  canvasNamespaceFromSpec(spec),
+						Message: fmt.Sprintf("组件 [%s](%s): provider 为必填项", spec.Name, canvasNameFromSpec(spec)),
+						NodeID:  canvasNameFromSpec(spec),
 					})
 					mu.Unlock()
 					return
@@ -593,8 +927,8 @@ func validateCanvasInputConfigs(
 					mu.Lock()
 					result.AddError(&depgraph.ValidationError{
 						Code:    "ENV-CVS-CFG-INVALID",
-						Message: fmt.Sprintf("组件 [%s](%s): instance_type 为必填项", spec.Name, canvasNamespaceFromSpec(spec)),
-						NodeID:  canvasNamespaceFromSpec(spec),
+						Message: fmt.Sprintf("组件 [%s](%s): instance_type 为必填项", spec.Name, canvasNameFromSpec(spec)),
+						NodeID:  canvasNameFromSpec(spec),
 					})
 					mu.Unlock()
 					return
@@ -604,15 +938,15 @@ func validateCanvasInputConfigs(
 			// 第三层：input_config 字段校验（通过 resolveInputSchema 解析对应 schema）
 			committed := false
 			if existing := existingByID[spec.ComponentId]; existing != nil {
-				committed = existing.GetCreateCommitted()
+				committed = len(existing.InputConfig) > 0
 			}
 			schema, err := resolveInputSchema(template, spec.InstanceType, committed)
 			if err != nil {
 				mu.Lock()
 				result.AddError(&depgraph.ValidationError{
 					Code:    "ENV-CVS-SCHEMA-ERR",
-					Message: fmt.Sprintf("组件 [%s](%s): input_schema 解析失败: %v", spec.Name, canvasNamespaceFromSpec(spec), err),
-					NodeID:  canvasNamespaceFromSpec(spec),
+					Message: fmt.Sprintf("组件 [%s](%s): input_schema 解析失败: %v", spec.Name, canvasNameFromSpec(spec), err),
+					NodeID:  canvasNameFromSpec(spec),
 				})
 				mu.Unlock()
 				return
@@ -628,7 +962,12 @@ func validateCanvasInputConfigs(
 				data = make(map[string]any)
 			}
 			if committed {
+				// 仅保留 update schema 声明字段；readOnly 提交值保留供 required 校验。
+				// 若前端未回传锁定字段，从已有 InputConfig 回填，避免误报「缺少必填字段」。
 				data = componentconfig.FilterSchemaFields(data, schema)
+				if existing := existingByID[spec.ComponentId]; existing != nil {
+					data = componentconfig.BackfillReadOnlyFields(data, existing.InputConfig, schema)
+				}
 			}
 
 			data = jsonschema.ApplyDefaults(schema, data)
@@ -640,8 +979,8 @@ func validateCanvasInputConfigs(
 				for _, fieldErr := range validateResult.Errors {
 					result.AddError(&depgraph.ValidationError{
 						Code:    "ENV-CVS-CFG-INVALID",
-						Message: fmt.Sprintf("组件 [%s](%s): %s", spec.Name, canvasNamespaceFromSpec(spec), fieldErr.Error()),
-						NodeID:  canvasNamespaceFromSpec(spec),
+						Message: fmt.Sprintf("组件 [%s](%s): %s", spec.Name, canvasNameFromSpec(spec), fieldErr.Error()),
+						NodeID:  canvasNameFromSpec(spec),
 					})
 				}
 			}

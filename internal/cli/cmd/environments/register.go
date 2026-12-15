@@ -22,7 +22,6 @@ func Register(verbs *cmdutil.VerbCommands, rootCmd *cobra.Command) {
 	rootCmd.AddCommand(envCmd)
 	envCmd.AddCommand(newDeployCmd())
 	envCmd.AddCommand(newExportCmd())
-	envCmd.AddCommand(newImportCmd())
 	envCmd.AddCommand(newStopCmd())
 	envCmd.AddCommand(newRestartCmd())
 	envCmd.AddCommand(newDestroyCmd())

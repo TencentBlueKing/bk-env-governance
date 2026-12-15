@@ -22,6 +22,11 @@ registry:
       - etcd:2379
     dial_timeout: 5s
 
+bkrepo:
+  # 空间级只读制品代理使用空间绑定的仓库与凭证。
+  api_url: "https://bkrepo.example.com"
+  timeout: 15s
+
 service_names:
   environment: bk-env-governance.environment
   task: bk-env-governance.task
@@ -92,3 +97,12 @@ apigw_jwt:
   #   -----END PUBLIC KEY-----
   issuer: "APIGW"
   # user_id_from_apigw: username  # 或 bk_username；需与成员表主键口径一致
+
+# 沙箱文件浏览器后端配置：经 E2B/envd 数据面直连空间隔离命名空间（bkenv-sbx-<spaceId>）。
+# 留空时文件接口返回服务不可用。
+sandbox_files:
+  # E2B 数据面接入配置（平台级 admin API Key，配合 X-Sandbox-Namespace 跨命名空间连接）。
+  e2b:
+    api_url: ""       # 例如 http://e2b-gateway.bcs-system.svc.cluster.local:8080
+    sandbox_url: ""   # 例如 http://e2b-sandbox-gateway.bcs-system.svc.cluster.local
+    api_key: ""       # 通过环境变量或密钥挂载注入，禁止明文入库

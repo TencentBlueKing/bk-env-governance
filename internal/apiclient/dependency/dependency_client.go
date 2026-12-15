@@ -79,22 +79,29 @@ type CyclicDependency struct {
 
 // Dependency 依赖关系
 type Dependency struct {
-	ComponentId  *string              `json:"componentId,omitempty"`
-	ComponentRef *string              `json:"componentRef,omitempty"`
-	IsRequired   *bool                `json:"isRequired,omitempty"`
-	Mappings     *[]DependencyMapping `json:"mappings,omitempty"`
+	ComponentId  *string `json:"componentId,omitempty"`
+	ComponentRef *string `json:"componentRef,omitempty"`
+	IsRequired   *bool   `json:"isRequired,omitempty"`
+
+	// Mappings 曾设计为边级 output→input 映射（05-dependency-service / DAG FR-011）。
+	//  未落地：CanvasDependency 无此字段，转换层丢弃；真传值靠 input_config
+	//  的 {{ .ref.field }}。倾向删除（含 DependencyMapping / 相关 RPC），
+	//  避免与 input_config 模板双真相源。
+	Mappings *[]DependencyMapping `json:"mappings,omitempty"`
 }
 
 // DependencyChainNode 依赖链节点
 type DependencyChainNode struct {
-	ComponentId   *string              `json:"componentId,omitempty"`
-	ComponentName *string              `json:"componentName,omitempty"`
-	ComponentType *string              `json:"componentType,omitempty"`
-	Depth         *int32               `json:"depth,omitempty"`
-	HealthStatus  *string              `json:"healthStatus,omitempty"`
-	IsRequired    *bool                `json:"isRequired,omitempty"`
-	Mappings      *[]DependencyMapping `json:"mappings,omitempty"`
-	Status        *string              `json:"status,omitempty"`
+	ComponentId   *string `json:"componentId,omitempty"`
+	ComponentName *string `json:"componentName,omitempty"`
+	ComponentType *string `json:"componentType,omitempty"`
+	Depth         *int32  `json:"depth,omitempty"`
+	HealthStatus  *string `json:"healthStatus,omitempty"`
+	IsRequired    *bool   `json:"isRequired,omitempty"`
+
+	// Mappings 同 Dependency.mappings（倾向删除）
+	Mappings *[]DependencyMapping `json:"mappings,omitempty"`
+	Status   *string              `json:"status,omitempty"`
 }
 
 // DependencyGraph 依赖图
@@ -109,10 +116,12 @@ type DependencyGraph struct {
 
 // DependencyGraphEdge 依赖图边
 type DependencyGraphEdge struct {
-	FromComponentId *string              `json:"fromComponentId,omitempty"`
-	IsRequired      *bool                `json:"isRequired,omitempty"`
-	Mappings        *[]DependencyMapping `json:"mappings,omitempty"`
-	ToComponentId   *string              `json:"toComponentId,omitempty"`
+	FromComponentId *string `json:"fromComponentId,omitempty"`
+	IsRequired      *bool   `json:"isRequired,omitempty"`
+
+	// Mappings 同 Dependency.mappings（倾向删除）
+	Mappings      *[]DependencyMapping `json:"mappings,omitempty"`
+	ToComponentId *string              `json:"toComponentId,omitempty"`
 }
 
 // DependencyGraphNode 依赖图节点
@@ -126,7 +135,7 @@ type DependencyGraphNode struct {
 	Status        *string   `json:"status,omitempty"`
 }
 
-// DependencyMapping 依赖映射
+// DependencyMapping 依赖映射（曾设计；未接入主路径）。倾向随 mappings 删除，勿当作现行 SSOT。
 type DependencyMapping struct {
 	// DefaultValue Represents a dynamically typed value which can be either null, a number, a string, a boolean, a recursive struct value, or a list of values.
 	DefaultValue     *GoogleProtobufValue `json:"defaultValue,omitempty"`
@@ -251,7 +260,7 @@ type TopologyLevel struct {
 	Level        *int32    `json:"level,omitempty"`
 }
 
-// UpdateDependencyMappingsRequest 更新依赖映射请求
+// UpdateDependencyMappingsRequest 更新依赖映射请求（倾向随 mappings 删除）
 type UpdateDependencyMappingsRequest struct {
 	ComponentId           *string              `json:"componentId,omitempty"`
 	DependencyComponentId *string              `json:"dependencyComponentId,omitempty"`

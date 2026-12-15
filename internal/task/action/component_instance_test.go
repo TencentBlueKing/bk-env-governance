@@ -3,6 +3,7 @@ package action
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -171,6 +172,81 @@ func TestComponentInstanceAction_Run_PluginAPIError(t *testing.T) {
 	assert.Contains(t, err.Error(), "EXECUTION_FAILED")
 }
 
+func TestComponentInstanceAction_MarkFailed_PersistsWhenContextCanceled(t *testing.T) {
+	// 测试场景：轮询被 FastFlow 步骤超时取消后，组件失败态仍必须落库。
+	// 真实 MySQL store 会拒绝已取消的 ctx；此处模拟同样行为。
+	store := newMockActionComponentStore()
+	store.failOnCanceled = true
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID: "cmp-es-pending",
+		Status:      storemodel.StatusDeploying,
+	})
+
+	action := &ComponentInstanceAction{
+		componentStore: store,
+		logger:         zap.NewNop(),
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := createMockExecuteContextWithCtx(t, canceled, "wf-es", "task-es")
+
+	action.markFailed(ctx, nil, "cmp-es-pending", "context cancelled while polling component cmp-es-pending")
+
+	inst, err := store.GetByComponentID(context.Background(), "cmp-es-pending")
+	require.NoError(t, err)
+	assert.Equal(t, storemodel.StatusFailed, inst.Status)
+	assert.Contains(t, inst.StatusMessage, "cancelled")
+}
+
+func TestResolvePollTimeout_UsesContextDeadlineMargin(t *testing.T) {
+	// 测试场景：轮询总时长取 FastFlow 步骤剩余 deadline 的 90%，
+	// 使业务侧先超时并返回稳定错误，避免与步骤 ctx 取消抢跑。
+	deadline := time.Now().Add(100 * time.Second)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	t.Cleanup(cancel)
+
+	got := resolvePollTimeout(ctx, &ComponentInstanceParams{Timeout: 60})
+	assert.InDelta(t, float64(90*time.Second), float64(got), float64(time.Second))
+}
+
+func TestResolvePollTimeout_FallsBackWithoutDeadline(t *testing.T) {
+	assert.Equal(t, defaultPollTimeout, resolvePollTimeout(context.Background(), nil))
+	assert.Equal(t, defaultPollTimeout, resolvePollTimeout(context.Background(), &ComponentInstanceParams{}))
+	assert.Equal(t, 1900*time.Second, resolvePollTimeout(
+		context.Background(), &ComponentInstanceParams{Timeout: 1900},
+	))
+}
+
+func TestComponentInstanceAction_MarkAfterHookFailed_PersistsWhenContextCanceled(t *testing.T) {
+	// 测试场景：afterCreate hook 失败时 FastFlow 已取消 ctx，组件失败态仍必须落库。
+	store := newMockActionComponentStore()
+	store.failOnCanceled = true
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID: "cmp-hook",
+		Status:      storemodel.StatusDeploying,
+	})
+
+	action := &ComponentInstanceAction{
+		componentStore: store,
+		logger:         zap.NewNop(),
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := createMockExecuteContextWithCtx(t, canceled, "wf-hook", "task-hook")
+
+	action.markAfterHookFailed(ctx, &ComponentInstanceParams{
+		ComponentID: "cmp-hook",
+		Required:    true,
+		HookEvent:   storemodel.HookEventAfterCreate,
+	})
+
+	inst, err := store.GetByComponentID(context.Background(), "cmp-hook")
+	require.NoError(t, err)
+	assert.Equal(t, storemodel.StatusFailed, inst.Status)
+}
+
 func TestComponentInstanceAction_Run_PluginAPIError_ShouldMarkFailed(t *testing.T) {
 	// 测试场景：Plugin API 返回失败时，组件状态应标记为 failed
 	mockClient := plugin.NewMockClientBuilder().
@@ -262,6 +338,52 @@ func TestComponentInstanceAction_Run_OperationNotSupported_Skips(t *testing.T) {
 	require.NoError(t, getErr)
 	// 跳过时不应标记为失败，保持原状态
 	assert.NotEqual(t, storemodel.StatusFailed, inst.Status)
+}
+
+func TestComponentInstanceAction_Run_DeleteOperationNotSupported_Fails(t *testing.T) {
+	mockClient := plugin.NewMockClient()
+	mockClient.SetExecuteResponse(
+		"platform-plugin", ActionDelete, "rainbow_app", &plugin.ExecuteComponentResponse{
+			Success:      false,
+			ErrorCode:    errorCodeOperationNotSupported,
+			ErrorMessage: "[OPERATION_NOT_SUPPORTED] 后台暂未支持",
+		},
+	)
+
+	store := newMockActionComponentStore()
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID:       "cmp-rainbow-app",
+		Name:              "rainbow-app",
+		ComponentType:     "rainbow_app",
+		Provider:          "platform-plugin",
+		HasPendingChanges: true,
+		PendingChangeType: storemodel.PendingChangeTypeRemove,
+		Status:            storemodel.ComponentStatusDeleting,
+	})
+
+	action := &ComponentInstanceAction{
+		pluginClient:   mockClient,
+		componentStore: store,
+	}
+	params := &ComponentInstanceParams{
+		InstanceID:    "rainbow-app",
+		ComponentID:   "cmp-rainbow-app",
+		ComponentRef:  "rainbow-app",
+		ComponentType: "rainbow_app",
+		Action:        ActionDelete,
+		PluginService: "platform-plugin",
+		Config:        map[string]any{},
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-1", "task-1")
+	err := action.Run(ctx, params)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), errorCodeOperationNotSupported)
+	inst, getErr := store.GetByComponentID(context.Background(), "cmp-rainbow-app")
+	require.NoError(t, getErr)
+	assert.Equal(t, storemodel.StatusFailed, inst.Status)
+	assert.Equal(t, "[OPERATION_NOT_SUPPORTED] 后台暂未支持", inst.StatusMessage)
 }
 
 func TestComponentInstanceAction_Run_OperationNotSupported_FallbackGetMergesPersistedOutput(
@@ -975,6 +1097,116 @@ func TestComponentInstanceAction_pollForCompletion_PreservesInstanceTypeInGetReq
 	assert.Equal(t, "imported", spyClient.requests[0].InstanceType)
 }
 
+func TestComponentInstanceAction_pollForCompletion_ShouldBoundGetRequestByPollRequestTimeout(
+	t *testing.T,
+) {
+	// 测试场景：轮询发起的 Get 请求应使用 get 动作自身的超时，
+	// 而不是沿用异步 create 的总时长预算（DBM 工单类模板配到 1900s）。
+	// 前置条件：原始 create 请求 Timeout=1900，参数携带 PollRequestTimeout=30
+	// 预期结果：Get 请求 Timeout=30；单次 Get 挂起时可快速失败并进入下一轮重试，
+	// 而不是一次调用吃掉整轮轮询预算。
+	spyClient := &spyPluginClient{
+		responses: []*plugin.ExecuteComponentResponse{
+			{
+				Success:        true,
+				ComponentReady: true,
+				ComponentPhase: "ready",
+			},
+		},
+	}
+
+	action := &ComponentInstanceAction{
+		pluginClient: spyClient,
+	}
+
+	configStruct, err := structpb.NewStruct(map[string]any{
+		"cluster_name": "dbm-es",
+	})
+	require.NoError(t, err)
+
+	origReq := &plugin.ExecuteComponentRequest{
+		Action:        ActionCreate,
+		PluginService: "platform-plugin",
+		ProviderType:  "system",
+		ComponentID:   "comp-es",
+		ComponentType: "es",
+		Config:        configStruct,
+		TaskID:        "workflow-1",
+		Timeout:       1900,
+		InstanceType:  "managed",
+	}
+
+	params := &ComponentInstanceParams{
+		InstanceID:         "inst-es",
+		ComponentID:        "comp-es",
+		Timeout:            1900,
+		PollRequestTimeout: 30,
+	}
+
+	pollCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	ctx := createMockExecuteContextWithCtx(t, pollCtx, "workflow-1", "task-1")
+	_, err = action.pollForCompletion(ctx, nil, origReq, params)
+
+	require.NoError(t, err)
+	require.Len(t, spyClient.requests, 1)
+	assert.Equal(t, ActionGet, spyClient.requests[0].Action)
+	assert.EqualValues(t, 30, spyClient.requests[0].Timeout)
+}
+
+func TestComponentInstanceAction_pollForCompletion_ShouldFallBackToActionTimeoutForGetRequest(
+	t *testing.T,
+) {
+	// 测试场景：模板未声明 get 动作超时时，轮询请求沿用原动作超时，保持既有行为。
+	// 前置条件：原始 create 请求 Timeout=120，参数未设置 PollRequestTimeout
+	// 预期结果：Get 请求 Timeout=120
+	spyClient := &spyPluginClient{
+		responses: []*plugin.ExecuteComponentResponse{
+			{
+				Success:        true,
+				ComponentReady: true,
+				ComponentPhase: "ready",
+			},
+		},
+	}
+
+	action := &ComponentInstanceAction{
+		pluginClient: spyClient,
+	}
+
+	configStruct, err := structpb.NewStruct(map[string]any{
+		"name": "demo-target-group",
+	})
+	require.NoError(t, err)
+
+	origReq := &plugin.ExecuteComponentRequest{
+		Action:        ActionCreate,
+		PluginService: "platform-plugin",
+		ComponentID:   "comp-tg",
+		ComponentType: "target_group",
+		Config:        configStruct,
+		TaskID:        "workflow-1",
+		Timeout:       120,
+	}
+
+	params := &ComponentInstanceParams{
+		InstanceID:  "inst-tg",
+		ComponentID: "comp-tg",
+		Timeout:     120,
+	}
+
+	pollCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	ctx := createMockExecuteContextWithCtx(t, pollCtx, "workflow-1", "task-1")
+	_, err = action.pollForCompletion(ctx, nil, origReq, params)
+
+	require.NoError(t, err)
+	require.Len(t, spyClient.requests, 1)
+	assert.EqualValues(t, 120, spyClient.requests[0].Timeout)
+}
+
 func TestComponentInstanceAction_pollForCompletion_TerminalPhaseFailed_ShouldStopPolling(
 	t *testing.T,
 ) {
@@ -1452,6 +1684,98 @@ func TestComponentInstanceAction_RunBefore_RenderUpstreamOutput(t *testing.T) {
 	assert.Equal(t, float64(6379), params.Config["local_port"])
 }
 
+// TestComponentInstanceAction_RunBefore_RendersNestedTemplateFromDependency 覆盖 AC-005：
+// 嵌套在数组元素字段 / 对象套对象里的平台模板，在组件动作执行前必须被平台模板引擎
+// 渲染成依赖输出的业务值，插件收到的是解析后的 VIP 而不是模板或 \{\{ 残留。
+func TestComponentInstanceAction_RunBefore_RendersNestedTemplateFromDependency(t *testing.T) {
+	action := &ComponentInstanceAction{
+		pluginClient: plugin.NewMockClient(),
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-1", "task-udns")
+
+	clbOutput, _ := json.Marshal(map[string]any{"private_ipv4_address": "10.10.0.88"})
+	_ = ctx.ShareData().Set(ctx.Context(), "bkenv_test_clb", string(clbOutput))
+
+	params := &ComponentInstanceParams{
+		InstanceID:    "inst-udns",
+		ComponentID:   "comp-udns-001",
+		ComponentRef:  "udns",
+		ComponentType: "udns",
+		Action:        "create",
+		PluginService: "platform-plugin",
+		Dependencies:  []string{"bkenv_test_clb"},
+		Config: map[string]any{
+			"sub_domain": "hello",
+			"config": []any{
+				map[string]any{
+					"content": `\{\{ .bkenv_test_clb.private_ipv4_address \}\}`,
+					"route":   "0-0-0",
+				},
+			},
+			"meta": map[string]any{
+				"extra": map[string]any{
+					"url": `http://\{\{ .bkenv_test_clb.private_ipv4_address \}\}:8080`,
+				},
+			},
+		},
+	}
+
+	err := action.RunBefore(ctx, params)
+	require.NoError(t, err)
+
+	records, ok := params.Config["config"].([]any)
+	require.True(t, ok)
+	record, ok := records[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "10.10.0.88", record["content"])
+	assert.Equal(t, "0-0-0", record["route"])
+
+	meta, ok := params.Config["meta"].(map[string]any)
+	require.True(t, ok)
+	extra, ok := meta["extra"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "http://10.10.0.88:8080", extra["url"])
+}
+
+// TestComponentInstanceAction_RunBefore_UnescapesWhenRenderingSkipped 覆盖 F-003：
+// 无依赖、无渲染上下文的步骤会跳过渲染，但仍必须完成反转义，
+// 不得把编排引擎转义后的 \{\{ 残留透传给插件；context 亦须同步还原。
+func TestComponentInstanceAction_RunBefore_UnescapesWhenRenderingSkipped(t *testing.T) {
+	action := &ComponentInstanceAction{
+		pluginClient: plugin.NewMockClient(),
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-1", "task-standalone")
+
+	params := &ComponentInstanceParams{
+		InstanceID:    "inst-standalone",
+		ComponentID:   "comp-standalone-001",
+		ComponentRef:  "standalone",
+		ComponentType: "namespace",
+		Action:        "create",
+		PluginService: "platform-plugin",
+		Config: map[string]any{
+			"literal": `\{\{ not_a_reference \}\}`,
+			"config": []any{
+				map[string]any{"content": `\{\{ literal_nested \}\}`},
+			},
+		},
+		Context: map[string]string{"tpl_field": `\{\{ .mysql.host \}\}`},
+	}
+
+	err := action.RunBefore(ctx, params)
+	require.NoError(t, err)
+
+	assert.Equal(t, "{{ not_a_reference }}", params.Config["literal"])
+	records, ok := params.Config["config"].([]any)
+	require.True(t, ok)
+	record, ok := records[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "{{ literal_nested }}", record["content"])
+	assert.Equal(t, "{{ .mysql.host }}", params.Context["tpl_field"])
+}
+
 func TestComponentInstanceAction_RunBefore_UsesInstanceNameDependencies(t *testing.T) {
 	action := &ComponentInstanceAction{
 		pluginClient: plugin.NewMockClient(),
@@ -1599,6 +1923,32 @@ func TestComponentInstanceAction_RunBefore_UsesPersistedRenderDataWithoutShareDa
 	assert.Equal(t, "demo-chart", params.Config["chart"])
 }
 
+func TestComponentInstanceAction_RunBefore_ExplicitEmptyRenderDepsDoesNotUseSchedulingPredecessor(t *testing.T) {
+	action := &ComponentInstanceAction{pluginClient: plugin.NewMockClient()}
+	ctx := createMockExecuteContext(t, "workflow-1", "task-deployment")
+	require.NoError(t, ctx.ShareData().Set(ctx.Context(), "upstream", `{"value":"workflow"}`))
+
+	for _, tt := range []struct {
+		name string
+		deps []string
+		want string
+	}{
+		{"未设置时回退到调度前驱", nil, "workflow"},
+		{"显式为空时用已冻结的渲染数据", []string{}, "snapshot"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			params := &ComponentInstanceParams{
+				Dependencies:       []string{"upstream"},
+				RenderDependencies: tt.deps,
+				RenderData:         map[string]any{"upstream": map[string]any{"value": "snapshot"}},
+				Config:             map[string]any{"value": "{{ .upstream.value }}"},
+			}
+			require.NoError(t, action.RunBefore(ctx, params))
+			assert.Equal(t, tt.want, params.Config["value"])
+		})
+	}
+}
+
 func TestComponentInstanceAction_RunBefore_NoDependencies_Skip(t *testing.T) {
 	// 测试场景：没有依赖时 RunBefore 应跳过渲染，Config 保持不变
 	action := &ComponentInstanceAction{
@@ -1698,6 +2048,161 @@ func TestComponentInstanceAction_RunBefore_MissingReferencedFieldMarksComponentF
 	require.NoError(t, getErr)
 	assert.Equal(t, storemodel.StatusFailed, inst.Status)
 	assert.Contains(t, inst.StatusMessage, "master_port")
+}
+
+func TestComponentInstanceAction_RunBefore_SkipsLifecycleHooksWhenRenderingHostConfig(t *testing.T) {
+	action := &ComponentInstanceAction{
+		pluginClient: plugin.NewMockClient(),
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-1", "task-mysql")
+	params := &ComponentInstanceParams{
+		InstanceID:         "inst-mysql",
+		ComponentID:        "comp-mysql-001",
+		ComponentRef:       "mysql",
+		ComponentType:      "mysql",
+		Action:             ActionCreate,
+		PluginService:      "mysql-plugin",
+		RenderDependencies: []string{"cluster"},
+		RenderData: map[string]any{
+			"cluster": map[string]any{"cluster_id": "BCS-K8S-00001"},
+		},
+		Config: map[string]any{
+			"cluster_id": `\{\{ .cluster.cluster_id \}\}`,
+			"hooks": []any{
+				map[string]any{
+					"name": "hk-notify",
+					"inputConfig": map[string]any{
+						"headers": map[string]any{
+							"test": `\{\{ .self.cluster \}\}`,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	err := action.RunBefore(ctx, params)
+	require.NoError(t, err)
+	assert.Equal(t, "BCS-K8S-00001", params.Config["cluster_id"])
+
+	hooks, ok := params.Config["hooks"].([]any)
+	require.True(t, ok)
+	hook, ok := hooks[0].(map[string]any)
+	require.True(t, ok)
+	inputConfig, ok := hook["inputConfig"].(map[string]any)
+	require.True(t, ok)
+	headers, ok := inputConfig["headers"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, `{{ .self.cluster }}`, headers["test"])
+}
+
+func TestComponentInstanceAction_RunBefore_LifecycleHookRenderErrorUsesHookContext(t *testing.T) {
+	action := &ComponentInstanceAction{
+		pluginClient: plugin.NewMockClient(),
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-1", "task-hook")
+	params := &ComponentInstanceParams{
+		InstanceID:    "inst-mysql",
+		ComponentID:   "comp-mysql-001",
+		ComponentRef:  "mysql",
+		ComponentType: "mysql",
+		Action:        ActionCreate,
+		PluginService: "lifecycle-hook",
+		HookName:      "hk-notify",
+		HookEvent:     storemodel.HookEventAfterCreate,
+		TemplateRef:   "http-hook",
+		Required:      true,
+		Config: map[string]any{
+			"headers": map[string]any{
+				"test": `\{\{ .missing.value \}\}`,
+			},
+		},
+	}
+
+	err := action.RunBefore(ctx, params)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Hook hk-notify")
+	assert.Contains(t, err.Error(), "输入配置渲染失败")
+	assert.NotContains(t, err.Error(), `渲染字段 "hooks"`)
+}
+
+func TestComponentInstanceAction_RunBefore_LifecycleHookRendersWithComponentTemplateContext(t *testing.T) {
+	action := &ComponentInstanceAction{
+		pluginClient: plugin.NewMockClient(),
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-1", "task-hook")
+	params := &ComponentInstanceParams{
+		InstanceID:         "inst-mysql",
+		ComponentID:        "comp-mysql-001",
+		ComponentRef:       "mysql",
+		ComponentType:      "mysql",
+		Action:             ActionCreate,
+		PluginService:      "lifecycle-hook",
+		HookName:           "hk-notify",
+		HookEvent:          storemodel.HookEventAfterCreate,
+		TemplateRef:        "http-hook",
+		Required:           true,
+		RenderDependencies: []string{"cluster"},
+		RenderData: map[string]any{
+			"cluster": map[string]any{"cluster_id": "BCS-K8S-00001"},
+		},
+		Config: map[string]any{
+			"headers": map[string]any{
+				"cluster": `\{\{ .cluster.cluster_id \}\}`,
+			},
+		},
+	}
+
+	err := action.RunBefore(ctx, params)
+	require.NoError(t, err)
+	headers, ok := params.Config["headers"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "BCS-K8S-00001", headers["cluster"])
+}
+
+func TestComponentInstanceAction_RunBefore_LifecycleHookMergesThinnerShareDataOverRenderData(t *testing.T) {
+	// 场景：ShareData 中 cluster 仅为本次执行输出（无 cluster_id），render_data 快照含 desired 中的 cluster_id。
+	// 整键覆盖会丢失 cluster_id 并导致模板失败；应深合并保留快照字段并叠加运行时字段。
+	action := &ComponentInstanceAction{
+		pluginClient: plugin.NewMockClient(),
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-1", "task-cluster-hooks")
+	thinCluster := `{"message":"请求已接收","method":"GET","path":"/api/data"}`
+	require.NoError(t, ctx.ShareData().Set(ctx.Context(), "cluster", thinCluster))
+
+	params := &ComponentInstanceParams{
+		InstanceID:         "inst-cluster",
+		ComponentID:        "comp-cluster-001",
+		ComponentRef:       "cluster",
+		ComponentType:      "cluster",
+		Action:             ActionUpdate,
+		PluginService:      "lifecycle-hook",
+		HookName:           "hook-after-cluster",
+		HookEvent:          storemodel.HookEventAfterUpdate,
+		TemplateRef:        "http-hook",
+		RenderDependencies: []string{"cluster"},
+		RenderData: map[string]any{
+			"cluster": map[string]any{
+				"cluster_id": "BCS-K8S-15965",
+				"provider":   "system",
+			},
+		},
+		Config: map[string]any{
+			"headers": map[string]any{
+				"test": `\{\{ .cluster.cluster_id \}\}`,
+			},
+		},
+	}
+
+	err := action.RunBefore(ctx, params)
+	require.NoError(t, err)
+	headers, ok := params.Config["headers"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "BCS-K8S-15965", headers["test"])
 }
 
 func TestComponentInstanceAction_RunBefore_DeleteIgnoresUnresolvedOptionalField(t *testing.T) {
@@ -1977,12 +2482,15 @@ func (s *spyPluginClient) ExecuteComponent(
 // mockActionComponentStore is a minimal mock of
 // componentstore.ComponentInstanceStore for action tests.
 type mockActionComponentStore struct {
-	instances map[string]*storemodel.ComponentInstance
+	instances      map[string]*storemodel.ComponentInstance
+	deleted        map[uint64]bool
+	failOnCanceled bool
 }
 
 func newMockActionComponentStore() *mockActionComponentStore {
 	return &mockActionComponentStore{
 		instances: make(map[string]*storemodel.ComponentInstance),
+		deleted:   make(map[uint64]bool),
 	}
 }
 
@@ -1991,9 +2499,12 @@ func (m *mockActionComponentStore) addInstance(inst *storemodel.ComponentInstanc
 }
 
 func (m *mockActionComponentStore) GetByComponentID(
-	_ context.Context,
+	ctx context.Context,
 	componentID string,
 ) (*storemodel.ComponentInstance, error) {
+	if m.failOnCanceled && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	inst, ok := m.instances[componentID]
 	if !ok {
 		return nil, fmt.Errorf("component instance not found: %s", componentID)
@@ -2002,9 +2513,12 @@ func (m *mockActionComponentStore) GetByComponentID(
 }
 
 func (m *mockActionComponentStore) Update(
-	_ context.Context,
+	ctx context.Context,
 	inst *storemodel.ComponentInstance,
 ) error {
+	if m.failOnCanceled && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	m.instances[inst.ComponentID] = inst
 	return nil
 }
@@ -2036,7 +2550,19 @@ func (m *mockActionComponentStore) Get(
 ) (*storemodel.ComponentInstance, error) {
 	return nil, nil
 }
-func (m *mockActionComponentStore) Delete(_ context.Context, _ uint64) error { return nil }
+func (m *mockActionComponentStore) Delete(_ context.Context, id uint64) error {
+	m.deleted[id] = true
+	return nil
+}
+func (m *mockActionComponentStore) RestoreDeleted(
+	_ context.Context,
+	instance *storemodel.ComponentInstance,
+) error {
+	if instance != nil {
+		m.deleted[instance.ID] = false
+	}
+	return nil
+}
 func (m *mockActionComponentStore) List(
 	_ context.Context,
 	_ *componentstore.ListOptions,
@@ -2052,17 +2578,39 @@ func (m *mockActionComponentStore) ListBySpace(
 }
 func (m *mockActionComponentStore) ListByEnvironment(
 	_ context.Context,
-	_ uint64,
+	envID uint64,
 	_ *componentstore.ListOptions,
 ) ([]*storemodel.ComponentInstance, int64, error) {
-	return nil, 0, nil
+	var result []*storemodel.ComponentInstance
+	for _, inst := range m.instances {
+		if inst.EnvironmentID != nil && *inst.EnvironmentID == envID && !m.deleted[inst.ID] {
+			result = append(result, inst)
+		}
+	}
+	return result, int64(len(result)), nil
 }
-func (m *mockActionComponentStore) ListSharedBySpace(
+func (m *mockActionComponentStore) ListSpaceScoped(
 	_ context.Context,
 	_ string,
 	_ *componentstore.ListOptions,
 ) ([]*storemodel.ComponentInstance, int64, error) {
 	return nil, 0, nil
+}
+func (m *mockActionComponentStore) ListByComponentIDs(
+	_ context.Context,
+	componentIDs []string,
+) ([]*storemodel.ComponentInstance, error) {
+	idSet := make(map[string]bool, len(componentIDs))
+	for _, id := range componentIDs {
+		idSet[id] = true
+	}
+	var result []*storemodel.ComponentInstance
+	for _, inst := range m.instances {
+		if idSet[inst.ComponentID] {
+			result = append(result, inst)
+		}
+	}
+	return result, nil
 }
 func (m *mockActionComponentStore) UpdateStatus(_ context.Context, _ uint64, _ string) error {
 	return nil
@@ -2089,13 +2637,16 @@ func (m *mockActionComponentStore) UpdateDependencies(
 ) error {
 	return nil
 }
-func (m *mockActionComponentStore) AddSharedRef(_ context.Context, _ uint64, _ string) error {
+func (m *mockActionComponentStore) AddSharedRef(_ context.Context, _ uint64, _ uint64) error {
 	return nil
 }
-func (m *mockActionComponentStore) RemoveSharedRef(_ context.Context, _ uint64, _ string) error {
+func (m *mockActionComponentStore) RemoveSharedRef(_ context.Context, _ uint64, _ uint64) error {
 	return nil
 }
 func (m *mockActionComponentStore) Exists(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
+func (m *mockActionComponentStore) ExistsSpaceScopedName(_ context.Context, _, _ string) (bool, error) {
 	return false, nil
 }
 func (m *mockActionComponentStore) CountBySpace(_ context.Context, _ string) (int64, error) {
@@ -2298,12 +2849,215 @@ func TestComponentInstanceAction_RunAfter_FlushSuccess(t *testing.T) {
 	err = json.Unmarshal(inst.OutputValues, &storedOutput)
 	require.NoError(t, err)
 	assert.Equal(t, "mysql-svc", storedOutput["host"])
-
-	// Pending changes should be cleared
 	assert.False(t, inst.HasPendingChanges)
 	assert.Empty(t, inst.PendingChangeType)
 	assert.Equal(t, storemodel.StatusRunning, inst.Status)
 	assert.Empty(t, inst.StatusMessage, "成功后 StatusMessage 应被清空")
+}
+
+// TestComponentInstanceAction_RunAfter_AppliesConfigWriteback 验证插件输出中的
+// _config_writeback 保留字段被合并回 InputConfig，且不落 OutputValues。
+func TestComponentInstanceAction_RunAfter_AppliesConfigWriteback(t *testing.T) {
+	store := newMockActionComponentStore()
+	desiredJSON := []byte(`{"app_name":"demo","project_managers":""}`)
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID:       "comp-rainbow-001",
+		Name:              "rainbow_app",
+		ComponentType:     "rainbow_app",
+		DesiredConfig:     storemodel.JSON(desiredJSON),
+		HasPendingChanges: true,
+		PendingChangeType: storemodel.PendingChangeTypeAdd,
+		Status:            storemodel.StatusDeploying,
+	})
+
+	action := &ComponentInstanceAction{
+		pluginClient:   plugin.NewMockClient(),
+		componentStore: store,
+	}
+	ctx := createMockExecuteContext(t, "workflow-rainbow", "task-rainbow")
+	outputJSON, err := json.Marshal(map[string]any{
+		"app_id": "app-100",
+		plugin.OutputKeyConfigWriteback: map[string]string{
+			"project_managers": "alice;rb_user;bob",
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, ctx.ShareData().Set(ctx.Context(), "rainbow_app", string(outputJSON)))
+
+	require.NoError(t, action.RunAfter(ctx, &ComponentInstanceParams{
+		InstanceID:    "rainbow_app",
+		ComponentID:   "comp-rainbow-001",
+		ComponentRef:  "rainbow_app",
+		ComponentType: "rainbow_app",
+		Action:        ActionCreate,
+		PluginService: "platform-plugin",
+	}))
+
+	inst, err := store.GetByComponentID(context.Background(), "comp-rainbow-001")
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"app_name":"demo","project_managers":"alice;rb_user;bob"}`, string(inst.InputConfig))
+
+	var storedOutput map[string]any
+	require.NoError(t, json.Unmarshal(inst.OutputValues, &storedOutput))
+	assert.Equal(t, "app-100", storedOutput["app_id"])
+	assert.NotContains(t, storedOutput, plugin.OutputKeyConfigWriteback)
+}
+
+func TestMergeJSONFields_InvalidJSONKeepsOriginal(t *testing.T) {
+	raw := storemodel.JSON(`not-json`)
+
+	got, applied := mergeJSONFields(raw, map[string]any{"project_managers": "alice"})
+
+	assert.False(t, applied)
+	assert.Equal(t, raw, got)
+}
+
+func TestComponentInstanceAction_RunAfter_OrderedDeployCommitsSnapshotAndKeepsNewDraft(t *testing.T) {
+	store := newMockActionComponentStore()
+	const id = "component-ordered"
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID: id, Name: "app", Status: storemodel.StatusDeploying, SpecVersion: 3,
+		InputConfig: storemodel.JSON(`{"version":1}`), DesiredConfig: storemodel.JSON(`{"version":3}`),
+		HasPendingChanges: true, PendingChangeType: storemodel.PendingChangeTypeConfigUpdate,
+	})
+	action := &ComponentInstanceAction{componentStore: store}
+	ctx := createMockExecuteContext(t, "workflow-ordered", "task-ordered")
+
+	require.NoError(t, action.RunAfter(ctx, &ComponentInstanceParams{
+		ComponentID: id, ComponentRef: "app", Action: ActionUpdate,
+		OrderedDeploySnapshot: &orderedDeploySnapshot{
+			SpecVersion: "2", Draft: base64.StdEncoding.EncodeToString([]byte(`{"version":2}`)),
+		},
+	}))
+
+	inst, err := store.GetByComponentID(context.Background(), id)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"version":2}`, string(inst.InputConfig))
+	assert.JSONEq(t, `{"version":3}`, string(inst.DesiredConfig))
+	assert.True(t, inst.IsPendingConfigUpdate())
+	assert.EqualValues(t, 3, inst.SpecVersion)
+	assert.Equal(t, storemodel.StatusRunning, inst.Status)
+}
+
+// TestComponentInstanceAction_RunAfter_InvalidInputConfigSkipsWriteback 验证
+// InputConfig 不是合法 JSON 时不覆盖为仅含 writeback 字段的对象。
+func TestComponentInstanceAction_RunAfter_InvalidInputConfigSkipsWriteback(t *testing.T) {
+	store := newMockActionComponentStore()
+	invalid := storemodel.JSON(`not-json`)
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID:       "comp-rainbow-invalid",
+		Name:              "rainbow_app",
+		ComponentType:     "rainbow_app",
+		InputConfig:       invalid,
+		HasPendingChanges: false,
+		Status:            storemodel.StatusRunning,
+	})
+
+	action := &ComponentInstanceAction{
+		pluginClient:   plugin.NewMockClient(),
+		componentStore: store,
+	}
+	ctx := createMockExecuteContext(t, "workflow-rainbow-invalid", "task-rainbow-invalid")
+	outputJSON, err := json.Marshal(map[string]any{
+		"app_id": "app-100",
+		plugin.OutputKeyConfigWriteback: map[string]string{
+			"project_managers": "alice;rb_user",
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, ctx.ShareData().Set(ctx.Context(), "rainbow_app", string(outputJSON)))
+
+	require.NoError(t, action.RunAfter(ctx, &ComponentInstanceParams{
+		InstanceID:    "rainbow_app",
+		ComponentID:   "comp-rainbow-invalid",
+		ComponentRef:  "rainbow_app",
+		ComponentType: "rainbow_app",
+		Action:        ActionCreate,
+		PluginService: "platform-plugin",
+	}))
+
+	inst, err := store.GetByComponentID(context.Background(), "comp-rainbow-invalid")
+	require.NoError(t, err)
+	assert.Equal(t, invalid, inst.InputConfig)
+}
+
+// TestComponentInstanceAction_RunAfter_EmptyDesiredCreateCommitsEmptyInputConfig
+// 验证空 DesiredConfig 的 create（含 hooks-only/noop 宿主）成功后仍落盘 InputConfig={}，
+// 避免后续仅改 hooks 被误判为 PendingChangeTypeAdd 而展开 afterCreate 而非 afterUpdate。
+func TestComponentInstanceAction_RunAfter_EmptyDesiredCreateCommitsEmptyInputConfig(t *testing.T) {
+	store := newMockActionComponentStore()
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID:       "comp-empty-create",
+		Name:              "mysql",
+		ComponentType:     "mysql",
+		DesiredConfig:     nil,
+		InputConfig:       nil,
+		HasPendingChanges: true,
+		PendingChangeType: storemodel.PendingChangeTypeAdd,
+		Status:            storemodel.StatusDeploying,
+	})
+
+	action := &ComponentInstanceAction{
+		pluginClient:   plugin.NewMockClient(),
+		componentStore: store,
+	}
+	ctx := createMockExecuteContext(t, "workflow-empty-create", "task-empty-create")
+	params := &ComponentInstanceParams{
+		InstanceID:    "mysql",
+		ComponentID:   "comp-empty-create",
+		ComponentRef:  "mysql",
+		ComponentType: "mysql",
+		Action:        ActionCreate,
+		PluginService: "platform-plugin",
+		Noop:          true,
+	}
+
+	require.NoError(t, action.RunAfter(ctx, params))
+
+	inst, err := store.GetByComponentID(context.Background(), "comp-empty-create")
+	require.NoError(t, err)
+	require.NotEmpty(t, inst.InputConfig, "空 DesiredConfig create 成功后必须提交 InputConfig")
+	assert.JSONEq(t, `{}`, string(inst.InputConfig))
+	assert.False(t, inst.HasPendingChanges)
+	assert.Equal(t, storemodel.StatusRunning, inst.Status)
+}
+
+func TestComponentInstanceAction_RunAfter_AwaitRowCleanup_KeepsPendingRemoveAndDeletingStatus(t *testing.T) {
+	store := newMockActionComponentStore()
+	desiredJSON := []byte(`{"name":"default"}`)
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID:       "comp-ns-await",
+		Name:              "namespace",
+		ComponentType:     "namespace",
+		DesiredConfig:     storemodel.JSON(desiredJSON),
+		HasPendingChanges: true,
+		PendingChangeType: storemodel.PendingChangeTypeRemove,
+		Status:            storemodel.StatusRunning,
+	})
+
+	action := &ComponentInstanceAction{
+		pluginClient:   plugin.NewMockClient(),
+		componentStore: store,
+	}
+
+	ctx := createMockExecuteContext(t, "workflow-await", "task-await")
+	params := &ComponentInstanceParams{
+		InstanceID:      "namespace",
+		ComponentID:     "comp-ns-await",
+		ComponentRef:    "namespace",
+		ComponentType:   "namespace",
+		Action:          ActionDelete,
+		AwaitRowCleanup: true,
+	}
+
+	err := action.RunAfter(ctx, params)
+	require.NoError(t, err)
+
+	inst, getErr := store.GetByComponentID(context.Background(), "comp-ns-await")
+	require.NoError(t, getErr)
+	assert.True(t, inst.HasPendingChanges, "pending remove 应保留到 row_cleanup")
+	assert.Equal(t, storemodel.PendingChangeTypeRemove, inst.PendingChangeType)
+	assert.Equal(t, storemodel.ComponentStatusDeleting, inst.Status)
 }
 
 func TestComponentInstanceAction_RunAfter_GetWithoutPendingChangesDoesNotOverwriteInputConfig(
@@ -2814,6 +3568,40 @@ func TestCreatedByInjectedIntoContext(t *testing.T) {
 	assert.Equal(t, "alice", client.lastReq.Context["created_by"])
 }
 
+func TestSpaceIDInjectedIntoContext(t *testing.T) {
+	store := newMockActionComponentStore()
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID:       "cmp-space-test",
+		SpaceID:           "space-abc",
+		HasPendingChanges: true,
+		AuditFields:       storemodel.AuditFields{CreatedBy: "alice"},
+	})
+
+	client := &capturingPluginClient{}
+	action := NewComponentInstanceActionWithLogger(client, store, zap.NewNop())
+
+	params := &ComponentInstanceParams{
+		InstanceID:    "inst-space",
+		ComponentID:   "cmp-space-test",
+		ComponentType: "rainbow_app",
+		Action:        "create",
+		PluginService: "platform-plugin",
+		Config:        map[string]any{},
+	}
+
+	shareData := &mockShareDataOperator{data: make(map[string]string)}
+	ctx := &mockExecuteContext{
+		ctx:       context.Background(),
+		shareData: shareData,
+		baseParam: &actionctx.WorkflowBaseParam{WorkflowID: "wf-1", WorkflowTaskID: "t-1"},
+	}
+
+	err := action.Run(ctx, params)
+	require.NoError(t, err)
+	require.NotNil(t, client.lastReq)
+	assert.Equal(t, "space-abc", client.lastReq.Context["space_id"])
+}
+
 func TestCreatedByNotInjectedWhenEmpty(t *testing.T) {
 	store := newMockActionComponentStore()
 	store.addInstance(&storemodel.ComponentInstance{
@@ -2907,4 +3695,181 @@ func TestClassifyPollResponse_DeletedPhase_ShouldNotBeTreatedAsFailed(t *testing
 	}, nil)
 	assert.NotEqual(t, pollDecisionFailed, decision)
 	assert.NoError(t, err)
+	// ---------------------------------------------------------------------------
+	// Tests: noop / idempotent_skip / row_cleanup / lifecycle-hook routing
+	// ---------------------------------------------------------------------------
+}
+
+func TestComponentInstanceAction_Noop_SucceedsAndPublishesOutput(t *testing.T) {
+	store := newMockActionComponentStore()
+	outputJSON, _ := json.Marshal(map[string]any{"host": "mysql-svc", "port": 3306})
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID:       "comp-noop",
+		ComponentType:     "mysql",
+		HasPendingChanges: false,
+		OutputValues:      storemodel.JSON(outputJSON),
+	})
+
+	action := NewComponentInstanceActionWithLogger(plugin.NewMockClient(), store, zap.NewNop())
+	ctx := createMockExecuteContext(t, "wf-1", "task-1")
+
+	params := &ComponentInstanceParams{
+		ComponentID:   "comp-noop",
+		ComponentRef:  "mysql",
+		ComponentType: "mysql",
+		PluginService: "platform-plugin",
+		Noop:          true,
+	}
+
+	err := action.Run(ctx, params)
+	require.NoError(t, err)
+
+	shared, ok := ctx.ShareData().Get("mysql")
+	require.True(t, ok)
+	assert.Contains(t, shared, "mysql-svc")
+}
+
+func TestComponentInstanceAction_IdempotentSkip_Succeeds(t *testing.T) {
+	store := newMockActionComponentStore()
+	action := NewComponentInstanceActionWithLogger(plugin.NewMockClient(), store, zap.NewNop())
+	ctx := createMockExecuteContext(t, "wf-1", "task-1")
+
+	params := &ComponentInstanceParams{
+		ComponentID:    "comp-skip",
+		ComponentType:  "mysql",
+		PluginService:  "platform-plugin",
+		IdempotentSkip: true,
+	}
+
+	err := action.Run(ctx, params)
+	require.NoError(t, err)
+}
+
+func TestComponentInstanceAction_RowCleanup_DeletesInstance(t *testing.T) {
+	store := newMockActionComponentStore()
+	store.addInstance(&storemodel.ComponentInstance{
+		BaseModel:     storemodel.BaseModel{ID: 42},
+		ComponentID:   "comp-del",
+		ComponentType: "mysql",
+	})
+
+	action := NewComponentInstanceActionWithLogger(plugin.NewMockClient(), store, zap.NewNop())
+	ctx := createMockExecuteContext(t, "wf-1", "task-1")
+
+	params := &ComponentInstanceParams{
+		ComponentID:   "comp-del",
+		ComponentType: "mysql",
+		PluginService: "lifecycle-hook",
+		RowCleanup:    true,
+	}
+
+	err := action.Run(ctx, params)
+	require.NoError(t, err)
+	assert.True(t, store.deleted[42], "component instance should be deleted")
+}
+
+func TestComponentInstanceAction_LifecycleHook_Success(t *testing.T) {
+	store := newMockActionComponentStore()
+	output, err := structpb.NewStruct(map[string]any{"notified": true})
+	require.NoError(t, err)
+	client := &spyPluginClient{
+		responses: []*plugin.ExecuteComponentResponse{{Success: true, Output: output}},
+	}
+	action := NewComponentInstanceActionWithLogger(client, store, zap.NewNop())
+
+	ctx := createMockExecuteContext(t, "wf-1", "task-1")
+	params := &ComponentInstanceParams{
+		ComponentID:   "comp-hook",
+		ComponentRef:  "mysql",
+		ComponentType: "mysql",
+		PluginService: "lifecycle-hook",
+		HookName:      "hk-001",
+		HookEvent:     storemodel.HookEventAfterCreate,
+		TemplateRef:   "http-hook",
+		Required:      true,
+		Config:        map[string]any{"url": "http://example.com"},
+	}
+
+	err = action.Run(ctx, params)
+	require.NoError(t, err)
+	require.Len(t, client.requests, 1)
+	assert.Equal(t, "lifecycle-hook", client.requests[0].PluginService)
+	assert.Equal(t, "execute", client.requests[0].Action)
+	shared, ok := ctx.ShareData().Get("hk-001")
+	require.True(t, ok)
+	assert.Contains(t, shared, "notified")
+	stepOutput, ok := ctx.ShareData().Get("mysql")
+	require.True(t, ok)
+	assert.Contains(t, stepOutput, "notified")
+}
+
+func TestComponentInstanceAction_LifecycleHook_RequiredFalseDoesNotFail(t *testing.T) {
+	store := newMockActionComponentStore()
+	client := &spyPluginClient{
+		responses: []*plugin.ExecuteComponentResponse{{
+			Success:      false,
+			ErrorMessage: "downstream unavailable",
+		}},
+	}
+	action := NewComponentInstanceActionWithLogger(client, store, zap.NewNop())
+
+	ctx := createMockExecuteContext(t, "wf-1", "task-1")
+	params := &ComponentInstanceParams{
+		ComponentID:   "comp-hook",
+		ComponentType: "mysql",
+		PluginService: "lifecycle-hook",
+		HookName:      "hk-002",
+		HookEvent:     storemodel.HookEventAfterCreate,
+		TemplateRef:   "http-hook",
+		Required:      false,
+		Config:        map[string]any{"url": "http://example.com"},
+	}
+
+	err := action.Run(ctx, params)
+	require.NoError(t, err, "required=false should not propagate error")
+	require.Len(t, client.requests, 1)
+
+	raw, ok := ctx.ShareData().GetString("hk-002")
+	require.True(t, ok, "ShareData should record optional hook failure")
+	var parsed map[string]any
+	require.NoError(t, json.Unmarshal([]byte(raw), &parsed))
+	assert.Equal(t, true, parsed["bk_hook_failed"])
+	assert.Equal(t, false, parsed["bk_hook_required"])
+	assert.Contains(t, fmt.Sprint(parsed["bk_hook_error"]), "downstream unavailable")
+}
+
+// 发布成功后把本次展开使用的配置集文件版本写入 configset_refs，插件回写跳过引用字段。
+func TestComponentInstanceAction_RunAfter_RecordsConfigSetRefsAndPreservesRefs(t *testing.T) {
+	store := newMockActionComponentStore()
+	desired := `{"script":"{{ configSetFile \"game/start.sh\" }}","name":"x"}`
+	store.addInstance(&storemodel.ComponentInstance{
+		ComponentID: "comp-app", Name: "app", ComponentType: "binary-app",
+		DesiredConfig: storemodel.JSON(desired), HasPendingChanges: true,
+		PendingChangeType: storemodel.PendingChangeTypeAdd, Status: storemodel.StatusDeploying,
+	})
+	action := &ComponentInstanceAction{pluginClient: plugin.NewMockClient(), componentStore: store}
+	ctx := createMockExecuteContext(t, "wf-configset", "task-configset")
+	out, err := json.Marshal(map[string]any{
+		"ok":                            true,
+		plugin.OutputKeyConfigWriteback: map[string]any{"script": "echo expanded", "name": "y"},
+	})
+	require.NoError(t, err)
+	require.NoError(t, ctx.ShareData().Set(ctx.Context(), "app", string(out)))
+
+	refs := storemodel.ConfigSetRefs{{ConfigSet: "game", Version: 3, File: "start.sh", SHA256: "abc"}}
+	require.NoError(t, action.RunAfter(ctx, &ComponentInstanceParams{
+		InstanceID: "app", ComponentID: "comp-app", ComponentRef: "app", ComponentType: "binary-app",
+		Action: ActionCreate, PluginService: "platform-plugin", ConfigSetRefs: refs,
+	}))
+	inst, err := store.GetByComponentID(context.Background(), "comp-app")
+	require.NoError(t, err)
+	assert.Equal(t, refs, inst.ConfigSetRefs)
+	assert.JSONEq(t, `{"script":"{{ configSetFile \"game/start.sh\" }}","name":"y"}`, string(inst.InputConfig))
+}
+
+func TestPreserveConfigSetRefs_NoRefs(t *testing.T) {
+	w := map[string]any{"a": "b"}
+	assert.Equal(t, w, preserveConfigSetRefs(nil, w))
+	assert.Equal(t, w, preserveConfigSetRefs(storemodel.JSON(`{"a":"c"}`), w))
+	assert.Equal(t, w, preserveConfigSetRefs(storemodel.JSON(`bad`), w))
 }

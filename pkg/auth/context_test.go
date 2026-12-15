@@ -5,6 +5,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -106,4 +108,18 @@ func TestGetOperator_FallbackToSystem(t *testing.T) {
 	if got := GetOperator(ctx); got != "system" {
 		t.Fatalf("GetOperator: got %q, want %q", got, "system")
 	}
+}
+
+func TestForwardUserIdentity(t *testing.T) {
+	ctx := WithUserInfo(context.Background(), UserInfo{UserID: "u", Username: "alice"})
+	ctx = metadata.AppendToOutgoingContext(ctx, metadataKeyUsername, "stale", "trace-id", "trace")
+	err := ForwardUserIdentity(ctx, "/task.TaskService/CreateTask", nil, nil, nil,
+		func(ctx context.Context, _ string, _, _ any, _ *grpc.ClientConn, _ ...grpc.CallOption) error {
+			md, _ := metadata.FromOutgoingContext(ctx)
+			require.Equal(t, []string{"alice"}, md.Get(metadataKeyUsername))
+			require.Equal(t, []string{"u"}, md.Get(metadataKeyUserID))
+			require.Equal(t, []string{"trace"}, md.Get("trace-id"))
+			return nil
+		})
+	require.NoError(t, err)
 }

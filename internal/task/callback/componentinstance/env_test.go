@@ -4,12 +4,16 @@ package componentinstance
 import (
 	"context"
 	"errors"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Tencent/bk-env-governance/pkg/config"
+	applog "github.com/Tencent/bk-env-governance/pkg/log"
 	component "github.com/Tencent/bk-env-governance/pkg/store/component"
 	"github.com/Tencent/bk-env-governance/pkg/store/environment"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
@@ -18,6 +22,8 @@ import (
 // MockEnvironmentStore is a mock implementation of environment.EnvironmentStore for testing.
 type MockEnvironmentStore struct {
 	mock.Mock
+	environment.EnvironmentStore
+	lastEnvironment *model.Environment
 }
 
 func (m *MockEnvironmentStore) Create(ctx context.Context, env *model.Environment) error {
@@ -38,7 +44,8 @@ func (m *MockEnvironmentStore) GetByEnvironmentID(ctx context.Context, envID str
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*model.Environment), args.Error(1)
+	m.lastEnvironment = args.Get(0).(*model.Environment)
+	return m.lastEnvironment, args.Error(1)
 }
 
 func (m *MockEnvironmentStore) GetBySpaceAndName(
@@ -147,6 +154,53 @@ func (m *MockEnvironmentStore) UpdateDeployedBy(ctx context.Context, id uint64, 
 	return args.Error(0)
 }
 
+func (m *MockEnvironmentStore) AcquireActiveTask(
+	ctx context.Context,
+	envID, expectedStatus, runningStatus string,
+	task model.ActiveTask,
+) (bool, error) {
+	args := m.Called(ctx, envID, expectedStatus, runningStatus, task)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockEnvironmentStore) ReleaseActiveTask(
+	ctx context.Context,
+	envID, taskID, fallbackStatus string,
+) error {
+	args := m.Called(ctx, envID, taskID, fallbackStatus)
+	return args.Error(0)
+}
+
+func (m *MockEnvironmentStore) TransitionActiveTask(
+	ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask,
+	nextStatus string, next model.ActiveTaskSlice,
+) (bool, error) {
+	env := m.lastEnvironment
+	if env == nil || env.EnvironmentID != envID || env.Status != expectedStatus ||
+		expected == nil || findTaskType(env.ActiveTasks, expected.TaskID) == "" {
+		return false, nil
+	}
+	oldStatus, oldTasks := env.Status, env.ActiveTasks
+	env.Status, env.ActiveTasks = nextStatus, next
+	if err := m.Update(ctx, env); err != nil {
+		env.Status, env.ActiveTasks = oldStatus, oldTasks
+		return false, err
+	}
+	return true, nil
+}
+
+func (m *MockEnvironmentStore) DeleteWithActiveTask(
+	ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask,
+) (bool, error) {
+	env := m.lastEnvironment
+	if env == nil || env.EnvironmentID != envID || env.Status != expectedStatus ||
+		expected == nil || findTaskType(env.ActiveTasks, expected.TaskID) == "" {
+		return false, nil
+	}
+	err := m.Delete(ctx, env.ID)
+	return err == nil, err
+}
+
 // MockFastFlowManager is a mock implementation of FastFlowManager for testing.
 type MockFastFlowManager struct {
 	StartTaskInstanceCalled bool
@@ -158,6 +212,42 @@ func (m *MockFastFlowManager) StartTaskInstance(ctx context.Context, taskID stri
 	m.StartTaskInstanceCalled = true
 	m.StartTaskInstanceTaskID = taskID
 	return m.StartTaskInstanceError
+}
+
+func TestOnWorkflowEndDoesNotLogTaskVariablesOrFailureReason(t *testing.T) {
+	logPath := t.TempDir() + "/callback.log"
+	logger, err := applog.New(&config.LogConfig{
+		Level:  "info",
+		Format: "json",
+		Output: logPath,
+	})
+	require.NoError(t, err)
+	ctx := applog.WithContext(context.Background(), logger)
+
+	OnWorkflowEnd(
+		ctx,
+		"task-1",
+		"failed",
+		"password=reason-secret-canary",
+		map[string]interface{}{
+			"environment_id":    "env-1",
+			"next_sync_task_id": "sync-1",
+			"input_config": map[string]any{
+				"secret_id": "vars-secret-canary",
+			},
+		},
+		nil,
+		nil,
+		nil,
+	)
+	require.NoError(t, logger.Sync())
+	content, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	text := string(content)
+	require.NotContains(t, text, "reason-secret-canary")
+	require.NotContains(t, text, "vars-secret-canary")
+	require.NotContains(t, strings.ToLower(text), "input_config")
+	require.Contains(t, text, "sync-1")
 }
 
 // TestOnWorkflowEnd_DeleteWithSync_ShouldTriggerSyncTask tests that when a delete task completes
@@ -522,7 +612,10 @@ func TestOnWorkflowEnd_DeleteOnlyDeploy_ShouldUpdateToRunning(t *testing.T) {
 	}
 
 	// Execute callback
-	OnWorkflowEnd(ctx, deleteTaskID, "success", "", vars, mockEnvStore, nil, nil)
+	mockCompStore := new(MockComponentInstanceStore)
+	mockCompStore.On("ListByEnvironment", ctx, env.ID, mock.Anything).Return(nil, int64(0), nil)
+	mockCompStore.On("CountPendingChangesByEnvironment", ctx, env.ID).Return(int64(0), nil)
+	OnWorkflowEnd(ctx, deleteTaskID, "success", "", vars, mockEnvStore, mockCompStore, nil)
 
 	// Verify environment status updated to running (delete-only deployment is done)
 	assert.Equal(t, model.StatusRunning, env.Status, "Environment status should be updated to running")
@@ -567,7 +660,9 @@ func TestOnWorkflowEnd_SyncSuccess_ShouldUpdateToRunning(t *testing.T) {
 	}
 
 	// Execute callback
-	OnWorkflowEnd(ctx, syncTaskID, "success", "", vars, mockEnvStore, nil, nil)
+	mockCompStore := new(MockComponentInstanceStore)
+	mockCompStore.On("CountPendingChangesByEnvironment", ctx, env.ID).Return(int64(0), nil)
+	OnWorkflowEnd(ctx, syncTaskID, "success", "", vars, mockEnvStore, mockCompStore, nil)
 
 	// Verify environment status updated to running
 	assert.Equal(t, model.StatusRunning, env.Status, "Environment status should be updated to running")
@@ -786,7 +881,7 @@ func TestOnWorkflowEnd_UpdateError_ShouldLogError(t *testing.T) {
 	}
 
 	// Execute callback (should not panic)
-	OnWorkflowEnd(ctx, syncTaskID, "success", "", vars, mockEnvStore, nil, nil)
+	OnWorkflowEnd(ctx, syncTaskID, "failed", "", vars, mockEnvStore, nil, nil)
 
 	// Verify Update was called
 	mockEnvStore.AssertCalled(t, "Update", ctx, env)
@@ -801,7 +896,10 @@ func TestOnWorkflowEnd_StartTaskInstanceError_ShouldLogError(t *testing.T) {
 	//   - 继续执行后续逻辑
 	//   - Update 仍然被调用
 
-	ctx := context.Background()
+	logPath := t.TempDir() + "/follow-up.log"
+	logger, err := applog.New(&config.LogConfig{Level: "info", Format: "json", Output: logPath})
+	require.NoError(t, err)
+	ctx := applog.WithContext(context.Background(), logger)
 	deleteTaskID := "delete-task-123"
 	syncTaskID := "sync-task-456"
 	envID := "env-008"
@@ -822,7 +920,9 @@ func TestOnWorkflowEnd_StartTaskInstanceError_ShouldLogError(t *testing.T) {
 	mockEnvStore.On("Update", ctx, env).Return(nil)
 
 	mockFastFlow := &MockFastFlowManager{
-		StartTaskInstanceError: errors.New("fastflow error"),
+		StartTaskInstanceError: errors.New(
+			"secret_id=follow-up-kv-canary Bearer  header.payload.follow-up-jwt-canary token=follow-up-hook-canary",
+		),
 	}
 
 	// Setup vars
@@ -835,9 +935,19 @@ func TestOnWorkflowEnd_StartTaskInstanceError_ShouldLogError(t *testing.T) {
 
 	// Verify StartTaskInstance was attempted
 	assert.True(t, mockFastFlow.StartTaskInstanceCalled, "StartTaskInstance should be called")
+	assert.Equal(t, syncTaskID, mockFastFlow.StartTaskInstanceTaskID)
+	assert.Equal(t, model.StatusDeploying, env.Status)
+	require.Len(t, env.ActiveTasks, 1)
+	assert.Equal(t, syncTaskID, env.ActiveTasks[0].TaskID)
 
-	// Verify Update was still called
-	mockEnvStore.AssertCalled(t, "Update", ctx, env)
+	// 回包失败不证明任务没有启动，保留 sync 锁供读取对账。
+	mockEnvStore.AssertNumberOfCalls(t, "Update", 1)
+	require.NoError(t, logger.Sync())
+	content, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	require.NotContains(t, string(content), "follow-up-kv-canary")
+	require.NotContains(t, string(content), "follow-up-jwt-canary")
+	require.NotContains(t, string(content), "follow-up-hook-canary")
 }
 
 // TestFindTaskType tests the findTaskType helper function.
@@ -937,8 +1047,27 @@ func (m *MockComponentInstanceStore) Update(ctx context.Context, instance *model
 	return args.Error(0)
 }
 
+func (m *MockComponentInstanceStore) ListByComponentIDs(
+	ctx context.Context,
+	componentIDs []string,
+) ([]*model.ComponentInstance, error) {
+	args := m.Called(ctx, componentIDs)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*model.ComponentInstance), args.Error(1)
+}
+
 func (m *MockComponentInstanceStore) Delete(ctx context.Context, id uint64) error {
 	args := m.Called(ctx, id)
+	return args.Error(0)
+}
+
+func (m *MockComponentInstanceStore) RestoreDeleted(
+	ctx context.Context,
+	instance *model.ComponentInstance,
+) error {
+	args := m.Called(ctx, instance)
 	return args.Error(0)
 }
 
@@ -977,7 +1106,7 @@ func (m *MockComponentInstanceStore) ListByEnvironment(
 	return args.Get(0).([]*model.ComponentInstance), args.Get(1).(int64), args.Error(2)
 }
 
-func (m *MockComponentInstanceStore) ListSharedBySpace(
+func (m *MockComponentInstanceStore) ListSpaceScoped(
 	ctx context.Context,
 	spaceID string,
 	opts *component.ListOptions,
@@ -1018,18 +1147,23 @@ func (m *MockComponentInstanceStore) UpdateDependencies(ctx context.Context, id 
 	return args.Error(0)
 }
 
-func (m *MockComponentInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *MockComponentInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	args := m.Called(ctx, id, envID)
 	return args.Error(0)
 }
 
-func (m *MockComponentInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *MockComponentInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	args := m.Called(ctx, id, envID)
 	return args.Error(0)
 }
 
 func (m *MockComponentInstanceStore) Exists(ctx context.Context, componentID string) (bool, error) {
 	args := m.Called(ctx, componentID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockComponentInstanceStore) ExistsSpaceScopedName(ctx context.Context, spaceID, name string) (bool, error) {
+	args := m.Called(ctx, spaceID, name)
 	return args.Bool(0), args.Error(1)
 }
 
@@ -1383,4 +1517,437 @@ func TestOnWorkflowEnd_RebuildDeleteFailed_ShouldUpdateToFailed(t *testing.T) {
 
 	// Verify environment Update was called
 	mockEnvStore.AssertCalled(t, "Update", ctx, env)
+}
+
+type mockSpaceCounter struct {
+	deltaBySpace map[string]int
+}
+
+func (m *mockSpaceCounter) IncrementEnvironmentCountBySpaceID(_ context.Context, spaceID string, delta int) error {
+	if m.deltaBySpace == nil {
+		m.deltaBySpace = map[string]int{}
+	}
+	m.deltaBySpace[spaceID] += delta
+	return nil
+}
+
+func TestOnWorkflowEnd_DeleteTeardownSuccess_DeletesEnvironment(t *testing.T) {
+	ctx := context.Background()
+	deleteTaskID := "delete-task-teardown"
+	envID := "env-teardown"
+	envDBID := uint64(42)
+
+	env := &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envID,
+		SpaceID:       "space-1",
+		Status:        model.StatusStopping,
+		ActiveTasks: model.ActiveTaskSlice{
+			{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
+		},
+	}
+	inst := &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 7},
+		ComponentID:   "cmp-1",
+		EnvironmentID: &envDBID,
+		Name:          "mysql",
+	}
+
+	mockEnvStore := new(MockEnvironmentStore)
+	mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+	mockEnvStore.On("Delete", ctx, envDBID).Return(nil)
+
+	mockCompStore := new(MockComponentInstanceStore)
+	mockCompStore.On("ListByEnvironment", ctx, envDBID, mock.Anything).Return([]*model.ComponentInstance{inst}, int64(1), nil)
+	mockCompStore.On("Delete", ctx, uint64(7)).Return(nil)
+
+	counter := &mockSpaceCounter{}
+	prev := OptionalSpaceCounter
+	OptionalSpaceCounter = counter
+	t.Cleanup(func() { OptionalSpaceCounter = prev })
+
+	mockFastFlow := &MockFastFlowManager{}
+	vars := map[string]interface{}{
+		"environment_id":       envID,
+		"space_id":             "space-1",
+		"teardown_environment": true,
+	}
+
+	OnWorkflowEnd(ctx, deleteTaskID, "success", "", vars, mockEnvStore, mockCompStore, mockFastFlow)
+
+	mockEnvStore.AssertCalled(t, "Delete", ctx, envDBID)
+	mockEnvStore.AssertNotCalled(t, "Update")
+	mockCompStore.AssertCalled(t, "Delete", ctx, uint64(7))
+	assert.False(t, mockFastFlow.StartTaskInstanceCalled)
+	assert.Equal(t, -1, counter.deltaBySpace["space-1"])
+}
+
+func TestOnWorkflowEnd_DeleteTeardownFailed_KeepsEnvironment(t *testing.T) {
+	ctx := context.Background()
+	deleteTaskID := "delete-task-teardown-fail"
+	envID := "env-teardown-fail"
+
+	env := &model.Environment{
+		EnvironmentID: envID,
+		SpaceID:       "space-1",
+		Status:        model.StatusStopping,
+		ActiveTasks: model.ActiveTaskSlice{
+			{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
+		},
+	}
+
+	mockEnvStore := new(MockEnvironmentStore)
+	mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+	mockEnvStore.On("Update", ctx, env).Return(nil)
+
+	mockFastFlow := &MockFastFlowManager{}
+	vars := map[string]interface{}{
+		"environment_id":       envID,
+		"teardown_environment": true,
+	}
+
+	OnWorkflowEnd(ctx, deleteTaskID, "failed", "boom", vars, mockEnvStore, nil, mockFastFlow)
+
+	assert.Equal(t, model.StatusFailed, env.Status)
+	assert.Nil(t, env.ActiveTasks)
+	assert.False(t, mockFastFlow.StartTaskInstanceCalled)
+	mockEnvStore.AssertCalled(t, "Update", ctx, env)
+	mockEnvStore.AssertNotCalled(t, "Delete")
+}
+
+func TestOnWorkflowEnd_DeleteTeardownEnvDeleteFailure_ClearsActiveTasks(t *testing.T) {
+	ctx := context.Background()
+	deleteTaskID := "delete-task-teardown-env-fail"
+	envID := "env-teardown-env-fail"
+	envDBID := uint64(99)
+
+	env := &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envID,
+		SpaceID:       "space-1",
+		Status:        model.StatusStopping,
+		ActiveTasks: model.ActiveTaskSlice{
+			{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
+		},
+	}
+
+	mockEnvStore := new(MockEnvironmentStore)
+	mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+	mockEnvStore.On("Delete", ctx, envDBID).Return(assert.AnError)
+	mockEnvStore.On("Update", ctx, env).Return(nil)
+
+	mockCompStore := new(MockComponentInstanceStore)
+	mockCompStore.On("ListByEnvironment", ctx, envDBID, mock.Anything).Return([]*model.ComponentInstance{}, int64(0), nil)
+
+	mockFastFlow := &MockFastFlowManager{}
+	vars := map[string]interface{}{
+		"environment_id":       envID,
+		"space_id":             "space-1",
+		"teardown_environment": true,
+	}
+
+	OnWorkflowEnd(ctx, deleteTaskID, "success", "", vars, mockEnvStore, mockCompStore, mockFastFlow)
+
+	assert.Equal(t, model.StatusFailed, env.Status)
+	assert.Nil(t, env.ActiveTasks)
+	assert.False(t, mockFastFlow.StartTaskInstanceCalled)
+	mockEnvStore.AssertCalled(t, "Delete", ctx, envDBID)
+	mockEnvStore.AssertCalled(t, "Update", ctx, env)
+}
+
+func TestOnWorkflowEnd_SyncCanceled_ShouldUpdateToFailed(t *testing.T) {
+	ctx := context.Background()
+	syncTaskID := "sync-task-canceled"
+	envID := "env-sync-canceled"
+
+	env := &model.Environment{
+		EnvironmentID: envID,
+		Status:        model.StatusDeploying,
+		ActiveTasks: model.ActiveTaskSlice{
+			{TaskID: syncTaskID, TaskType: model.TaskTypeSync},
+		},
+	}
+
+	mockEnvStore := new(MockEnvironmentStore)
+	mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+	mockEnvStore.On("Update", ctx, env).Return(nil)
+
+	vars := map[string]interface{}{
+		"environment_id": envID,
+		"task_type":      "component_instance",
+	}
+
+	OnWorkflowEnd(ctx, syncTaskID, "canceled", "user canceled", vars, mockEnvStore, nil, nil)
+
+	assert.Equal(t, model.StatusFailed, env.Status)
+	assert.Nil(t, env.ActiveTasks)
+	mockEnvStore.AssertCalled(t, "Update", ctx, env)
+}
+
+func TestOnWorkflowEnd_DeleteCanceled_ShouldNotTriggerSyncOrTeardown(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("delete with next sync task canceled marks failed without starting sync", func(t *testing.T) {
+		deleteTaskID := "delete-task-canceled-sync"
+		envID := "env-delete-canceled-sync"
+		env := &model.Environment{
+			EnvironmentID: envID,
+			Status:        model.StatusDeploying,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
+			},
+		}
+
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockEnvStore.On("Update", ctx, env).Return(nil)
+		mockFastFlow := &MockFastFlowManager{}
+
+		vars := map[string]interface{}{
+			"environment_id":    envID,
+			"next_sync_task_id": "sync-should-not-start",
+		}
+
+		OnWorkflowEnd(ctx, deleteTaskID, "canceled", "user canceled", vars, mockEnvStore, nil, mockFastFlow)
+
+		assert.Equal(t, model.StatusFailed, env.Status)
+		assert.Nil(t, env.ActiveTasks)
+		assert.False(t, mockFastFlow.StartTaskInstanceCalled)
+		mockEnvStore.AssertCalled(t, "Update", ctx, env)
+	})
+
+	t.Run("teardown delete canceled keeps environment and marks failed", func(t *testing.T) {
+		deleteTaskID := "delete-task-canceled-teardown"
+		envID := "env-delete-canceled-teardown"
+		env := &model.Environment{
+			EnvironmentID: envID,
+			Status:        model.StatusStopping,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
+			},
+		}
+
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockEnvStore.On("Update", ctx, env).Return(nil)
+		mockFastFlow := &MockFastFlowManager{}
+
+		vars := map[string]interface{}{
+			"environment_id":       envID,
+			"teardown_environment": true,
+		}
+
+		OnWorkflowEnd(ctx, deleteTaskID, "canceled", "user canceled", vars, mockEnvStore, nil, mockFastFlow)
+
+		assert.Equal(t, model.StatusFailed, env.Status)
+		assert.Nil(t, env.ActiveTasks)
+		assert.False(t, mockFastFlow.StartTaskInstanceCalled)
+		mockEnvStore.AssertCalled(t, "Update", ctx, env)
+		mockEnvStore.AssertNotCalled(t, "Delete")
+	})
+
+	t.Run("rebuild_delete canceled marks failed without resetting or starting sync", func(t *testing.T) {
+		deleteTaskID := "rebuild-delete-canceled"
+		envID := "env-rebuild-canceled"
+		env := &model.Environment{
+			EnvironmentID: envID,
+			Status:        model.StatusDeploying,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: deleteTaskID, TaskType: model.TaskTypeRebuildDelete},
+			},
+		}
+
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockEnvStore.On("Update", ctx, env).Return(nil)
+		mockCompStore := new(MockComponentInstanceStore)
+		mockFastFlow := &MockFastFlowManager{}
+
+		vars := map[string]interface{}{
+			"environment_id":    envID,
+			"next_sync_task_id": "sync-rebuild-should-not-start",
+		}
+
+		OnWorkflowEnd(ctx, deleteTaskID, "canceled", "user canceled", vars, mockEnvStore, mockCompStore, mockFastFlow)
+
+		assert.Equal(t, model.StatusFailed, env.Status)
+		assert.Nil(t, env.ActiveTasks)
+		assert.False(t, mockFastFlow.StartTaskInstanceCalled)
+		mockCompStore.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+		mockEnvStore.AssertCalled(t, "Update", ctx, env)
+	})
+}
+
+type stubNumberingReleaser struct {
+	calls []struct {
+		spaceID  string
+		envID    string
+		operator string
+		reason   string
+	}
+}
+
+func (s *stubNumberingReleaser) ReleaseForEnvironment(
+	_ context.Context,
+	spaceID, envID, operator, reason string,
+) (bool, error) {
+	s.calls = append(s.calls, struct {
+		spaceID  string
+		envID    string
+		operator string
+		reason   string
+	}{spaceID: spaceID, envID: envID, operator: operator, reason: reason})
+	return true, nil
+}
+
+func TestOnWorkflowEnd_TeardownReleasesNumberingOnlyOnSuccess(t *testing.T) {
+	ctx := context.Background()
+
+	origReleaser := OptionalNumberingReleaser
+	defer func() { OptionalNumberingReleaser = origReleaser }()
+
+	t.Run("teardown success releases environment numbering", func(t *testing.T) {
+		releaser := &stubNumberingReleaser{}
+		OptionalNumberingReleaser = releaser
+
+		deleteTaskID := "teardown-release-ok"
+		envID := "env-teardown-num-ok"
+		env := &model.Environment{
+			BaseModel:     model.BaseModel{ID: 42},
+			SpaceID:       "space-sgame",
+			EnvironmentID: envID,
+			Status:        model.StatusStopping,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
+			},
+		}
+
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockEnvStore.On("Delete", ctx, uint64(42)).Return(nil)
+
+		vars := map[string]interface{}{
+			"environment_id":       envID,
+			"teardown_environment": true,
+		}
+
+		OnWorkflowEnd(ctx, deleteTaskID, "success", "", vars, mockEnvStore, nil, nil)
+
+		require.Len(t, releaser.calls, 1)
+		assert.Equal(t, "space-sgame", releaser.calls[0].spaceID)
+		assert.Equal(t, envID, releaser.calls[0].envID)
+		assert.Equal(t, "destroy_teardown", releaser.calls[0].reason)
+	})
+
+	t.Run("teardown failed does not release environment numbering", func(t *testing.T) {
+		releaser := &stubNumberingReleaser{}
+		OptionalNumberingReleaser = releaser
+
+		deleteTaskID := "teardown-release-fail"
+		envID := "env-teardown-num-fail"
+		env := &model.Environment{
+			BaseModel:     model.BaseModel{ID: 43},
+			SpaceID:       "space-sgame",
+			EnvironmentID: envID,
+			Status:        model.StatusStopping,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
+			},
+		}
+
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockEnvStore.On("Update", ctx, env).Return(nil)
+
+		vars := map[string]interface{}{
+			"environment_id":       envID,
+			"teardown_environment": true,
+		}
+
+		OnWorkflowEnd(ctx, deleteTaskID, "failed", "plugin error", vars, mockEnvStore, nil, nil)
+
+		assert.Empty(t, releaser.calls)
+	})
+}
+
+func TestHandleSyncTaskComplete_PendingChangesDeterminesFinalStatus(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("剩余待部署变更大于 0 时置为 out_of_sync", func(t *testing.T) {
+		envID := "env-sync-partial"
+		taskID := "task-sync-partial"
+		env := &model.Environment{
+			BaseModel:     model.BaseModel{ID: 71},
+			EnvironmentID: envID,
+			Status:        model.StatusDeploying,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: taskID, TaskType: model.TaskTypeSync},
+			},
+		}
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockEnvStore.On("Update", ctx, env).Return(nil)
+
+		mockCompStore := new(MockComponentInstanceStore)
+		mockCompStore.On("CountPendingChangesByEnvironment", ctx, uint64(71)).Return(int64(2), nil)
+
+		OnWorkflowEnd(ctx, taskID, "success", "", map[string]interface{}{"environment_id": envID}, mockEnvStore, mockCompStore, nil)
+
+		assert.Equal(t, model.StatusOutOfSync, env.Status)
+		assert.Nil(t, env.ActiveTasks)
+		mockEnvStore.AssertExpectations(t)
+		mockCompStore.AssertExpectations(t)
+	})
+
+	t.Run("剩余待部署变更为 0 时置为 running", func(t *testing.T) {
+		envID := "env-sync-clean"
+		taskID := "task-sync-clean"
+		env := &model.Environment{
+			BaseModel:     model.BaseModel{ID: 72},
+			EnvironmentID: envID,
+			Status:        model.StatusDeploying,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: taskID, TaskType: model.TaskTypeSync},
+			},
+		}
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockEnvStore.On("Update", ctx, env).Return(nil)
+
+		mockCompStore := new(MockComponentInstanceStore)
+		mockCompStore.On("CountPendingChangesByEnvironment", ctx, uint64(72)).Return(int64(0), nil)
+
+		OnWorkflowEnd(ctx, taskID, "success", "", map[string]interface{}{"environment_id": envID}, mockEnvStore, mockCompStore, nil)
+
+		assert.Equal(t, model.StatusRunning, env.Status)
+		assert.Nil(t, env.ActiveTasks)
+		mockEnvStore.AssertExpectations(t)
+		mockCompStore.AssertExpectations(t)
+	})
+
+	t.Run("查询剩余待部署变更失败时保留 deploying 和锁", func(t *testing.T) {
+		envID := "env-sync-err"
+		taskID := "task-sync-err"
+		env := &model.Environment{
+			BaseModel:     model.BaseModel{ID: 73},
+			EnvironmentID: envID,
+			Status:        model.StatusDeploying,
+			ActiveTasks: model.ActiveTaskSlice{
+				{TaskID: taskID, TaskType: model.TaskTypeSync},
+			},
+		}
+		mockEnvStore := new(MockEnvironmentStore)
+		mockEnvStore.On("GetByEnvironmentID", ctx, envID).Return(env, nil)
+		mockCompStore := new(MockComponentInstanceStore)
+		mockCompStore.On("CountPendingChangesByEnvironment", ctx, uint64(73)).Return(int64(0), errors.New("db error"))
+
+		OnWorkflowEnd(ctx, taskID, "success", "", map[string]interface{}{"environment_id": envID}, mockEnvStore, mockCompStore, nil)
+
+		assert.Equal(t, model.StatusDeploying, env.Status)
+		require.Len(t, env.ActiveTasks, 1)
+		assert.Equal(t, taskID, env.ActiveTasks[0].TaskID)
+		mockEnvStore.AssertNotCalled(t, "Update")
+		mockEnvStore.AssertExpectations(t)
+		mockCompStore.AssertExpectations(t)
+	})
 }

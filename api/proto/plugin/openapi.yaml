@@ -44,6 +44,102 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/accounts:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询业务下可用云账号列表（用于组件创建时选择云账号）
+            operationId: PluginResourceService_ListAccounts
+            parameters:
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: string
+                - name: vendor
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListAccountsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/bksops/template-info:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询标准运维(bksops)模板的自定义全局变量，用于 bksops-hook 常量表单渲染
+            operationId: PluginResourceService_GetBkSopsTemplateInfo
+            parameters:
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: string
+                - name: templateId
+                  in: query
+                  schema:
+                    type: string
+                - name: operator
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetBkSopsTemplateInfoResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/plugin-resources/bksops/templates:
+        get:
+            tags:
+                - PluginResourceService
+            description: 查询标准运维(bksops)业务下的流程模板列表，用于 bksops-hook 模板下拉
+            operationId: PluginResourceService_ListBkSopsTemplates
+            parameters:
+                - name: bkBizId
+                  in: query
+                  schema:
+                    type: string
+                - name: templateSource
+                  in: query
+                  schema:
+                    type: string
+                - name: scope
+                  in: query
+                  schema:
+                    type: string
+                - name: operator
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListBkSopsTemplatesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/plugin-resources/cmdb/business-departments:
         get:
             tags:
@@ -313,6 +409,11 @@ paths:
                 - PluginResourceService
             description: 查询云区域列表
             operationId: PluginResourceService_ListRegions
+            parameters:
+                - name: vendor
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -1212,6 +1313,39 @@ components:
                     items:
                         $ref: '#/components/schemas/ComponentActionResult'
             description: BatchExecuteActionResponse 批量执行标准动作响应
+        BkSopsConstant:
+            type: object
+            properties:
+                key:
+                    type: string
+                name:
+                    type: string
+                index:
+                    type: integer
+                    format: int32
+                desc:
+                    type: string
+                sourceType:
+                    type: string
+                customType:
+                    type: string
+            description: BkSopsConstant 标准运维模板自定义全局变量
+        BkSopsTemplate:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                bkBizId:
+                    type: string
+                bkBizName:
+                    type: string
+                creator:
+                    type: string
+                editor:
+                    type: string
+            description: BkSopsTemplate 标准运维流程模板摘要
         BusinessDepartmentInfo:
             type: object
             properties:
@@ -1409,6 +1543,18 @@ components:
                     type: integer
                     format: int32
             description: CircuitBreakerConfig 熔断器配置
+        CloudAccount:
+            type: object
+            properties:
+                accountId:
+                    type: string
+                name:
+                    type: string
+                vendor:
+                    type: string
+                memo:
+                    type: string
+            description: CloudAccount 云账号信息
         CloudRegion:
             type: object
             properties:
@@ -1708,6 +1854,14 @@ components:
                     items:
                         $ref: '#/components/schemas/Plugin'
             description: FindPluginsForComponentResponse 查找可用插件响应
+        GetBkSopsTemplateInfoResponse:
+            type: object
+            properties:
+                constants:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BkSopsConstant'
+            description: GetBkSopsTemplateInfoResponse 查询 bksops 模板全局变量响应
         GetCallStatisticsResponse:
             type: object
             properties:
@@ -1831,6 +1985,25 @@ components:
                 zone:
                     type: string
             description: InstanceMetadata 实例元信息
+        ListAccountsResponse:
+            type: object
+            properties:
+                accounts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CloudAccount'
+                total:
+                    type: integer
+                    format: int32
+            description: ListAccountsResponse 查询云账号列表响应
+        ListBkSopsTemplatesResponse:
+            type: object
+            properties:
+                templates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BkSopsTemplate'
+            description: ListBkSopsTemplatesResponse 查询 bksops 业务模板列表响应
         ListBusinessGroupsResponse:
             type: object
             properties:

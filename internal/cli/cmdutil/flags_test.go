@@ -11,6 +11,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOptionalStringFlag(t *testing.T) {
+	cmd := &cobra.Command{}
+	cmd.Flags().String("status", "", "")
+
+	assert.Nil(t, OptionalStringFlag(cmd, "status"))
+
+	require.NoError(t, cmd.Flags().Set("status", "running"))
+	got := OptionalStringFlag(cmd, "status")
+	require.NotNil(t, got)
+	assert.Equal(t, "running", *got)
+}
+
 func TestAddPaginationFlags(t *testing.T) {
 	cmd := &cobra.Command{}
 	AddPaginationFlags(cmd)

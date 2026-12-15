@@ -874,6 +874,56 @@ func TestSaveCanvas_MissingRequiredInputConfig(t testctx.T) {
 	require.Error(t, err)
 }
 
+// TestSaveCanvas_ResubmitWithoutComponentID_UpdatesInsteadOfDuplicating 验证客户端未回填 component_id 时
+// 重复提交同一个组件，应按组件名匹配到既有实例并更新，而不是重复创建并把先前的实例标记为待删除。
+func TestSaveCanvas_ResubmitWithoutComponentID_UpdatesInsteadOfDuplicating(t testctx.T) {
+	client := e2e.NewClient()
+	ctx := context.Background()
+
+	spaceID := createSpaceForEnv(t)
+	t.Cleanup(func() {
+		_, _ = client.Space.Delete(ctx, spaceID, true)
+	})
+
+	envResp, err := client.Environment.Create(ctx, spaceID, fixtures.NewEnvironmentPayload())
+	require.NoError(t, err)
+	env := getMap(t, envResp.JSON, "environment")
+	envID := getString(t, env, "environmentId")
+	t.Cleanup(func() {
+		_, _ = client.Environment.Delete(ctx, spaceID, envID)
+	})
+
+	templateID := createPublishedTemplate(t, client, spaceID)
+	t.Cleanup(func() {
+		_, _ = client.Component.DeleteTemplate(ctx, templateID)
+	})
+
+	payload := fixtures.NewSaveCanvasPayload([]map[string]interface{}{
+		fixtures.NewCanvasComponentSpec(templateID, "mysql"),
+	})
+
+	firstResp, err := client.Environment.SaveCanvas(ctx, spaceID, envID, payload)
+	require.NoError(t, err)
+	firstSummary := getMap(t, firstResp.JSON, "summary")
+	require.Equal(t, float64(1), toFloat64(firstSummary["createdCount"]))
+
+	// 第二次提交仍不携带 component_id（客户端未回填服务端分配的 ID）
+	secondResp, err := client.Environment.SaveCanvas(ctx, spaceID, envID, payload)
+	require.NoError(t, err)
+
+	secondSummary := getMap(t, secondResp.JSON, "summary")
+	require.Equal(t, float64(0), toFloat64(secondSummary["createdCount"]))
+	require.Equal(t, float64(0), toFloat64(secondSummary["deletedCount"]))
+	require.Equal(t, float64(1), toFloat64(secondSummary["totalCount"]))
+
+	components := getSlice(t, secondResp.JSON, "components")
+	require.Len(t, components, 1)
+	for _, item := range components {
+		component := item.(map[string]interface{})
+		require.NotEqual(t, "remove", component["pendingChangeType"])
+	}
+}
+
 // ==================== Helper Functions ====================
 
 // createPublishedTemplate creates a component template and publishes it.

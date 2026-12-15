@@ -585,7 +585,7 @@ func TestCreateCluster_Success(t *testing.T) {
 		subnetSource := network["subnetSource"].(map[string]interface{})
 		assert.Empty(t, subnetSource["new"])
 		assert.Empty(t, payload["master"])
-		assert.Equal(t, []interface{}{"127.0.0.82"}, payload["nodes"])
+		assert.Equal(t, []interface{}{"198.51.100.23"}, payload["nodes"])
 
 		resp := createClusterAPIResponse{
 			Code:    0,
@@ -743,7 +743,7 @@ func newTestCreateClusterRequest() *CreateClusterRequest {
 		NetworkType:    "overlay",
 		VpcID:          "vpc-faovacc5",
 		Master:         []string{},
-		Nodes:          []string{"127.0.0.82"},
+		Nodes:          []string{"198.51.100.23"},
 		NodeTemplateID: "",
 		ClusterBasicSettings: CreateClusterBasicSettings{
 			OS:                        "img-jebhne9p",

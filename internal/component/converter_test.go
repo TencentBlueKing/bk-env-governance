@@ -6,10 +6,50 @@ import (
 	"testing"
 	"time"
 
-	pb "github.com/Tencent/bk-env-governance/api/proto/component"
-	"github.com/Tencent/bk-env-governance/pkg/store/model"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
+
+	pb "github.com/Tencent/bk-env-governance/api/proto/component"
+	"github.com/Tencent/bk-env-governance/pkg/depgraph"
+	"github.com/Tencent/bk-env-governance/pkg/store/model"
 )
+
+// ==================== proto 依赖转换测试 ====================
+
+func TestConvertProtoDepsToSimpleDeps_Nil(t *testing.T) {
+	if convertProtoDepsToSimpleDeps(nil) != nil {
+		t.Fatal("nil input should return nil")
+	}
+}
+
+func TestConvertProtoDepsToSimpleDeps_Slice(t *testing.T) {
+	got := convertProtoDepsToSimpleDeps([]*pb.ComponentDependency{
+		{ComponentId: "c1", ComponentRef: "r1", IsRequired: true},
+		{ComponentId: "c2", ComponentRef: "r2", IsRequired: false},
+	})
+	if len(got) != 2 {
+		t.Fatalf("len=%d", len(got))
+	}
+	if got[0] != (depgraph.SimpleDependency{ID: "c1", Ref: "r1", Required: true}) {
+		t.Errorf("got %#v", got[0])
+	}
+}
+
+func TestConvertProtoDepsToModelDeps_Nil(t *testing.T) {
+	if convertProtoDepsToModelDeps(nil) != nil {
+		t.Fatal("nil input should return nil")
+	}
+}
+
+func TestConvertProtoDepsToModelDeps_Slice(t *testing.T) {
+	got := convertProtoDepsToModelDeps([]*pb.ComponentDependency{
+		{ComponentId: "c1", ComponentRef: "ref", IsRequired: true},
+	})
+	if len(got) != 1 || got[0].ComponentID != "c1" || got[0].ComponentRef != "ref" || !got[0].IsRequired {
+		t.Fatalf("got %#v", got[0])
+	}
+}
 
 // ==================== JSONToStruct / StructToJSON 测试 ====================
 
@@ -145,21 +185,18 @@ func TestTemplateToProto_WithSchema(t *testing.T) {
 	pb := TemplateToProto(template)
 	if pb == nil {
 		t.Fatal("转换结果不应该为 nil")
-	}
-
-	// 校验 Schema 字段被正确转换
-	if pb.InputSchema == nil {
-		t.Error("InputSchema 不应该为 nil")
-	}
-	if pb.OutputSchema == nil {
-		t.Error("OutputSchema 不应该为 nil")
-	}
-
-	// 校验 InputSchema 内容
-	if pb.InputSchema != nil {
-		m := pb.InputSchema.AsMap()
-		if m["type"] != "object" {
-			t.Errorf("InputSchema type 应该为 object，实际为 %v", m["type"])
+	} else {
+		// 校验 Schema 字段被正确转换
+		if pb.InputSchema == nil {
+			t.Error("InputSchema 不应该为 nil")
+		} else {
+			m := pb.InputSchema.AsMap()
+			if m["type"] != "object" {
+				t.Errorf("InputSchema type 应该为 object，实际为 %v", m["type"])
+			}
+		}
+		if pb.OutputSchema == nil {
+			t.Error("OutputSchema 不应该为 nil")
 		}
 	}
 }
@@ -179,16 +216,77 @@ func TestTemplateToProto_WithoutSchema(t *testing.T) {
 	pb := TemplateToProto(template)
 	if pb == nil {
 		t.Fatal("转换结果不应该为 nil")
-	}
-	if pb.InputSchema != nil {
-		t.Error("未设置 InputSchema 时应该为 nil")
-	}
-	if pb.OutputSchema != nil {
-		t.Error("未设置 OutputSchema 时应该为 nil")
+	} else {
+		if pb.InputSchema != nil {
+			t.Error("未设置 InputSchema 时应该为 nil")
+		}
+		if pb.OutputSchema != nil {
+			t.Error("未设置 OutputSchema 时应该为 nil")
+		}
 	}
 }
 
 // ==================== InstanceToProto 测试 ====================
+
+// TestInstanceToProto_CustomAttributes_WithData 验证实例带属性数据时，
+// InstanceToProto 映射后 proto.GetCustomAttributes() 包含正确的键值。
+func TestInstanceToProto_CustomAttributes_WithData(t *testing.T) {
+	attrsJSON, _ := json.Marshal(map[string]string{"维护者": "张三"})
+	now := time.Now()
+	instance := &model.ComponentInstance{
+		BaseModel:        model.BaseModel{ID: 10},
+		ComponentID:      "c-attr-1",
+		CustomAttributes: model.JSON(attrsJSON),
+	}
+	instance.CreatedAt = now
+	instance.UpdatedAt = now
+
+	result := InstanceToProto(instance)
+	require.NotNil(t, result)
+
+	// CustomAttributes 必须非 nil 且包含正确键值
+	got := result.GetCustomAttributes()
+	require.NotNil(t, got, "带属性的实例，CustomAttributes 不应为 nil")
+	val, ok := got.Fields["维护者"]
+	require.True(t, ok, "应包含键 '维护者'")
+	assert.Equal(t, "张三", val.GetStringValue())
+}
+
+// TestInstanceToProto_CustomAttributes_NullColumn 验证 model.CustomAttributes 为 nil（NULL 列）时，
+// proto.GetCustomAttributes() 为 nil，不得返回空对象，以区分「列缺失」与「主动清空」语义。
+func TestInstanceToProto_CustomAttributes_NullColumn(t *testing.T) {
+	now := time.Now()
+	instance := &model.ComponentInstance{
+		BaseModel:        model.BaseModel{ID: 11},
+		ComponentID:      "c-attr-2",
+		CustomAttributes: nil, // NULL 列
+	}
+	instance.CreatedAt = now
+	instance.UpdatedAt = now
+
+	result := InstanceToProto(instance)
+	require.NotNil(t, result)
+	assert.Nil(t, result.GetCustomAttributes(), "NULL 列应映射为 nil，不得返回非 nil 空 Struct")
+}
+
+// TestInstanceToProto_CustomAttributes_EmptyJSON 验证 model.CustomAttributes 为 `{}`（已主动清空）时，
+// proto.GetCustomAttributes() 非 nil 且 Fields 为空（0 条），与 NULL 语义不同。
+func TestInstanceToProto_CustomAttributes_EmptyJSON(t *testing.T) {
+	now := time.Now()
+	instance := &model.ComponentInstance{
+		BaseModel:        model.BaseModel{ID: 12},
+		ComponentID:      "c-attr-3",
+		CustomAttributes: model.JSON(`{}`),
+	}
+	instance.CreatedAt = now
+	instance.UpdatedAt = now
+
+	result := InstanceToProto(instance)
+	require.NotNil(t, result)
+	got := result.GetCustomAttributes()
+	require.NotNil(t, got, "空 JSON `{}` 应映射为非 nil 空 Struct（不是 nil）")
+	assert.Empty(t, got.Fields, "空 JSON 对象对应的 Struct Fields 应为空（len==0）")
+}
 
 func TestInstanceToProto_Nil(t *testing.T) {
 	result := InstanceToProto(nil)
@@ -239,47 +337,48 @@ func TestInstanceToProto_WithConfigAndValues(t *testing.T) {
 	pb := InstanceToProto(instance)
 	if pb == nil {
 		t.Fatal("转换结果不应该为 nil")
-	}
-	if pb.ComponentRef != "" {
-		t.Errorf("实例级 component_ref 不应再对外暴露，实际为 %q", pb.ComponentRef)
-	}
-
-	// 校验 InputConfig 转换
-	if pb.InputConfig == nil {
-		t.Error("InputConfig 不应该为 nil")
 	} else {
-		m := pb.InputConfig.AsMap()
-		if m["version"] != "8.0" {
-			t.Errorf("InputConfig version 应该为 8.0，实际为 %v", m["version"])
+		if pb.ComponentRef != "" {
+			t.Errorf("实例级 component_ref 不应再对外暴露，实际为 %q", pb.ComponentRef)
 		}
-	}
 
-	// 校验 OutputValues 转换
-	if pb.OutputValues == nil {
-		t.Error("OutputValues 不应该为 nil")
-	} else {
-		m := pb.OutputValues.AsMap()
-		if m["host"] != "mysql.svc.cluster.local" {
-			t.Errorf("OutputValues host 应该为 mysql.svc.cluster.local，实际为 %v", m["host"])
-		}
-		if m["port"] != float64(3306) {
-			t.Errorf("OutputValues port 应该为 3306，实际为 %v", m["port"])
-		}
-		for _, key := range []string{"manage_type", "provider", "task_status"} {
-			if _, ok := m[key]; ok {
-				t.Errorf("OutputValues 不应包含内部字段 %s", key)
+		// 校验 InputConfig 转换
+		if pb.InputConfig == nil {
+			t.Error("InputConfig 不应该为 nil")
+		} else {
+			m := pb.InputConfig.AsMap()
+			if m["version"] != "8.0" {
+				t.Errorf("InputConfig version 应该为 8.0，实际为 %v", m["version"])
 			}
 		}
-	}
 
-	// 校验 EnvironmentID 转换
-	if pb.EnvironmentId != "100" {
-		t.Errorf("EnvironmentId 应该为 '100'，实际为 '%s'", pb.EnvironmentId)
-	}
+		// 校验 OutputValues 转换
+		if pb.OutputValues == nil {
+			t.Error("OutputValues 不应该为 nil")
+		} else {
+			m := pb.OutputValues.AsMap()
+			if m["host"] != "mysql.svc.cluster.local" {
+				t.Errorf("OutputValues host 应该为 mysql.svc.cluster.local，实际为 %v", m["host"])
+			}
+			if m["port"] != float64(3306) {
+				t.Errorf("OutputValues port 应该为 3306，实际为 %v", m["port"])
+			}
+			for _, key := range []string{"manage_type", "provider", "task_status"} {
+				if _, ok := m[key]; ok {
+					t.Errorf("OutputValues 不应包含内部字段 %s", key)
+				}
+			}
+		}
 
-	// 校验 StatusMessage 映射
-	if pb.StatusMessage != "plugin API call failed: timeout" {
-		t.Errorf("StatusMessage 应该为 'plugin API call failed: timeout'，实际为 '%s'", pb.StatusMessage)
+		// 校验 EnvironmentID 转换
+		if pb.EnvironmentId != "100" {
+			t.Errorf("EnvironmentId 应该为 '100'，实际为 '%s'", pb.EnvironmentId)
+		}
+
+		// 校验 StatusMessage 映射
+		if pb.StatusMessage != "plugin API call failed: timeout" {
+			t.Errorf("StatusMessage 应该为 'plugin API call failed: timeout'，实际为 '%s'", pb.StatusMessage)
+		}
 	}
 }
 
@@ -297,12 +396,13 @@ func TestInstanceToProto_WithoutConfigAndValues(t *testing.T) {
 	pb := InstanceToProto(instance)
 	if pb == nil {
 		t.Fatal("转换结果不应该为 nil")
-	}
-	if pb.InputConfig != nil {
-		t.Error("未设置 InputConfig 时应该为 nil")
-	}
-	if pb.OutputValues != nil {
-		t.Error("未设置 OutputValues 时应该为 nil")
+	} else {
+		if pb.InputConfig != nil {
+			t.Error("未设置 InputConfig 时应该为 nil")
+		}
+		if pb.OutputValues != nil {
+			t.Error("未设置 OutputValues 时应该为 nil")
+		}
 	}
 }
 
@@ -338,30 +438,31 @@ func TestInstanceToProto_WithDependencies(t *testing.T) {
 	pb := InstanceToProto(instance)
 	if pb == nil {
 		t.Fatal("转换结果不应该为 nil")
-	}
-	if pb.ComponentRef != "" {
-		t.Errorf("实例级 component_ref 不应再对外暴露，实际为 %q", pb.ComponentRef)
-	}
-	if pb.Dependencies == nil {
-		t.Fatal("Dependencies 不应该为 nil")
-	}
-	if len(pb.Dependencies) != 2 {
-		t.Fatalf("应该有 2 个依赖，实际有 %d 个", len(pb.Dependencies))
-	}
-	if pb.Dependencies[0].ComponentId != "cmp-dep-mysql" {
-		t.Errorf("第一个依赖 ComponentId 应该为 cmp-dep-mysql，实际为 %s", pb.Dependencies[0].ComponentId)
-	}
-	if pb.Dependencies[0].ComponentRef != "mysql" {
-		t.Errorf("第一个依赖 ComponentRef 应该为 mysql，实际为 %s", pb.Dependencies[0].ComponentRef)
-	}
-	if !pb.Dependencies[0].IsRequired {
-		t.Error("第一个依赖 IsRequired 应该为 true")
-	}
-	if pb.Dependencies[1].ComponentId != "cmp-dep-redis" {
-		t.Errorf("第二个依赖 ComponentId 应该为 cmp-dep-redis，实际为 %s", pb.Dependencies[1].ComponentId)
-	}
-	if pb.Dependencies[1].IsRequired {
-		t.Error("第二个依赖 IsRequired 应该为 false")
+	} else {
+		if pb.ComponentRef != "" {
+			t.Errorf("实例级 component_ref 不应再对外暴露，实际为 %q", pb.ComponentRef)
+		}
+		if pb.Dependencies == nil {
+			t.Fatal("Dependencies 不应该为 nil")
+		}
+		if len(pb.Dependencies) != 2 {
+			t.Fatalf("应该有 2 个依赖，实际有 %d 个", len(pb.Dependencies))
+		}
+		if pb.Dependencies[0].ComponentId != "cmp-dep-mysql" {
+			t.Errorf("第一个依赖 ComponentId 应该为 cmp-dep-mysql，实际为 %s", pb.Dependencies[0].ComponentId)
+		}
+		if pb.Dependencies[0].ComponentRef != "mysql" {
+			t.Errorf("第一个依赖 ComponentRef 应该为 mysql，实际为 %s", pb.Dependencies[0].ComponentRef)
+		}
+		if !pb.Dependencies[0].IsRequired {
+			t.Error("第一个依赖 IsRequired 应该为 true")
+		}
+		if pb.Dependencies[1].ComponentId != "cmp-dep-redis" {
+			t.Errorf("第二个依赖 ComponentId 应该为 cmp-dep-redis，实际为 %s", pb.Dependencies[1].ComponentId)
+		}
+		if pb.Dependencies[1].IsRequired {
+			t.Error("第二个依赖 IsRequired 应该为 false")
+		}
 	}
 }
 
@@ -379,9 +480,10 @@ func TestInstanceToProto_WithNilDependencies(t *testing.T) {
 	pb := InstanceToProto(instance)
 	if pb == nil {
 		t.Fatal("转换结果不应该为 nil")
-	}
-	if pb.Dependencies != nil {
-		t.Errorf("未设置 Dependencies 时应该为 nil，实际长度为 %d", len(pb.Dependencies))
+	} else {
+		if pb.Dependencies != nil {
+			t.Errorf("未设置 Dependencies 时应该为 nil，实际长度为 %d", len(pb.Dependencies))
+		}
 	}
 }
 
@@ -489,7 +591,7 @@ func TestDependenciesToProto_WithMappings_MappingsIgnored(t *testing.T) {
 			Mappings: []model.DependencyMapping{
 				{
 					TargetField:      "db_host",
-					SourceExpression: "${mysql.host}",
+					SourceExpression: "{{ .mysql.host }}",
 				},
 			},
 		},
@@ -555,9 +657,10 @@ func TestTemplatesToProto_AndInstancesToProto(t *testing.T) {
 	envID := uint64(5)
 	insts := []*model.ComponentInstance{
 		{BaseModel: model.BaseModel{ID: 2}, ComponentID: "c1", Name: "i1", EnvironmentID: &envID},
+		nil,
 	}
 	pbins := InstancesToProto(insts)
-	if len(pbins) != 1 || pbins[0].ComponentId != "c1" {
+	if len(pbins) != 2 || pbins[0].ComponentId != "c1" || pbins[1] != nil {
 		t.Fatalf("instances: %#v", pbins)
 	}
 }
@@ -579,4 +682,23 @@ func TestInstanceTypesProtoToJSON_AndJSONToInstanceTypesProto(t *testing.T) {
 	if _, err := JSONToInstanceTypesProto(model.JSON(`{"x":123}`)); err == nil {
 		t.Fatal("invalid inner expected error")
 	}
+}
+
+func TestInstanceTypesJSONRoundTrip_KeepsCustomActions(t *testing.T) {
+	j, err := InstanceTypesProtoToJSON(map[string]*pb.InstanceTypeDefinition{
+		"managed": {Lifecycle: &pb.InstanceLifecycle{
+			CustomActions: []*pb.CustomAction{
+				{Name: "truncate", ApplicableStatus: []string{"running"}, TimeoutSeconds: 1800},
+			},
+		}},
+	})
+	require.NoError(t, err)
+
+	back, err := JSONToInstanceTypesProto(j)
+	require.NoError(t, err)
+	actions := back["managed"].GetLifecycle().GetCustomActions()
+	require.Len(t, actions, 1)
+	assert.Equal(t, "truncate", actions[0].GetName())
+	assert.Equal(t, []string{"running"}, actions[0].GetApplicableStatus())
+	assert.Equal(t, int32(1800), actions[0].GetTimeoutSeconds())
 }

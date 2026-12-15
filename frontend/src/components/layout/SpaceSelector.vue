@@ -8,18 +8,26 @@
     @toggle="isPopoverOpen = !isPopoverOpen"
   >
     <template #trigger>
-      <span class="flex items-center cursor-pointer text-[#eaebf0] text-[14px] font-bold">
+      <span
+        class="inline-flex items-center gap-1.5 h-[30px] px-2.5 rounded-[2px] bg-[#243147] border border-[#314059] hover:border-primary transition-colors cursor-pointer text-white text-[12px] font-medium min-w-0"
+      >
         <Loading
-          class="mr-[5px]"
-          color="#182132"
+          color="#243147"
           :loading="loading"
           :opacity="1"
           size="small"
           :z-index="100"
         >
-          <span>{{ currentSpaceName }}</span>
+          <span
+            class="block max-w-[180px] truncate"
+            :title="currentSpaceName"
+          >
+            {{ currentSpaceName }}
+          </span>
         </Loading>
-        <AngleDownFill :class="['ml-[5px] transition-transform', isPopoverOpen ? '' : 'rotate-180']" />
+        <AngleDownFill
+          :class="['text-[10px] text-[#9bb0d1] transition-transform', isPopoverOpen ? '' : 'rotate-180']"
+        />
       </span>
     </template>
     <Select.Option

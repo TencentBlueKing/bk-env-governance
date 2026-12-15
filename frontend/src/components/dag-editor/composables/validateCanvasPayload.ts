@@ -116,6 +116,14 @@ function formatAjvErrors(
       message = i18n.global.t('字段类型错误', { field: fieldTitle, type: err.params?.type });
     } else if (err.keyword === 'enum') {
       message = i18n.global.t('字段值不在允许范围内', { field: fieldTitle });
+    } else if (err.keyword === 'pattern') {
+      message = `${fieldTitle}: ${i18n.global.t('格式不正确')}`;
+    } else if (err.keyword === 'format') {
+      const fmt = String(err.params?.format || '');
+      const fmtLabel = fmt === 'ipv4' ? 'IPv4 地址' : fmt === 'uri' ? '合法 URL' : fmt;
+      message = `${fieldTitle}: ${i18n.global.t('格式不正确')}（需为 ${fmtLabel}）`;
+    } else if (err.keyword === 'minimum' || err.keyword === 'maximum') {
+      message = `${fieldTitle}: ${i18n.global.t('数值超出允许范围')}`;
     }
 
     return { componentIndex, componentName, field, fieldTitle, message };

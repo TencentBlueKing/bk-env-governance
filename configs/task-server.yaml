@@ -55,12 +55,17 @@ database:
   host: mysql
   port: 3306
   username: root
-  password: ""
+  password: bk_env_governance
   database: bk_env_governance
   charset: utf8mb4
   max_idle_conns: 10
   max_open_conns: 100
   conn_max_lifetime: 1h
+
+# 策略 x-secret 字段解密配置，须与 environment-server 的 encrypt 一致
+encrypt:
+  algorithm: ""
+  key: ""
 
 log:
   level: info

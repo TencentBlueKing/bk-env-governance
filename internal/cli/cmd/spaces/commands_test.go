@@ -2,10 +2,13 @@
 package spaces
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +16,12 @@ import (
 
 	"github.com/Tencent/bk-env-governance/internal/cli/cmd/testutil"
 )
+
+func jwtWithUsername(username string) string {
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`))
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"username":"` + username + `"}`))
+	return header + "." + payload + ".sig"
+}
 
 // TestGetCmd_ListSpaces_RendersTableAndEncodesQuery verifies list requests
 // encode filters and render tables.
@@ -146,6 +155,7 @@ func TestCreateCmd_CreateSpace_PostsJSONAndPrintsJSON(t *testing.T) {
 	cmd := newCreateCmd()
 	testutil.AddGlobalFlags(cmd)
 	require.NoError(t, cmd.Flags().Set("server", srv.URL))
+	require.NoError(t, cmd.Flags().Set("token", jwtWithUsername("alice")))
 	require.NoError(t, cmd.Flags().Set("output", "json"))
 	require.NoError(t, cmd.Flags().Set("name", "sp-a"))
 	require.NoError(t, cmd.Flags().Set("display-name", "Space A"))
@@ -161,8 +171,63 @@ func TestCreateCmd_CreateSpace_PostsJSONAndPrintsJSON(t *testing.T) {
 	assert.Equal(t, "Space A", gotBody["displayName"])
 	assert.Equal(t, "space desc", gotBody["description"])
 	assert.EqualValues(t, 2001, gotBody["bkBizId"])
+	assert.Equal(t, []interface{}{"alice"}, gotBody["managers"])
 	assert.Contains(t, stdout, `"space"`)
 	assert.Contains(t, stdout, `"name": "sp-a"`)
+}
+
+func TestCreateCmd_CreateSpace_YAMLWithoutManagersDefaultsCreator(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	var gotBody map[string]interface{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(body, &gotBody))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"space":{"name":"from-yaml"}}}`))
+	}))
+	defer srv.Close()
+
+	path := filepath.Join(t.TempDir(), "space.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("name: from-yaml\ndisplayName: From YAML\nbkBizId: 2001\n"), 0o600))
+
+	cmd := newCreateCmd()
+	testutil.AddGlobalFlags(cmd)
+	require.NoError(t, cmd.Flags().Set("server", srv.URL))
+	require.NoError(t, cmd.Flags().Set("token", jwtWithUsername("alice")))
+	require.NoError(t, cmd.Flags().Set("file", path))
+
+	_, _, err := testutil.ExecuteCommand(t, cmd, nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, []interface{}{"alice"}, gotBody["managers"])
+}
+
+func TestCreateCmd_CreateSpace_YAMLKeepsExplicitManagers(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	var gotBody map[string]interface{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(body, &gotBody))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"space":{"name":"from-yaml"}}}`))
+	}))
+	defer srv.Close()
+
+	path := filepath.Join(t.TempDir(), "space.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("name: from-yaml\nbkBizId: 2001\nmanagers:\n  - bob\n"), 0o600))
+
+	cmd := newCreateCmd()
+	testutil.AddGlobalFlags(cmd)
+	require.NoError(t, cmd.Flags().Set("server", srv.URL))
+	require.NoError(t, cmd.Flags().Set("token", jwtWithUsername("alice")))
+	require.NoError(t, cmd.Flags().Set("file", path))
+
+	_, _, err := testutil.ExecuteCommand(t, cmd, nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, []interface{}{"bob"}, gotBody["managers"])
 }
 
 // TestCreateCmd_CreateSpace_RequiresBkBizID verifies create requires a business ID.
@@ -178,6 +243,55 @@ func TestCreateCmd_CreateSpace_RequiresBkBizID(t *testing.T) {
 	_, stderr, err := testutil.ExecuteCommand(t, cmd, nil, "")
 	require.Error(t, err)
 	assert.Contains(t, stderr, "--bk-biz-id is required and must be greater than 0")
+}
+
+func TestCreateCmd_CreateSpace_SupportsTypeManagersAndBcsProjectFlags(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	var gotBody map[string]interface{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(body, &gotBody))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"space":{"name":"sp-full"}}}`))
+	}))
+	defer srv.Close()
+
+	cmd := newCreateCmd()
+	testutil.AddGlobalFlags(cmd)
+	require.NoError(t, cmd.Flags().Set("server", srv.URL))
+	require.NoError(t, cmd.Flags().Set("token", jwtWithUsername("alice")))
+	require.NoError(t, cmd.Flags().Set("name", "sp-full"))
+	require.NoError(t, cmd.Flags().Set("display-name", "Full Space"))
+	require.NoError(t, cmd.Flags().Set("bk-biz-id", "2001"))
+	require.NoError(t, cmd.Flags().Set("type", "team"))
+	require.NoError(t, cmd.Flags().Set("managers", "bob,charlie,bob"))
+	require.NoError(t, cmd.Flags().Set("bcs-project-code", "bkenv-proj"))
+
+	_, _, err := testutil.ExecuteCommand(t, cmd, nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]interface{}{"type": "team"}, gotBody["labels"])
+	assert.Equal(t, []interface{}{"bob", "charlie"}, gotBody["managers"])
+	assert.Equal(t, map[string]interface{}{
+		"sourceType":  "bind",
+		"projectCode": "bkenv-proj",
+	}, gotBody["bcsProject"])
+}
+
+func TestCreateCmd_CreateSpace_ValidatesTypeAndBcsFlags(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	cmd := newCreateCmd()
+	testutil.AddGlobalFlags(cmd)
+	require.NoError(t, cmd.Flags().Set("server", "http://example.invalid"))
+	require.NoError(t, cmd.Flags().Set("name", "sp-a"))
+	require.NoError(t, cmd.Flags().Set("bk-biz-id", "2001"))
+	require.NoError(t, cmd.Flags().Set("type", "invalid"))
+
+	_, stderr, err := testutil.ExecuteCommand(t, cmd, nil, "")
+	require.Error(t, err)
+	assert.Contains(t, stderr, "invalid --type")
 }
 
 // TestDeleteCmd_AbortWithoutForce_DoesNotCallServer verifies delete aborts

@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/Tencent/bk-env-governance/pkg/log"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 	componentstore "github.com/Tencent/bk-env-governance/pkg/store/component"
 	"github.com/Tencent/bk-env-governance/pkg/store/environment"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
@@ -19,11 +21,47 @@ type TaskStarter interface {
 	StartTaskInstance(ctx context.Context, dagInsID string) error
 }
 
+type taskStartReconciler interface {
+	GetTaskStatus(ctx context.Context, taskID string) (string, error)
+	CancelInitTask(ctx context.Context, taskID string) error
+}
+
 // TestOnEndRecorder is set by tests to record OnWorkflowEnd invocations.
 // It must not be set in production.
 var TestOnEndRecorder func(taskID string, status string, reason string)
 
-const nextSyncTaskIDVar = "next_sync_task_id"
+const (
+	nextSyncTaskIDVar      = "next_sync_task_id"
+	teardownEnvironmentVar = "teardown_environment"
+)
+
+func isUnsuccessfulWorkflowStatus(status string) bool {
+	terminal, successful := environment.TaskOutcome(status)
+	return terminal && !successful
+}
+
+func isSuccessfulWorkflowStatus(status string) bool {
+	_, successful := environment.TaskOutcome(status)
+	return successful
+}
+
+// SpaceEnvironmentCounter adjusts space.environment_count after teardown deletes an environment.
+type SpaceEnvironmentCounter interface {
+	IncrementEnvironmentCountBySpaceID(ctx context.Context, spaceID string, delta int) error
+}
+
+// EnvironmentNumberingReleaser 在环境彻底销毁后释放并归档该环境的活跃编号绑定（进入冷却期）。
+type EnvironmentNumberingReleaser interface {
+	ReleaseForEnvironment(ctx context.Context, spaceID, envID, operator, reason string) (bool, error)
+}
+
+// OptionalSpaceCounter is set by task-server wiring for teardown environment count updates.
+// Nil is safe (count adjustment is skipped with a warning).
+var OptionalSpaceCounter SpaceEnvironmentCounter
+
+// OptionalNumberingReleaser is set by task-server wiring for teardown environment numbering release.
+// Nil is safe (numbering release is skipped).
+var OptionalNumberingReleaser EnvironmentNumberingReleaser
 
 // OnWorkflowEnd is called when a component_instance workflow reaches an end state (success, failed, or finished).
 // taskID must match ActiveTasks[].TaskID (API task_id). For the develop engine this is the business task id
@@ -49,13 +87,14 @@ func OnWorkflowEnd(
 	logger.Info("component_instance workflow ended",
 		zap.String("taskID", taskID),
 		zap.String("status", status),
-		zap.String("reason", reason),
-		zap.Any("vars", vars))
+		zap.String("environment_id", stringFromVar(vars, "environment_id")),
+		zap.String("sync_task_id", stringFromVar(vars, nextSyncTaskIDVar)))
 	if TestOnEndRecorder != nil {
 		TestOnEndRecorder(taskID, status, reason)
 	}
 
-	if envStore == nil || vars == nil {
+	terminal, successful := environment.TaskOutcome(status)
+	if envStore == nil || vars == nil || !terminal {
 		return
 	}
 	envIDStr := stringFromVar(vars, "environment_id")
@@ -72,39 +111,71 @@ func OnWorkflowEnd(
 	}
 
 	// Find current task type from ActiveTasks (do not modify ActiveTasks)
-	currentTaskType := findTaskType(env.ActiveTasks, taskID)
-	if currentTaskType == "" {
+	var owner *model.ActiveTask
+	for _, task := range env.ActiveTasks {
+		if task.TaskID == taskID {
+			owner = &task
+			break
+		}
+	}
+	if owner == nil {
 		logger.Warn("task not found in ActiveTasks",
 			zap.String("task_id", taskID),
 			zap.String("environment_id", envIDStr))
 		return
 	}
 
+	current := *env
 	var nextTaskToStart string
 
 	// Update environment status based on task type and status
-	switch currentTaskType {
+	switch owner.TaskType {
 	case model.TaskTypeDelete:
-		nextTaskToStart = handleDeleteTaskComplete(ctx, logger, env, status, vars, componentInstanceStore)
+		nextTaskToStart = handleDeleteTaskComplete(ctx, logger, &current, status, vars, componentInstanceStore)
+		if successful && boolFromVar(vars, teardownEnvironmentVar) {
+			deleteEnvironmentAfterTeardown(ctx, logger, envStore, env, owner)
+			return
+		}
 	case model.TaskTypeRebuildDelete:
-		nextTaskToStart = handleRebuildDeleteTaskComplete(ctx, logger, env, status, vars, componentInstanceStore)
+		nextTaskToStart = handleRebuildDeleteTaskComplete(ctx, logger, &current, status, vars, componentInstanceStore)
 	case model.TaskTypeSync:
-		handleSyncTaskComplete(logger, env, status)
+		current.ActiveTasks = nil
 	default:
-		logger.Warn("unknown task type", zap.String("task_type", currentTaskType))
+		logger.Warn("unknown task type", zap.String("task_type", owner.TaskType))
+		return
+	}
+
+	if nextTaskToStart != "" {
+		now := time.Now().UTC()
+		current.ActiveTasks[0].AcquiredAt = &now
+		current.ActiveTasks[0].FallbackStatus = model.StatusFailed
+	} else if owner.TaskType != model.TaskTypeRebuildDelete || !successful {
+		var countPending func(context.Context, uint64) (int64, error)
+		if componentInstanceStore != nil {
+			countPending = componentInstanceStore.CountPendingChangesByEnvironment
+		}
+		nextStatus, err := environment.TerminalStatus(ctx, env, status, countPending)
+		if err != nil {
+			logger.Warn("failed to count pending changes after environment task",
+				zap.String("environment_id", envIDStr), zap.Error(err))
+			return
+		}
+		current.Status, current.ActiveTasks = nextStatus, nil
+	} else {
 		return
 	}
 
 	// Persist environment state before starting follow-up tasks so later callbacks observe
 	// the new active task set instead of stale transitional metadata.
-	if err := envStore.Update(ctx, env); err != nil {
+	won, err := envStore.TransitionActiveTask(ctx, envIDStr, env.Status, owner, current.Status, current.ActiveTasks)
+	if err != nil {
 		logger.Error("failed to update environment",
 			zap.Error(err),
 			zap.String("environment_id", envIDStr))
 		return
 	}
 
-	if nextTaskToStart == "" || taskStarter == nil {
+	if !won || nextTaskToStart == "" || taskStarter == nil {
 		return
 	}
 
@@ -112,13 +183,21 @@ func OnWorkflowEnd(
 		logger.Error("failed to start follow-up task",
 			zap.String("task_id", nextTaskToStart),
 			zap.String("environment_id", envIDStr),
-			zap.Error(err))
-		env.Status = model.StatusFailed
-		env.ActiveTasks = nil
-		if updateErr := envStore.Update(ctx, env); updateErr != nil {
-			logger.Error("failed to update environment after follow-up task start failure",
-				zap.Error(updateErr),
-				zap.String("environment_id", envIDStr))
+			zap.String("error", redact.SafeErrorMessage(err)))
+		reconciler, ok := taskStarter.(taskStartReconciler)
+		if !ok {
+			// 无法查证时保留后续任务锁，由读取对账处理。
+			return
+		}
+		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if environment.ReconcileTaskStart(recoveryCtx, nextTaskToStart,
+			reconciler.GetTaskStatus, reconciler.CancelInitTask) == environment.StartInitCanceled {
+			if _, err := envStore.TransitionActiveTask(recoveryCtx, envIDStr, current.Status,
+				&current.ActiveTasks[0], model.StatusFailed, nil); err != nil {
+				logger.Error("failed to release canceled follow-up task",
+					zap.String("task_id", nextTaskToStart), zap.Error(err))
+			}
 		}
 	}
 }
@@ -126,6 +205,7 @@ func OnWorkflowEnd(
 // handleDeleteTaskComplete handles the completion of a delete task.
 // If delete failed: always mark environment as failed regardless of sync task existence.
 // If delete succeeded and there's a sync task in ActiveTasks: triggers the sync task.
+// If delete succeeded with teardown_environment: cleanup all env component rows (caller deletes env).
 // If delete succeeded, environment status is stopping and no sync task exists: updates status to undeployed.
 func handleDeleteTaskComplete(
 	ctx context.Context,
@@ -135,16 +215,26 @@ func handleDeleteTaskComplete(
 	vars map[string]interface{},
 	componentInstanceStore componentstore.ComponentInstanceStore,
 ) string {
-	// If delete task failed, mark environment as failed regardless of sync task existence.
-	// Do not trigger sync task when delete has failed.
-	if status == "failed" {
+	// If delete task failed or was canceled, mark environment as failed regardless of sync task existence.
+	// Do not trigger sync task or teardown when delete did not succeed.
+	if isUnsuccessfulWorkflowStatus(status) {
 		// Deploy flow may partially succeed before one delete step fails.
 		// Clean up instances already transitioned to undeployed so they do not linger forever.
 		cleanupRemovedComponentsAfterDelete(ctx, logger, env, componentInstanceStore)
-		logger.Info("delete task failed, updating environment status to failed",
+		logger.Info("delete task failed or canceled, updating environment status to failed",
+			zap.String("task_status", status),
 			zap.String("old_status", env.Status))
 		env.Status = model.StatusFailed
 		env.ActiveTasks = nil
+		return ""
+	}
+
+	// DestroyEnvironment teardown: cleanup residual component rows; caller deletes the environment.
+	if boolFromVar(vars, teardownEnvironmentVar) {
+		cleanupAllEnvironmentComponentRows(ctx, logger, env, componentInstanceStore)
+		env.ActiveTasks = nil
+		logger.Info("delete task completed with teardown_environment, environment will be deleted",
+			zap.String("environment_id", env.EnvironmentID))
 		return ""
 	}
 
@@ -183,6 +273,99 @@ func handleDeleteTaskComplete(
 		env.ActiveTasks = nil
 	}
 	return ""
+}
+
+func deleteEnvironmentAfterTeardown(
+	ctx context.Context,
+	logger log.Logger,
+	envStore environment.EnvironmentStore,
+	env *model.Environment,
+	owner *model.ActiveTask,
+) {
+	if envStore == nil || env == nil {
+		return
+	}
+	spaceID := env.SpaceID
+	envID := env.EnvironmentID
+	deleted, err := envStore.DeleteWithActiveTask(ctx, envID, env.Status, owner)
+	if err != nil {
+		logger.Error("failed to delete environment after teardown",
+			zap.Error(err),
+			zap.String("environment_id", envID))
+		// Component rows may already be cleaned; clear ActiveTasks so Destroy can be retried.
+		_, updateErr := envStore.TransitionActiveTask(ctx, envID, env.Status, owner, model.StatusFailed, nil)
+		if updateErr != nil {
+			logger.Error("failed to clear active tasks after teardown env delete failure",
+				zap.Error(updateErr),
+				zap.String("environment_id", envID))
+		}
+		return
+	}
+	if !deleted {
+		return
+	}
+	logger.Info("environment deleted after teardown",
+		zap.String("environment_id", envID),
+		zap.String("space_id", spaceID))
+	if OptionalNumberingReleaser != nil {
+		if _, err := OptionalNumberingReleaser.ReleaseForEnvironment(
+			ctx, spaceID, envID, "system", "destroy_teardown",
+		); err != nil {
+			logger.Warn("failed to release environment numbering after teardown",
+				zap.String("space_id", spaceID),
+				zap.String("environment_id", envID),
+				zap.String("error", redact.SafeErrorMessage(err)))
+		}
+	}
+	if OptionalSpaceCounter == nil {
+		logger.Warn("space environment count not adjusted: OptionalSpaceCounter is nil",
+			zap.String("space_id", spaceID),
+			zap.String("environment_id", envID))
+		return
+	}
+	if err := OptionalSpaceCounter.IncrementEnvironmentCountBySpaceID(ctx, spaceID, -1); err != nil {
+		logger.Warn("failed to decrement space environment count after teardown",
+			zap.String("space_id", spaceID),
+			zap.String("environment_id", envID),
+			zap.String("error", redact.SafeErrorMessage(err)))
+	}
+}
+
+// cleanupAllEnvironmentComponentRows deletes all remaining environment-scoped component rows.
+func cleanupAllEnvironmentComponentRows(
+	ctx context.Context,
+	logger log.Logger,
+	env *model.Environment,
+	componentInstanceStore componentstore.ComponentInstanceStore,
+) {
+	if componentInstanceStore == nil || env == nil {
+		return
+	}
+	instances, _, err := componentInstanceStore.ListByEnvironment(ctx, env.ID, &componentstore.ListOptions{
+		Page:     1,
+		PageSize: 10000,
+	})
+	if err != nil {
+		logger.Warn("failed to list component instances for teardown cleanup",
+			zap.String("environment_id", env.EnvironmentID),
+			zap.Error(err))
+		return
+	}
+	for _, inst := range instances {
+		if inst == nil {
+			continue
+		}
+		if err := componentInstanceStore.Delete(ctx, inst.ID); err != nil {
+			logger.Warn("failed to cleanup component instance during teardown",
+				zap.String("environment_id", env.EnvironmentID),
+				zap.String("component_id", inst.ComponentID),
+				zap.Error(err))
+			continue
+		}
+		logger.Info("cleaned up component instance during teardown",
+			zap.String("environment_id", env.EnvironmentID),
+			zap.String("component_id", inst.ComponentID))
+	}
 }
 
 // cleanupRemovedComponentsAfterDelete physically deletes component instance rows that are
@@ -234,25 +417,10 @@ func cleanupRemovedComponentsAfterDelete(
 	}
 }
 
-// handleSyncTaskComplete handles the completion of a sync task.
-// If task failed, updates environment status to failed.
-// If task succeeded, updates environment status to running.
-func handleSyncTaskComplete(logger log.Logger, env *model.Environment, status string) {
-	switch status {
-	case "failed":
-		logger.Info("sync task failed, updating environment status to failed")
-		env.Status = model.StatusFailed
-	case "success":
-		logger.Info("sync task succeeded, updating environment status to running")
-		env.Status = model.StatusRunning
-	}
-	env.ActiveTasks = nil
-}
-
 // handleRebuildDeleteTaskComplete handles the completion of a rebuild_delete task.
 // On success: resets all component instances to HasPendingChanges=true,
 // PendingChangeType="add", then triggers the sync task.
-// On failure: marks the environment as failed.
+// On failure or cancellation: marks the environment as failed.
 func handleRebuildDeleteTaskComplete(
 	ctx context.Context,
 	logger log.Logger,
@@ -261,8 +429,9 @@ func handleRebuildDeleteTaskComplete(
 	vars map[string]interface{},
 	componentInstanceStore componentstore.ComponentInstanceStore,
 ) string {
-	if status == "failed" {
-		logger.Info("rebuild_delete task failed, updating environment status to failed",
+	if isUnsuccessfulWorkflowStatus(status) {
+		logger.Info("rebuild_delete task failed or canceled, updating environment status to failed",
+			zap.String("task_status", status),
 			zap.String("environment_id", env.EnvironmentID))
 		env.Status = model.StatusFailed
 		env.ActiveTasks = nil
@@ -368,5 +537,24 @@ func stringFromVar(vars map[string]interface{}, key string) string {
 		return strconv.FormatInt(s, 10)
 	default:
 		return fmt.Sprint(v)
+	}
+}
+
+func boolFromVar(vars map[string]interface{}, key string) bool {
+	if vars == nil {
+		return false
+	}
+	v, ok := vars[key]
+	if !ok || v == nil {
+		return false
+	}
+	switch b := v.(type) {
+	case bool:
+		return b
+	case string:
+		parsed, err := strconv.ParseBool(b)
+		return err == nil && parsed
+	default:
+		return false
 	}
 }

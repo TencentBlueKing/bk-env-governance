@@ -4,6 +4,7 @@
       <div class="flex-1 flex flex-col min-h-0 p-0">
         <DagEditorSection
           ref="dagSectionRef"
+          :bcs-project-code="env?.bcsProjectCode"
           :bk-biz-id="space?.bkBizId"
           :environment-id="envId"
           :readonly="!canUserEdit"
@@ -14,17 +15,28 @@
       </div>
     </bk-loading>
 
-    <div class="shrink-0 flex justify-center gap-3 px-6 py-2.5 bg-white border-t border-border">
-      <bk-button @click="handleBack">{{ t('返回') }}</bk-button>
-      <bk-button
-        :disabled="!canUserEdit"
-        :loading="isSaving"
-        theme="primary"
-        @click="handleSave"
-      >
-        {{ t('保存') }}
-      </bk-button>
+    <div class="shrink-0 flex items-center justify-between gap-3 px-6 py-2.5 bg-white border-t border-border">
+      <span class="text-xs text-text-light">{{ t('待发布变更') }}: {{ pendingCount }}</span>
+      <div class="flex items-center gap-3">
+        <bk-button @click="showExportDialog = true">{{ t('导出 YAML') }}</bk-button>
+        <bk-button @click="handleBack">{{ t('返回') }}</bk-button>
+        <bk-button
+          :disabled="!canUserEdit"
+          :loading="isSaving"
+          theme="primary"
+          @click="handleSave"
+        >
+          {{ t('保存') }}
+        </bk-button>
+      </div>
     </div>
+
+    <ExportYamlDialog
+      v-model:is-show="showExportDialog"
+      :environment-id="envId"
+      :environment-name="env?.name || envId"
+      :space-id="spaceId"
+    />
   </div>
 </template>
 
@@ -35,9 +47,10 @@
   import { useI18n } from 'vue-i18n';
   import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
-  import { GetEnvironment } from '@/api/environmentservice/api';
+  import { GetEnvironment, GetPendingChanges } from '@/api/environmentservice/api';
   import { GetSpace } from '@/api/spaceservice/api';
   import DagEditorSection from '@/components/dag-editor/editor/DagEditorSection.vue';
+  import ExportYamlDialog from '@/components/environment/ExportYamlDialog.vue';
   import { clearBreadcrumbData, setBreadcrumbData } from '@/composables/useBreadcrumb';
 
   import type { Environment } from '@/api/environmentservice/types';
@@ -57,6 +70,8 @@
   const env = ref<Environment | null>(null);
   const dagSectionRef = ref<InstanceType<typeof DagEditorSection> | null>(null);
   const dagDirty = ref(false);
+  const showExportDialog = ref(false);
+  const pendingCount = ref(0);
   const allowLeave = ref(false);
   const isUnmounted = ref(false);
 
@@ -69,6 +84,17 @@
 
   const handleDirtyChange = (dirty: boolean) => {
     dagDirty.value = dirty;
+  };
+
+  /** 底栏展示待发布变更计数，数据取自 GetPendingChanges（与发布确认弹窗同源）。 */
+  const fetchPendingCount = async () => {
+    if (!spaceId.value || !envId.value) return;
+    try {
+      const response = await GetPendingChanges({ spaceId: spaceId.value, environmentId: envId.value });
+      pendingCount.value = response.pendingCount ?? response.changes?.length ?? 0;
+    } catch {
+      pendingCount.value = 0;
+    }
   };
 
   const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -85,7 +111,9 @@
     }
     const confirmed = window.confirm(t('当前页面有未保存的更改，确定要离开吗？'));
     if (confirmed) {
-      dagSectionRef.value?.flushCache?.();
+      // 用户明确确认放弃未保存修改，清理本地脏缓存避免下次进入仍弹出旧草稿覆盖服务端状态
+      dagSectionRef.value?.discardCache?.();
+      dagDirty.value = false;
       next();
     } else {
       next(false);
@@ -142,6 +170,7 @@
 
   onMounted(() => {
     fetchData();
+    fetchPendingCount();
     window.addEventListener('beforeunload', onBeforeUnload);
   });
 </script>

@@ -4,9 +4,10 @@
  *
  * Source: environment.proto
  * Package: environment
- * Generated: 2026-05-15T04:08:49.245Z
+ * Generated: 2026-12-04T03:12:28.934Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   CreateEnvironmentRequest,
@@ -38,10 +39,14 @@ import type {
   GetEnvironmentTopologyResponse,
   SaveCanvasRequest,
   SaveCanvasResponse,
+  ListLifecycleHookTemplatesRequest,
+  ListLifecycleHookTemplatesResponse,
+  ListBcsProjectsRequest,
+  ListBcsProjectsResponse,
   ExportEnvironmentRequest,
   ExportEnvironmentResponse,
-  ImportEnvironmentRequest,
-  ImportEnvironmentResponse,
+  ApplyEnvironmentRequest,
+  ApplyEnvironmentResponse,
   SyncEnvironmentStatusRequest,
   SyncEnvironmentStatusResponse,
   GetEnvironmentStatisticsRequest,
@@ -72,14 +77,18 @@ import type {
  * HTTP: POST /api/v1/spaces/{spaceId}/environments
  *
  * @param request - 请求参数 (CreateEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateEnvironment(request: CreateEnvironmentRequest): Promise<CreateEnvironmentResponse> {
+export async function CreateEnvironment(
+  request: CreateEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<CreateEnvironmentResponse>(url, body);
+  const response = await httpClient.post<CreateEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -89,16 +98,18 @@ export async function CreateEnvironment(request: CreateEnvironmentRequest): Prom
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/from-template
  *
  * @param request - 请求参数 (CreateEnvironmentFromTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function CreateEnvironmentFromTemplate(
   request: CreateEnvironmentFromTemplateRequest,
+  options?: AxiosRequestConfig,
 ): Promise<CreateEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/from-template`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<CreateEnvironmentResponse>(url, body);
+  const response = await httpClient.post<CreateEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -108,14 +119,18 @@ export async function CreateEnvironmentFromTemplate(
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/clone
  *
  * @param request - 请求参数 (CloneEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CloneEnvironment(request: CloneEnvironmentRequest): Promise<CreateEnvironmentResponse> {
+export async function CloneEnvironment(
+  request: CloneEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/clone`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<CreateEnvironmentResponse>(url, body);
+  const response = await httpClient.post<CreateEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -125,14 +140,19 @@ export async function CloneEnvironment(request: CloneEnvironmentRequest): Promis
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}
  *
  * @param request - 请求参数 (GetEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetEnvironment(request: GetEnvironmentRequest): Promise<GetEnvironmentResponse> {
+export async function GetEnvironment(
+  request: GetEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -146,14 +166,18 @@ export async function GetEnvironment(request: GetEnvironmentRequest): Promise<Ge
  * HTTP: PUT /api/v1/spaces/{spaceId}/environments/{environmentId}
  *
  * @param request - 请求参数 (UpdateEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateEnvironment(request: UpdateEnvironmentRequest): Promise<UpdateEnvironmentResponse> {
+export async function UpdateEnvironment(
+  request: UpdateEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.put<UpdateEnvironmentResponse>(url, body);
+  const response = await httpClient.put<UpdateEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -163,14 +187,19 @@ export async function UpdateEnvironment(request: UpdateEnvironmentRequest): Prom
  * HTTP: DELETE /api/v1/spaces/{spaceId}/environments/{environmentId}
  *
  * @param request - 请求参数 (DeleteEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteEnvironment(request: DeleteEnvironmentRequest): Promise<void> {
+export async function DeleteEnvironment(
+  request: DeleteEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -183,14 +212,19 @@ export async function DeleteEnvironment(request: DeleteEnvironmentRequest): Prom
  * HTTP: GET /api/v1/spaces/{spaceId}/environments
  *
  * @param request - 请求参数 (ListEnvironmentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListEnvironmentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListEnvironments(request: ListEnvironmentsRequest): Promise<ListEnvironmentsResponse> {
+export async function ListEnvironments(
+  request: ListEnvironmentsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListEnvironmentsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -204,14 +238,18 @@ export async function ListEnvironments(request: ListEnvironmentsRequest): Promis
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/preview-deploy
  *
  * @param request - 请求参数 (PreviewDeployRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<PreviewDeployResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function PreviewDeploy(request: PreviewDeployRequest): Promise<PreviewDeployResponse> {
+export async function PreviewDeploy(
+  request: PreviewDeployRequest,
+  options?: AxiosRequestConfig,
+): Promise<PreviewDeployResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/preview-deploy`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<PreviewDeployResponse>(url, body);
+  const response = await httpClient.post<PreviewDeployResponse>(url, body, options);
   return response.data;
 }
 
@@ -221,14 +259,18 @@ export async function PreviewDeploy(request: PreviewDeployRequest): Promise<Prev
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/deploy
  *
  * @param request - 请求参数 (DeployEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DeployEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeployEnvironment(request: DeployEnvironmentRequest): Promise<DeployEnvironmentResponse> {
+export async function DeployEnvironment(
+  request: DeployEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<DeployEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/deploy`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<DeployEnvironmentResponse>(url, body);
+  const response = await httpClient.post<DeployEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -238,14 +280,18 @@ export async function DeployEnvironment(request: DeployEnvironmentRequest): Prom
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/stop
  *
  * @param request - 请求参数 (StopEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<StopEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function StopEnvironment(request: StopEnvironmentRequest): Promise<StopEnvironmentResponse> {
+export async function StopEnvironment(
+  request: StopEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<StopEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/stop`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<StopEnvironmentResponse>(url, body);
+  const response = await httpClient.post<StopEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -255,14 +301,18 @@ export async function StopEnvironment(request: StopEnvironmentRequest): Promise<
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/restart
  *
  * @param request - 请求参数 (RestartEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RestartEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RestartEnvironment(request: RestartEnvironmentRequest): Promise<RestartEnvironmentResponse> {
+export async function RestartEnvironment(
+  request: RestartEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<RestartEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/restart`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<RestartEnvironmentResponse>(url, body);
+  const response = await httpClient.post<RestartEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -272,14 +322,18 @@ export async function RestartEnvironment(request: RestartEnvironmentRequest): Pr
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/destroy
  *
  * @param request - 请求参数 (DestroyEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DestroyEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DestroyEnvironment(request: DestroyEnvironmentRequest): Promise<DestroyEnvironmentResponse> {
+export async function DestroyEnvironment(
+  request: DestroyEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<DestroyEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/destroy`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<DestroyEnvironmentResponse>(url, body);
+  const response = await httpClient.post<DestroyEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -289,14 +343,18 @@ export async function DestroyEnvironment(request: DestroyEnvironmentRequest): Pr
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/archive
  *
  * @param request - 请求参数 (ArchiveEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ArchiveEnvironment(request: ArchiveEnvironmentRequest): Promise<void> {
+export async function ArchiveEnvironment(
+  request: ArchiveEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/archive`;
 
   const { spaceId, environmentId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -305,14 +363,18 @@ export async function ArchiveEnvironment(request: ArchiveEnvironmentRequest): Pr
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/unarchive
  *
  * @param request - 请求参数 (UnarchiveEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UnarchiveEnvironment(request: UnarchiveEnvironmentRequest): Promise<void> {
+export async function UnarchiveEnvironment(
+  request: UnarchiveEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/unarchive`;
 
   const { spaceId, environmentId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -321,16 +383,19 @@ export async function UnarchiveEnvironment(request: UnarchiveEnvironmentRequest)
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}/components
  *
  * @param request - 请求参数 (ListEnvironmentComponentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListEnvironmentComponentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ListEnvironmentComponents(
   request: ListEnvironmentComponentsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ListEnvironmentComponentsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/components`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -344,16 +409,19 @@ export async function ListEnvironmentComponents(
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}/topology
  *
  * @param request - 请求参数 (GetEnvironmentTopologyRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetEnvironmentTopologyResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetEnvironmentTopology(
   request: GetEnvironmentTopologyRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetEnvironmentTopologyResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/topology`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -367,14 +435,70 @@ export async function GetEnvironmentTopology(
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/save-canvas
  *
  * @param request - 请求参数 (SaveCanvasRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SaveCanvasResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function SaveCanvas(request: SaveCanvasRequest): Promise<SaveCanvasResponse> {
+export async function SaveCanvas(
+  request: SaveCanvasRequest,
+  options?: AxiosRequestConfig,
+): Promise<SaveCanvasResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/save-canvas`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<SaveCanvasResponse>(url, body);
+  const response = await httpClient.post<SaveCanvasResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * 列出可用的生命周期 Hook 模板（含 JSON Schema，按组件类型与触发点过滤）
+ *
+ * HTTP: GET /api/v1/spaces/{spaceId}/lifecycle-hook-templates
+ *
+ * @param request - 请求参数 (ListLifecycleHookTemplatesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListLifecycleHookTemplatesResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListLifecycleHookTemplates(
+  request: ListLifecycleHookTemplatesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListLifecycleHookTemplatesResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/lifecycle-hook-templates`;
+
+  const { spaceId, ...params } = request;
+  const config = {
+    ...options,
+    params,
+  };
+
+  const response = await httpClient.get<ListLifecycleHookTemplatesResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 列出空间已关联的 BCS 容器项目（供创建环境时引用）
+ *
+ * HTTP: GET /api/v1/spaces/{spaceId}/bcs-projects
+ *
+ * @param request - 请求参数 (ListBcsProjectsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListBcsProjectsResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListBcsProjects(
+  request: ListBcsProjectsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListBcsProjectsResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/bcs-projects`;
+
+  const { spaceId, ...params } = request;
+  const config = {
+    ...options,
+    params,
+  };
+
+  const response = await httpClient.get<ListBcsProjectsResponse>(url, config);
   return response.data;
 }
 
@@ -384,14 +508,19 @@ export async function SaveCanvas(request: SaveCanvasRequest): Promise<SaveCanvas
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}/export-yaml
  *
  * @param request - 请求参数 (ExportEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ExportEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ExportEnvironment(request: ExportEnvironmentRequest): Promise<ExportEnvironmentResponse> {
+export async function ExportEnvironment(
+  request: ExportEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<ExportEnvironmentResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/export-yaml`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -400,19 +529,23 @@ export async function ExportEnvironment(request: ExportEnvironmentRequest): Prom
 }
 
 /**
- * 从 YAML manifest 在目标空间创建新环境
+ * 声明式应用环境期望状态
  *
- * HTTP: POST /api/v1/spaces/{spaceId}/environments/import-yaml
+ * HTTP: POST /api/v1/spaces/{spaceId}/environments/apply
  *
- * @param request - 请求参数 (ImportEnvironmentRequest)
- * @returns Promise<ImportEnvironmentResponse>
+ * @param request - 请求参数 (ApplyEnvironmentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ApplyEnvironmentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ImportEnvironment(request: ImportEnvironmentRequest): Promise<ImportEnvironmentResponse> {
-  const url = `/api/v1/spaces/${request.spaceId}/environments/import-yaml`;
+export async function ApplyEnvironment(
+  request: ApplyEnvironmentRequest,
+  options?: AxiosRequestConfig,
+): Promise<ApplyEnvironmentResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/environments/apply`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<ImportEnvironmentResponse>(url, body);
+  const response = await httpClient.post<ApplyEnvironmentResponse>(url, body, options);
   return response.data;
 }
 
@@ -422,16 +555,18 @@ export async function ImportEnvironment(request: ImportEnvironmentRequest): Prom
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/sync-status
  *
  * @param request - 请求参数 (SyncEnvironmentStatusRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SyncEnvironmentStatusResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function SyncEnvironmentStatus(
   request: SyncEnvironmentStatusRequest,
+  options?: AxiosRequestConfig,
 ): Promise<SyncEnvironmentStatusResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/sync-status`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<SyncEnvironmentStatusResponse>(url, body);
+  const response = await httpClient.post<SyncEnvironmentStatusResponse>(url, body, options);
   return response.data;
 }
 
@@ -441,16 +576,19 @@ export async function SyncEnvironmentStatus(
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/statistics
  *
  * @param request - 请求参数 (GetEnvironmentStatisticsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetEnvironmentStatisticsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetEnvironmentStatistics(
   request: GetEnvironmentStatisticsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetEnvironmentStatisticsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/statistics`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -464,14 +602,18 @@ export async function GetEnvironmentStatistics(
  * HTTP: POST /api/v1/spaces/{spaceId}/environment-templates
  *
  * @param request - 请求参数 (RegisterTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RegisterTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RegisterTemplate(request: RegisterTemplateRequest): Promise<RegisterTemplateResponse> {
+export async function RegisterTemplate(
+  request: RegisterTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<RegisterTemplateResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<RegisterTemplateResponse>(url, body);
+  const response = await httpClient.post<RegisterTemplateResponse>(url, body, options);
   return response.data;
 }
 
@@ -481,14 +623,18 @@ export async function RegisterTemplate(request: RegisterTemplateRequest): Promis
  * HTTP: PUT /api/v1/spaces/{spaceId}/environment-templates/{templateId}
  *
  * @param request - 请求参数 (UpdateTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateTemplate(request: UpdateTemplateRequest): Promise<UpdateTemplateResponse> {
+export async function UpdateTemplate(
+  request: UpdateTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateTemplateResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates/${request.templateId}`;
 
   const { spaceId, templateId, ...body } = request;
-  const response = await httpClient.put<UpdateTemplateResponse>(url, body);
+  const response = await httpClient.put<UpdateTemplateResponse>(url, body, options);
   return response.data;
 }
 
@@ -498,14 +644,19 @@ export async function UpdateTemplate(request: UpdateTemplateRequest): Promise<Up
  * HTTP: GET /api/v1/spaces/{spaceId}/environment-templates/{templateId}
  *
  * @param request - 请求参数 (GetTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetTemplate(request: GetTemplateRequest): Promise<GetTemplateResponse> {
+export async function GetTemplate(
+  request: GetTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetTemplateResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates/${request.templateId}`;
 
   const { spaceId, templateId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -519,14 +670,19 @@ export async function GetTemplate(request: GetTemplateRequest): Promise<GetTempl
  * HTTP: GET /api/v1/spaces/{spaceId}/environment-templates
  *
  * @param request - 请求参数 (ListTemplatesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListTemplatesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListTemplates(request: ListTemplatesRequest): Promise<ListTemplatesResponse> {
+export async function ListTemplates(
+  request: ListTemplatesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListTemplatesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -540,14 +696,15 @@ export async function ListTemplates(request: ListTemplatesRequest): Promise<List
  * HTTP: POST /api/v1/spaces/{spaceId}/environment-templates/{templateId}/publish
  *
  * @param request - 请求参数 (PublishTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function PublishTemplate(request: PublishTemplateRequest): Promise<void> {
+export async function PublishTemplate(request: PublishTemplateRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates/${request.templateId}/publish`;
 
   const { spaceId, templateId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -556,14 +713,18 @@ export async function PublishTemplate(request: PublishTemplateRequest): Promise<
  * HTTP: POST /api/v1/spaces/{spaceId}/environment-templates/{templateId}/deprecate
  *
  * @param request - 请求参数 (DeprecateTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeprecateTemplate(request: DeprecateTemplateRequest): Promise<void> {
+export async function DeprecateTemplate(
+  request: DeprecateTemplateRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates/${request.templateId}/deprecate`;
 
   const { spaceId, templateId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -572,14 +733,16 @@ export async function DeprecateTemplate(request: DeprecateTemplateRequest): Prom
  * HTTP: DELETE /api/v1/spaces/{spaceId}/environment-templates/{templateId}
  *
  * @param request - 请求参数 (DeleteTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteTemplate(request: DeleteTemplateRequest): Promise<void> {
+export async function DeleteTemplate(request: DeleteTemplateRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates/${request.templateId}`;
 
   const { spaceId, templateId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -592,14 +755,18 @@ export async function DeleteTemplate(request: DeleteTemplateRequest): Promise<vo
  * HTTP: PATCH /api/v1/spaces/{spaceId}/environment-templates/{templateId}/enabled
  *
  * @param request - 请求参数 (SetTemplateEnabledRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function SetTemplateEnabled(request: SetTemplateEnabledRequest): Promise<void> {
+export async function SetTemplateEnabled(
+  request: SetTemplateEnabledRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environment-templates/${request.templateId}/enabled`;
 
   const { spaceId, templateId, ...body } = request;
-  await httpClient.patch(url, body);
+  await httpClient.patch(url, body, options);
 }
 
 /**
@@ -608,16 +775,18 @@ export async function SetTemplateEnabled(request: SetTemplateEnabledRequest): Pr
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/save-as-template
  *
  * @param request - 请求参数 (SaveEnvironmentAsTemplateRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<SaveEnvironmentAsTemplateResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function SaveEnvironmentAsTemplate(
   request: SaveEnvironmentAsTemplateRequest,
+  options?: AxiosRequestConfig,
 ): Promise<SaveEnvironmentAsTemplateResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/save-as-template`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<SaveEnvironmentAsTemplateResponse>(url, body);
+  const response = await httpClient.post<SaveEnvironmentAsTemplateResponse>(url, body, options);
   return response.data;
 }
 
@@ -627,14 +796,19 @@ export async function SaveEnvironmentAsTemplate(
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}/pending-changes
  *
  * @param request - 请求参数 (GetPendingChangesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetPendingChangesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetPendingChanges(request: GetPendingChangesRequest): Promise<GetPendingChangesResponse> {
+export async function GetPendingChanges(
+  request: GetPendingChangesRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetPendingChangesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/pending-changes`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -648,14 +822,18 @@ export async function GetPendingChanges(request: GetPendingChangesRequest): Prom
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/discard-draft
  *
  * @param request - 请求参数 (DiscardConfigDraftRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DiscardConfigDraftResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DiscardConfigDraft(request: DiscardConfigDraftRequest): Promise<DiscardConfigDraftResponse> {
+export async function DiscardConfigDraft(
+  request: DiscardConfigDraftRequest,
+  options?: AxiosRequestConfig,
+): Promise<DiscardConfigDraftResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/discard-draft`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<DiscardConfigDraftResponse>(url, body);
+  const response = await httpClient.post<DiscardConfigDraftResponse>(url, body, options);
   return response.data;
 }
 
@@ -680,8 +858,10 @@ export const environmentserviceApi = {
   ListEnvironmentComponents,
   GetEnvironmentTopology,
   SaveCanvas,
+  ListLifecycleHookTemplates,
+  ListBcsProjects,
   ExportEnvironment,
-  ImportEnvironment,
+  ApplyEnvironment,
   SyncEnvironmentStatus,
   GetEnvironmentStatistics,
   RegisterTemplate,

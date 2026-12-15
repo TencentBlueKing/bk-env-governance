@@ -47,9 +47,9 @@ const (
 // AuditService 审计服务
 // 提供审计日志写入与查询、资源历史、导出与统计，以及告警规则与告警生命周期管理。
 type AuditServiceClient interface {
-	// 记录单条审计日志
+	// 记录单条审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	RecordAuditLog(ctx context.Context, in *RecordAuditLogRequest, opts ...grpc.CallOption) (*RecordAuditLogResponse, error)
-	// 批量记录审计日志
+	// 批量记录审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	BatchRecordAuditLogs(ctx context.Context, in *BatchRecordAuditLogsRequest, opts ...grpc.CallOption) (*BatchRecordAuditLogsResponse, error)
 	// 分页查询审计日志列表
 	ListAuditLogs(ctx context.Context, in *ListAuditLogsRequest, opts ...grpc.CallOption) (*ListAuditLogsResponse, error)
@@ -289,9 +289,9 @@ func (c *auditServiceClient) ResolveAlert(ctx context.Context, in *ResolveAlertR
 // AuditService 审计服务
 // 提供审计日志写入与查询、资源历史、导出与统计，以及告警规则与告警生命周期管理。
 type AuditServiceServer interface {
-	// 记录单条审计日志
+	// 记录单条审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	RecordAuditLog(context.Context, *RecordAuditLogRequest) (*RecordAuditLogResponse, error)
-	// 批量记录审计日志
+	// 批量记录审计日志（仅限内部 gRPC 调用，不对外暴露 HTTP 写入入口）
 	BatchRecordAuditLogs(context.Context, *BatchRecordAuditLogsRequest) (*BatchRecordAuditLogsResponse, error)
 	// 分页查询审计日志列表
 	ListAuditLogs(context.Context, *ListAuditLogsRequest) (*ListAuditLogsResponse, error)

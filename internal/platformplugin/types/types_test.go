@@ -13,16 +13,37 @@ func TestComponentTypeConstants(t *testing.T) {
 	assert.Equal(t, ComponentType("etcd"), ComponentTypeEtcd)
 	assert.Equal(t, ComponentType("mysql"), ComponentTypeMySQL)
 	assert.Equal(t, ComponentType("helm_release"), ComponentTypeHelmRelease)
+	assert.Equal(t, ComponentType("udns"), ComponentTypeUDNS)
+	assert.Equal(t, ComponentType("clb"), ComponentTypeCLB)
+	assert.Equal(t, ComponentType("target_group"), ComponentTypeTargetGroup)
+	assert.Equal(t, ComponentType("listener"), ComponentTypeListener)
+	assert.Equal(t, ComponentType("tcaplus"), ComponentTypeTcaplus)
+	assert.Equal(t, ComponentType("rainbow_app"), ComponentTypeRainbowApp)
 }
 
 func TestSupportedComponents(t *testing.T) {
-	assert.Len(t, SupportedComponents, 5)
 	assert.Contains(t, SupportedComponents, ComponentTypeCluster)
 	assert.Contains(t, SupportedComponents, ComponentTypeNamespace)
 	assert.NotContains(t, SupportedComponents, ComponentType("deployment"))
 	assert.Contains(t, SupportedComponents, ComponentTypeEtcd)
 	assert.Contains(t, SupportedComponents, ComponentTypeMySQL)
 	assert.Contains(t, SupportedComponents, ComponentTypeHelmRelease)
+	assert.Contains(t, SupportedComponents, ComponentTypeUDNS)
+	assert.Contains(t, SupportedComponents, ComponentTypeCLB)
+	assert.Contains(t, SupportedComponents, ComponentTypeCOS)
+	assert.Contains(t, SupportedComponents, ComponentTypeGSLB)
+	assert.Contains(t, SupportedComponents, ComponentTypeRedis)
+	assert.Contains(t, SupportedComponents, ComponentTypeKafka)
+	assert.Contains(t, SupportedComponents, ComponentTypeES)
+	assert.Contains(t, SupportedComponents, ComponentTypeTargetGroup)
+	assert.Contains(t, SupportedComponents, ComponentTypeListener)
+	assert.Contains(t, SupportedComponents, ComponentTypeTcaplus)
+	assert.Contains(t, SupportedComponents, ComponentTypeRainbowApp)
+	assert.Contains(t, SupportedComponents, ComponentTypeRainbowEnv)
+	assert.Contains(t, SupportedComponents, ComponentTypeMySQLAccount)
+	assert.Contains(t, SupportedComponents, ComponentTypeSandbox)
+	assert.Contains(t, SupportedComponents, ComponentTypeBinaryApp)
+	assert.Len(t, SupportedComponents, 21)
 }
 
 func TestActionTypeConstants(t *testing.T) {
@@ -260,7 +281,7 @@ func TestUDNSConfigAndOutput(t *testing.T) {
 	cfg := &UDNSConfig{
 		BaseDomain: "example.com", SubDomain: "app", FullDomain: "app.example.com",
 		Owner: "o", Description: "d", UTTL: 600, Operator: "op",
-		Config:       []UDNSDomainConfig{{Content: "127.0.0.11", Route: "default", UType: 1}},
+		Config:       []UDNSDomainConfig{{Content: "1.1.1.1", Route: "default", UType: 1}},
 		BusinessName: "bn", BusinessGroup: "bg", BelongProduction: "yes", Environment: "test",
 	}
 	assert.Len(t, cfg.Config, 1)
@@ -275,12 +296,25 @@ func TestUDNSConfigAndOutput(t *testing.T) {
 func TestCLBConfigAndOutput(t *testing.T) {
 	cfg := &CLBConfig{
 		BkBizID: 100, Applicant: "a", Region: "r", Name: "lb1",
-		CloudVpcID: "vpc", CloudSubnetID: "sub", Zones: "z1",
-		BackupZones: "z2", LoadBalancerPassToTarget: true,
-		SLAType: "sla1", RequireCount: 2, Memo: "m",
+		CloudVpcID: "vpc", CloudSubnetID: "sub",
+		Zones: []string{"z1", "z2"}, BackupZones: []string{"z3"},
+		LoadBalancerPassToTarget: true,
+		SLAType:                  "sla1", RequireCount: 1,
+		Memo: "m", Remark: "rem", AutoRenew: true, TGWGroupName: "ziyan_mianliu",
+		VipIsp: "CMCC", BandwidthPackageID: "bwp-123", BandwidthpkgSubType: "SINGLEISP",
+		Vip: "1.2.3.4", CloudEipID: "eip-123",
 	}
 	assert.Equal(t, int64(100), cfg.BkBizID)
-	assert.Equal(t, 2, cfg.RequireCount)
+	assert.Equal(t, []string{"z1", "z2"}, cfg.Zones)
+	assert.Equal(t, []string{"z3"}, cfg.BackupZones)
+	assert.Equal(t, "CMCC", cfg.VipIsp)
+	assert.Equal(t, "bwp-123", cfg.BandwidthPackageID)
+	assert.Equal(t, "SINGLEISP", cfg.BandwidthpkgSubType)
+	assert.Equal(t, "1.2.3.4", cfg.Vip)
+	assert.Equal(t, "eip-123", cfg.CloudEipID)
+	assert.True(t, cfg.AutoRenew)
+	assert.Equal(t, "ziyan_mianliu", cfg.TGWGroupName)
+	assert.Equal(t, "rem", cfg.Remark)
 
 	out := &CLBOutput{
 		ApplicationID: "app-1", ApplicationStatus: "done",

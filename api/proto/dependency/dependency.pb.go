@@ -30,10 +30,14 @@ type Dependency struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	ComponentId  string               `protobuf:"bytes,1,opt,name=componentId,proto3" json:"componentId,omitempty"`   // 依赖的组件ID
-	ComponentRef string               `protobuf:"bytes,2,opt,name=componentRef,proto3" json:"componentRef,omitempty"` // 组件引用名（用于渲染）
-	IsRequired   bool                 `protobuf:"varint,3,opt,name=isRequired,proto3" json:"isRequired,omitempty"`    // 是否必需依赖
-	Mappings     []*DependencyMapping `protobuf:"bytes,4,rep,name=mappings,proto3" json:"mappings,omitempty"`         // 输出映射列表
+	ComponentId  string `protobuf:"bytes,1,opt,name=componentId,proto3" json:"componentId,omitempty"`   // 依赖的组件ID
+	ComponentRef string `protobuf:"bytes,2,opt,name=componentRef,proto3" json:"componentRef,omitempty"` // 组件引用名（用于渲染）
+	IsRequired   bool   `protobuf:"varint,3,opt,name=isRequired,proto3" json:"isRequired,omitempty"`    // 是否必需依赖
+	// 曾设计为边级 output→input 映射（05-dependency-service / DAG FR-011）。
+	// 未落地：CanvasDependency 无此字段，转换层丢弃；真传值靠 input_config
+	// 的 {{ .ref.field }}。倾向删除（含 DependencyMapping / 相关 RPC），
+	// 避免与 input_config 模板双真相源。
+	Mappings []*DependencyMapping `protobuf:"bytes,4,rep,name=mappings,proto3" json:"mappings,omitempty"`
 }
 
 func (x *Dependency) Reset() {
@@ -96,15 +100,15 @@ func (x *Dependency) GetMappings() []*DependencyMapping {
 	return nil
 }
 
-// 依赖映射
+// 依赖映射（曾设计；未接入主路径）。倾向随 mappings 删除，勿当作现行 SSOT。
 type DependencyMapping struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	TargetField      string          `protobuf:"bytes,1,opt,name=targetField,proto3" json:"targetField,omitempty"`           // 目标字段路径
-	SourceExpression string          `protobuf:"bytes,2,opt,name=sourceExpression,proto3" json:"sourceExpression,omitempty"` // 源表达式
-	DefaultValue     *structpb.Value `protobuf:"bytes,3,opt,name=defaultValue,proto3" json:"defaultValue,omitempty"`         // 默认值
+	TargetField      string          `protobuf:"bytes,1,opt,name=targetField,proto3" json:"targetField,omitempty"`           // 目标字段路径（下游 input）
+	SourceExpression string          `protobuf:"bytes,2,opt,name=sourceExpression,proto3" json:"sourceExpression,omitempty"` // 源表达式（如 {{ .mysql.host }}）
+	DefaultValue     *structpb.Value `protobuf:"bytes,3,opt,name=defaultValue,proto3" json:"defaultValue,omitempty"`         // 上游缺失时的默认值
 }
 
 func (x *DependencyMapping) Reset() {
@@ -262,10 +266,11 @@ type DependencyGraphEdge struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	FromComponentId string               `protobuf:"bytes,1,opt,name=fromComponentId,proto3" json:"fromComponentId,omitempty"` // 源组件ID（被依赖方）
-	ToComponentId   string               `protobuf:"bytes,2,opt,name=toComponentId,proto3" json:"toComponentId,omitempty"`     // 目标组件ID（依赖方）
-	IsRequired      bool                 `protobuf:"varint,3,opt,name=isRequired,proto3" json:"isRequired,omitempty"`          // 是否必需依赖
-	Mappings        []*DependencyMapping `protobuf:"bytes,4,rep,name=mappings,proto3" json:"mappings,omitempty"`               // 映射配置
+	FromComponentId string `protobuf:"bytes,1,opt,name=fromComponentId,proto3" json:"fromComponentId,omitempty"` // 源组件ID（被依赖方）
+	ToComponentId   string `protobuf:"bytes,2,opt,name=toComponentId,proto3" json:"toComponentId,omitempty"`     // 目标组件ID（依赖方）
+	IsRequired      bool   `protobuf:"varint,3,opt,name=isRequired,proto3" json:"isRequired,omitempty"`          // 是否必需依赖
+	// 同 Dependency.mappings（倾向删除）
+	Mappings []*DependencyMapping `protobuf:"bytes,4,rep,name=mappings,proto3" json:"mappings,omitempty"`
 }
 
 func (x *DependencyGraphEdge) Reset() {
@@ -614,14 +619,15 @@ type DependencyChainNode struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	ComponentId   string               `protobuf:"bytes,1,opt,name=componentId,proto3" json:"componentId,omitempty"`     // 组件ID
-	ComponentName string               `protobuf:"bytes,2,opt,name=componentName,proto3" json:"componentName,omitempty"` // 组件名称
-	ComponentType string               `protobuf:"bytes,3,opt,name=componentType,proto3" json:"componentType,omitempty"` // 组件类型
-	Status        string               `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`               // 组件状态
-	HealthStatus  string               `protobuf:"bytes,5,opt,name=healthStatus,proto3" json:"healthStatus,omitempty"`   // 健康状态
-	Depth         int32                `protobuf:"varint,6,opt,name=depth,proto3" json:"depth,omitempty"`                // 深度
-	IsRequired    bool                 `protobuf:"varint,7,opt,name=isRequired,proto3" json:"isRequired,omitempty"`      // 是否必需依赖
-	Mappings      []*DependencyMapping `protobuf:"bytes,8,rep,name=mappings,proto3" json:"mappings,omitempty"`           // 映射配置
+	ComponentId   string `protobuf:"bytes,1,opt,name=componentId,proto3" json:"componentId,omitempty"`     // 组件ID
+	ComponentName string `protobuf:"bytes,2,opt,name=componentName,proto3" json:"componentName,omitempty"` // 组件名称
+	ComponentType string `protobuf:"bytes,3,opt,name=componentType,proto3" json:"componentType,omitempty"` // 组件类型
+	Status        string `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`               // 组件状态
+	HealthStatus  string `protobuf:"bytes,5,opt,name=healthStatus,proto3" json:"healthStatus,omitempty"`   // 健康状态
+	Depth         int32  `protobuf:"varint,6,opt,name=depth,proto3" json:"depth,omitempty"`                // 深度
+	IsRequired    bool   `protobuf:"varint,7,opt,name=isRequired,proto3" json:"isRequired,omitempty"`      // 是否必需依赖
+	// 同 Dependency.mappings（倾向删除）
+	Mappings []*DependencyMapping `protobuf:"bytes,8,rep,name=mappings,proto3" json:"mappings,omitempty"`
 }
 
 func (x *DependencyChainNode) Reset() {
@@ -2392,7 +2398,7 @@ func (x *RemoveDependencyRequest) GetDependencyComponentId() string {
 	return ""
 }
 
-// 更新依赖映射请求
+// 更新依赖映射请求（倾向随 mappings 删除）
 type UpdateDependencyMappingsRequest struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -39,10 +41,10 @@ func TestHandler_StubDelegates(t *testing.T) {
 	assert.NoError(t, h.BatchHealthCheck(ctx, &pb.BatchHealthCheckRequest{}, &bhc))
 
 	var ea pb.ExecuteActionResponse
-	assert.NoError(t, h.ExecuteAction(ctx, &pb.ExecuteActionRequest{}, &ea))
+	assert.Equal(t, codes.InvalidArgument, status.Code(h.ExecuteAction(ctx, &pb.ExecuteActionRequest{}, &ea)))
 
 	var la pb.ListAvailableActionsResponse
-	assert.NoError(t, h.ListAvailableActions(ctx, &pb.ListAvailableActionsRequest{}, &la))
+	assert.Equal(t, codes.InvalidArgument, status.Code(h.ListAvailableActions(ctx, &pb.ListAvailableActionsRequest{}, &la)))
 
 	var csi pb.CreateSharedInstanceResponse
 	assert.NoError(t, h.CreateSharedInstance(ctx, &pb.CreateSharedInstanceRequest{}, &csi))
@@ -183,6 +185,8 @@ func TestHandler_InstanceFlow(t *testing.T) {
 	}, nil)
 	inst.On("ListBySpace", mock.Anything, "hi1", mock.MatchedBy(func(o *componentstore.ListOptions) bool { return true })).
 		Return([]*model.ComponentInstance{}, int64(0), nil)
+	inst.On("ListSpaceScoped", mock.Anything, "hi1", mock.AnythingOfType("*component.ListOptions")).
+		Return([]*model.ComponentInstance{}, int64(0), nil)
 	inst.On("MarkForRemoval", mock.Anything, uint64(3), mock.Anything).Return(nil)
 	var de emptypb.Empty
 	err = h.DeleteInstance(ctx, &pb.DeleteInstanceRequest{ComponentId: cid}, &de)
@@ -214,4 +218,37 @@ func TestHandler_InstanceFlow(t *testing.T) {
 	var gov pb.GetOutputValuesResponse
 	err = h.GetOutputValues(ctx, &pb.GetOutputValuesRequest{ComponentId: "ov"}, &gov)
 	assert.NoError(t, err)
+}
+
+func TestHandler_SpaceScopedHooksSurface(t *testing.T) {
+	ctx := context.Background()
+	tplS := new(mockTemplateStore)
+	inst := new(mockInstanceStore)
+	sp := new(mockSpaceStore)
+	env := new(mockEnvStore)
+	h := NewHandler(tplS, inst, sp, env)
+
+	var createRsp pb.CreateSpaceScopedComponentResponse
+	err := h.CreateSpaceScopedComponent(ctx, &pb.CreateSpaceScopedComponentRequest{}, &createRsp)
+	assert.Error(t, err)
+
+	var getRsp pb.GetSpaceScopedComponentResponse
+	err = h.GetSpaceScopedComponent(ctx, &pb.GetSpaceScopedComponentRequest{}, &getRsp)
+	assert.Error(t, err)
+
+	var updateRsp pb.UpdateSpaceScopedComponentResponse
+	err = h.UpdateSpaceScopedComponent(ctx, &pb.UpdateSpaceScopedComponentRequest{}, &updateRsp)
+	assert.Error(t, err)
+
+	var empty emptypb.Empty
+	err = h.DeleteSpaceScopedComponent(ctx, &pb.DeleteSpaceScopedComponentRequest{}, &empty)
+	assert.Error(t, err)
+
+	var listRsp pb.ListSpaceScopedComponentsResponse
+	err = h.ListSpaceScopedComponents(ctx, &pb.ListSpaceScopedComponentsRequest{}, &listRsp)
+	assert.Error(t, err)
+
+	var deployRsp pb.DeploySpaceScopedComponentResponse
+	err = h.DeploySpaceScopedComponent(ctx, &pb.DeploySpaceScopedComponentRequest{}, &deployRsp)
+	assert.Error(t, err)
 }

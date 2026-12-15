@@ -160,6 +160,21 @@ service EnvironmentService {
     };
   }
 
+  // 列出可用的生命周期 Hook 模板（含 JSON Schema，按组件类型与触发点过滤）
+  rpc ListLifecycleHookTemplates(ListLifecycleHookTemplatesRequest)
+      returns (ListLifecycleHookTemplatesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/lifecycle-hook-templates"
+    };
+  }
+
+  // 列出空间已关联的 BCS 容器项目（供创建环境时引用）
+  rpc ListBcsProjects(ListBcsProjectsRequest) returns (ListBcsProjectsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/bcs-projects"
+    };
+  }
+
   // 将环境导出为声明式 YAML manifest
   rpc ExportEnvironment(ExportEnvironmentRequest) returns (ExportEnvironmentResponse) {
     option (google.api.http) = {
@@ -167,10 +182,10 @@ service EnvironmentService {
     };
   }
 
-  // 从 YAML manifest 在目标空间创建新环境
-  rpc ImportEnvironment(ImportEnvironmentRequest) returns (ImportEnvironmentResponse) {
+  // 声明式应用环境期望状态
+  rpc ApplyEnvironment(ApplyEnvironmentRequest) returns (ApplyEnvironmentResponse) {
     option (google.api.http) = {
-      post: "/api/v1/spaces/{spaceId}/environments/import-yaml"
+      post: "/api/v1/spaces/{spaceId}/environments/apply"
       body: "*"
     };
   }
@@ -287,6 +302,188 @@ service EnvironmentService {
   }
 }
 
+// ConfigSetService 配置集服务：空间级、按版本记录的一组具名文本文件，
+// 组件配置字符串字段通过 {{ configSetFile "<配置集名>/<文件名>" }} 整体引用文件正文。
+service ConfigSetService {
+  // 创建配置集（写入第 1 版）
+  rpc CreateConfigSet(CreateConfigSetRequest) returns (CreateConfigSetResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/configsets"
+      body: "*"
+    };
+  }
+
+  // 更新配置集：校验期望版本号；文件有变化时新增版本，只改展示名或描述时只更新主表
+  rpc UpdateConfigSet(UpdateConfigSetRequest) returns (UpdateConfigSetResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/configsets/{name}"
+      body: "*"
+    };
+  }
+
+  // 查询配置集：元数据与当前文件快照
+  rpc GetConfigSet(GetConfigSetRequest) returns (GetConfigSetResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/configsets/{name}"
+    };
+  }
+
+  // 分页查询配置集列表（不含正文）
+  rpc ListConfigSets(ListConfigSetsRequest) returns (ListConfigSetsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/configsets"
+    };
+  }
+
+  // 删除配置集：存在引用时拒绝，无引用时硬删除
+  rpc DeleteConfigSet(DeleteConfigSetRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/configsets/{name}"
+    };
+  }
+
+  // 查询引用该配置集的组件（按环境 / 组件去重）
+  rpc ListConfigSetReferences(ListConfigSetReferencesRequest) returns (ListConfigSetReferencesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/configsets/{name}/references"
+    };
+  }
+}
+
+// 配置集文件
+message ConfigSetFile {
+  string name = 1;          // 文件名，匹配 ^[A-Za-z0-9._-]{1,128}$，配置集内唯一
+  string content = 2;       // 文件正文（UTF-8 纯文本；列表接口不返回）
+  string sha256 = 3;        // 正文摘要（只读，服务端计算）
+  string description = 4;   // 文件描述
+  int32 size = 5;           // 正文字节数（只读）
+  string group = 6;         // 文件分组（选填，仅用于页面分组展示）
+}
+
+// 配置集
+message ConfigSet {
+  string configSetId = 1;                         // 业务 ID（configset-xxxxxxxx）
+  string spaceId = 2;                          // 空间 ID
+  string name = 3;                             // 名称（kebab-case，空间内唯一）
+  string displayName = 4;                      // 展示名
+  string description = 5;                      // 描述
+  int32 latestVersion = 6;                     // 当前编辑修订号
+  int32 version = 7;                           // 本次返回的文件所属版本号
+  repeated ConfigSetFile files = 8;               // 文件列表
+  int32 fileCount = 9;                         // 文件数
+  int32 totalBytes = 10;                       // 文件总字节数
+  string memo = 11;                            // 本版本变更说明
+  int32 referenceCount = 12;                   // 引用该配置集的组件数（仅列表接口返回）
+  string createdBy = 13;                       // 创建者
+  string updatedBy = 14;                       // 最后更新者
+  google.protobuf.Timestamp createdAt = 15;    // 创建时间
+  google.protobuf.Timestamp updatedAt = 16;    // 更新时间
+  string versionCreatedBy = 17;                // 本版本创建者
+  google.protobuf.Timestamp versionCreatedAt = 18;  // 本版本创建时间
+}
+
+// 创建配置集请求
+message CreateConfigSetRequest {
+  string spaceId = 1;              // 空间 ID（必填）
+  string name = 2;                 // 名称（必填，kebab-case）
+  string displayName = 3;          // 展示名
+  string description = 4;          // 描述
+  repeated ConfigSetFile files = 5;   // 文件列表（至少一个）
+  string memo = 6;                 // 变更说明
+}
+
+// 创建配置集响应
+message CreateConfigSetResponse {
+  ConfigSet configSet = 1;
+}
+
+// 更新配置集请求
+message UpdateConfigSetRequest {
+  string spaceId = 1;              // 空间 ID（必填）
+  string name = 2;                 // 名称（必填，不可修改）
+  int32 expectedVersion = 3;       // 期望的当前编辑修订号（必填，不一致时拒绝）
+  string displayName = 4;          // 展示名
+  string description = 5;          // 描述
+  repeated ConfigSetFile files = 6;   // 全量文件列表；与当前版本一致时不新增版本
+  string memo = 7;                 // 变更说明
+}
+
+// 更新配置集响应
+message UpdateConfigSetResponse {
+  ConfigSet configSet = 1;
+  bool versionCreated = 2;                  // 是否新增了版本
+  repeated ConfigSetFileChange changes = 3;    // 本次文件变化
+}
+
+// 配置集文件变化
+message ConfigSetFileChange {
+  string op = 1;            // added / modified / removed
+  string name = 2;          // 文件名
+  string fromSha256 = 3;    // 变更前摘要
+  string toSha256 = 4;      // 变更后摘要
+}
+
+// 查询配置集请求
+message GetConfigSetRequest {
+  string spaceId = 1;   // 空间 ID（必填）
+  string name = 2;      // 名称（必填）
+  reserved 3;
+}
+
+// 查询配置集响应
+message GetConfigSetResponse {
+  ConfigSet configSet = 1;
+}
+
+// 配置集列表请求
+message ListConfigSetsRequest {
+  string spaceId = 1;   // 空间 ID（必填）
+  int32 page = 2;       // 页码，从 1 开始
+  int32 pageSize = 3;   // 每页数量，默认 20，最大 100
+  string keyword = 4;   // 按名称或展示名模糊搜索
+}
+
+// 配置集列表响应
+message ListConfigSetsResponse {
+  repeated ConfigSet configSets = 1;
+  int64 total = 2;
+  int32 page = 3;
+  int32 pageSize = 4;
+}
+
+// 删除配置集请求
+message DeleteConfigSetRequest {
+  string spaceId = 1;   // 空间 ID（必填）
+  string name = 2;      // 名称（必填）
+}
+
+// 查询配置集引用请求
+message ListConfigSetReferencesRequest {
+  string spaceId = 1;   // 空间 ID（必填）
+  string name = 2;      // 名称（必填）
+}
+
+// 配置集引用方
+message ConfigSetReference {
+  string environmentId = 1;     // 环境业务 ID（空间级公共组件为空）
+  string environmentName = 2;   // 环境名称（空间级公共组件为空）
+  string componentId = 3;       // 组件 ID
+  string componentName = 4;     // 组件名称
+}
+
+// 查询配置集引用响应
+message ListConfigSetReferencesResponse {
+  repeated ConfigSetReference references = 1;
+}
+
+// 发布预览中的配置集文件版本变化
+message ConfigSetFileVersionChange {
+  string configSet = 1;        // 配置集名
+  string file = 2;          // 文件名
+  int32 fromVersion = 3;    // 当前生效配置记录的版本
+  int32 toVersion = 4;      // 本次发布将使用的版本
+}
+
 // ==================== 数据结构定义 ====================
 
 // 环境
@@ -312,6 +509,21 @@ message Environment {
   google.protobuf.Timestamp createdAt = 19;      // 创建时间
   google.protobuf.Timestamp updatedAt = 20;      // 更新时间
   repeated ActiveTask activeTasks = 21;           // 当前活跃的任务列表
+  string bcsProjectCode = 22;                     // 引用的 BCS 容器项目标识，空即未指定（创建后只读）
+  EnvironmentNumbering numbering = 23;            // 环境编号状态与分配结果（普通环境为空）
+}
+
+// 环境编号申请声明，供创建环境时指定需要分配的连续编号数量
+message EnvironmentNumberingSpec {
+  int32 count = 1;  // 申请的连续正整数环境编号数量（>= 1，不超过空间 max_count）
+}
+
+// 环境编号状态与分配结果
+message EnvironmentNumbering {
+  string status = 1;              // PENDING（待分配）/ BOUND（已绑定）
+  int32 requested_count = 2;      // 申请的连续编号数量
+  optional int32 number = 3;      // 主编号（首次发布绑定后有值，待分配时省略）
+  repeated int32 numbers = 4;     // 完整连续编号列表（从小到大，第 0 项等于 number）
 }
 
 // 环境关联的活跃任务
@@ -347,7 +559,7 @@ message EnvironmentComponent {
   string templateId = 7;     // 模板ID
   string provider = 8;        // 组件提供者（system/DBM/Tencent）
   string componentType = 9;  // 组件类型
-  string componentRef = 10;  // 组件引用别名
+  string componentRef = 10;  // [已废弃] 实例级字段，请使用 name；响应恒为空
   string description = 11;    // 组件描述
 
   // 草稿状态字段
@@ -395,6 +607,9 @@ message EnvironmentTemplate {
   string createdBy = 19;                      // 创建者
   google.protobuf.Timestamp createdAt = 20;   // 创建时间
   google.protobuf.Timestamp updatedAt = 21;   // 更新时间
+  string manifestYaml = 22;                  // 环境声明 v2 YAML
+  int32 componentCount = 23;                 // 组件数
+  string updatedBy = 24;                     // 更新人
 }
 
 // 模板组件定义
@@ -476,12 +691,20 @@ message CreateEnvironmentRequest {
   string description = 4;          // 描述（可选）
   EnvironmentConfig config = 5;    // 环境配置（可选）
   map<string, string> labels = 6;  // 标签（可选）
+  BcsProjectRef bcsProject = 7;    // 引用的 BCS 容器项目（可选，省略即不指定）
+  EnvironmentNumberingSpec numbering = 8;  // 环境编号申请声明（可选，省略按普通环境创建）
 }
 
 // 创建环境响应
 message CreateEnvironmentResponse {
   Environment environment = 1;  // 创建的环境
   string taskId = 2;           // 关联任务ID
+  bool dryRun = 3;                     // 是否为预检
+  string renderedYaml = 4;              // 脱敏后的渲染结果
+  ApplyEnvironmentDiff diff = 5;       // 组件变更
+  ApplyEnvironmentSummary summary = 6; // 变更摘要
+  string deployError = 7;               // 环境已创建时的发布错误
+  string deleteTaskId = 8;              // 关联删除任务 ID
 }
 
 // 基于模板创建环境请求
@@ -497,6 +720,10 @@ message CreateEnvironmentFromTemplateRequest {
   map<string, google.protobuf.Struct> componentOverrides = 9;  // 组件配置覆盖
   map<string, string> labels = 10;  // 标签（可选）
   bool autoDeploy = 11;            // 是否自动部署
+  bool dryRun = 12;                   // 预检不写入
+  optional bool deploy = 13;           // 是否发布，省略时使用 autoDeploy
+  BcsProjectRef bcsProject = 14;        // 目标环境关联的 BCS 容器项目
+  EnvironmentNumberingSpec numbering = 15; // 目标环境编号申请
 }
 
 // 克隆环境请求
@@ -636,6 +863,22 @@ message ComponentChangePreview {
   string displayName = 3;             // 显示名称
   string category = 4;                 // 组件分类
   repeated ConfigDiffItem diff = 5;    // 配置差异列表
+  string baseOp = 6;                   // 本体操作：none/create/update/recreate/delete（仅声明策略的组件）
+  repeated SubResourceOperation subPlan = 7;  // 子资源逐项操作计划（仅声明策略的组件）
+  string planError = 8;                // 子资源规划失败原因（规划失败时发布会阻断该组件）
+  string componentType = 10; // 组件类型
+  string pendingChangeType = 11; // 待发布变更类型
+  repeated ConfigSetFileVersionChange configSetChanges = 9;  // 本次发布带入的配置集文件版本变化
+}
+
+// 子资源逐项操作
+message SubResourceOperation {
+  string op = 1;          // create/update/recreate/delete
+  string subType = 2;     // 子资源类型
+  string slotKey = 3;     // 身份键
+  string parentType = 4;  // 上级子资源类型
+  string parentKey = 5;   // 上级子资源身份键
+  string policyKey = 6;   // 来源策略条目 key
 }
 
 // 部署层级
@@ -656,6 +899,7 @@ message PreviewDeployResponse {
   repeated ComponentChangePreview changes = 1;  // 变更预览列表
   repeated DeployLevel deployOrder = 2;        // 部署顺序
   repeated string affectedDependents = 3;      // 受影响的依赖组件ID列表
+  EnvironmentNumbering numbering = 4;          // 环境编号预览状态（已绑定展示原编号，待分配展示申请数量）
 }
 
 // 部署环境请求
@@ -669,6 +913,23 @@ message DeployEnvironmentRequest {
   repeated string componentIds = 5;     // 组件ID列表（可选，为空则部署全部）
   bool includeDependencies = 6;         // 是否包含依赖（默认true）
   bool force = 7;                        // 是否强制部署（默认false）
+  // 方式3：按给定顺序执行部署和组件自定义动作
+  repeated OrderedDeployStep orderedSteps = 8; // 有序部署步骤列表（可选，为空时使用原有部署方式）
+}
+
+// 有序部署步骤
+message OrderedDeployStep {
+  string componentId = 1;                   // 目标组件 ID（必填，须属于该环境）
+  string operation = 2;                     // 组件自定义动作名，与 deploy 二选一
+  google.protobuf.Struct actionParams = 3;  // 自定义动作输入参数（仅与 operation 一起使用）
+  OrderedDeployOptions deploy = 4;          // 组件部署选项，与 operation 二选一
+  int32 timeoutSeconds = 5;                 // 单步超时（秒，0 表示默认）
+}
+
+// 有序步骤的组件部署选项
+message OrderedDeployOptions {
+  string expectedAction = 1;    // 预期部署动作断言，不匹配则拒绝
+  int64 expectedSpecVersion = 2; // 预期组件规格版本，不匹配则拒绝（0 表示未指定）
 }
 
 // 部署环境响应
@@ -706,17 +967,24 @@ message RestartEnvironmentResponse {
   Environment environment = 2;  // 环境信息
 }
 
-// 销毁环境请求
+// 销毁环境请求（完整拆除：先删环境内组件，成功后再删环境）
 message DestroyEnvironmentRequest {
   string spaceId = 1;        // 空间ID（必填）
   string environmentId = 2;  // 环境ID（必填）
-  bool force = 3;             // 是否强制销毁
-  bool keepData = 4;         // 是否保留数据
+  bool force = 3;            // 保留字段；完整拆除不依赖此开关
+  bool keepData = 4;         // 保留字段；本期忽略
+  bool dryRun = 5;           // 只预览，零写入零任务
 }
 
 // 销毁环境响应
 message DestroyEnvironmentResponse {
-  string taskId = 1;  // 关联的任务ID
+  string taskId = 1;                    // 有组件异步拆除时非空
+  bool deleted = 2;                     // 空环境短路同步删除后为 true
+  bool dryRun = 3;                      // 回显是否 dry-run
+  string environmentId = 4;             // 环境业务 ID
+  string environmentName = 5;           // 环境 name
+  repeated string componentNames = 6;   // 环境内组件名（稳定排序，不含空间级）
+  int32 componentCount = 7;             // 环境内组件数
 }
 
 // 归档环境请求
@@ -821,6 +1089,8 @@ message RegisterTemplateRequest {
   repeated TemplateVariable variables = 11;    // 变量定义
   repeated string tags = 12;                   // 标签列表
   TemplateMetadata metadata = 13;              // 元数据
+  string manifestYaml = 14;           // 环境声明 v2 YAML
+  optional bool enabled = 15;          // 省略时启用
 }
 
 // 注册模板响应
@@ -832,8 +1102,8 @@ message RegisterTemplateResponse {
 message UpdateTemplateRequest {
   string spaceId = 1;                        // 空间ID（必填）
   string templateId = 2;                     // 模板ID（必填）
-  string displayName = 3;                    // 显示名称
-  string description = 4;                     // 描述
+  optional string displayName = 3;                    // 显示名称
+  optional string description = 4;                     // 描述
   string category = 5;                        // 分类
   string icon = 6;                            // 图标URL
   google.protobuf.Struct configSchema = 7;   // 配置Schema
@@ -842,6 +1112,11 @@ message UpdateTemplateRequest {
   repeated TemplateVariable variables = 10;   // 变量定义
   repeated string tags = 11;                  // 标签列表
   TemplateMetadata metadata = 12;             // 元数据
+  optional string manifestYaml = 13;  // 环境声明 v2 YAML
+  optional string version = 14;       // 模板版本号
+  optional string name = 15;          // 模板名称
+  optional bool enabled = 17;          // 启用状态
+  optional bool replaceVariables = 16; // 为 true 时以 variables 替换已有定义（含空列表）
 }
 
 // 更新模板响应
@@ -865,7 +1140,7 @@ message ListTemplatesRequest {
   string spaceId = 1;       // 空间ID（必填）
   string status = 2;         // 状态过滤
   string category = 3;       // 分类过滤
-  bool enabled = 4;          // 启用状态过滤
+  optional bool enabled = 4; // 启用状态过滤，省略时返回全部
   repeated string tags = 5;  // 标签过滤
   string keyword = 6;        // 关键词搜索
   int32 page = 7;            // 页码
@@ -917,6 +1192,8 @@ message SaveEnvironmentAsTemplateRequest {
   string version = 6;         // 版本号（必填）
   string category = 7;        // 分类
   repeated string tags = 8;   // 标签列表
+  bool extractVariables = 9;           // 从导出 YAML 提取模板变量定义
+  bool dryRun = 10;                     // 仅预览模板内容
 }
 
 // 将环境保存为模板响应
@@ -938,13 +1215,75 @@ message CanvasComponentSpec {
   string componentId = 1;                          // 组件ID（新增时为空，更新时必填）
   string templateId = 2;                           // 模板ID（必填）
   string name = 3;                                  // 实例名称（必填）
-  string componentRef = 4;                         // 组件引用别名（用于变量引用）
+  string componentRef = 4;                         // 画布兼容别名：name 优先，仅 name 为空时用于变量引用与依赖解析
   string displayName = 5;                          // 显示名称
   string description = 6;                           // 描述
   google.protobuf.Struct inputConfig = 7;          // 输入配置
   repeated CanvasDependency dependencies = 8;       // 依赖列表
   string provider = 9;                              // 提供方（如 system/DBM 等），前端选择后透传
   string instanceType = 10;                        // 实例类型（如 managed/imported/derived）
+  repeated ComponentHookSpec hooks = 11;           // 生命周期 Hook 配置
+  google.protobuf.Struct customAttributes = 12;    // 自定义属性（与 input 正交的平台侧元数据；字段缺失=不改，空对象=清空，非空=全量替换）
+}
+
+// 生命周期 Hook 配置（内嵌在组件配置中）
+message ComponentHookSpec {
+  string name = 1;                                  // Hook 稳定名称（保留 tag 1 wire 兼容）
+  string hookEvent = 2;                             // beforeCreate / afterCreate / beforeUpdate / afterUpdate / beforeDelete / afterDelete
+  int32 orderIndex = 3;                             // 同触发点内顺序
+  string templateRef = 4;                           // Hook 模板引用
+  string templateVersion = 5;                       // Hook 模板版本
+  string displayName = 6;                           // 显示名称
+  google.protobuf.Struct inputConfig = 7;           // Hook 输入配置
+  bool required = 8;                                // 是否必需
+  int32 timeoutSeconds = 9;                         // 超时时间
+  int32 retryCount = 10;                            // 重试次数
+}
+
+// 列出生命周期 Hook 模板请求
+message ListLifecycleHookTemplatesRequest {
+  string spaceId = 1;         // 空间ID（必填）
+  string componentType = 2; // 宿主组件类型（必填），如 mysql、clb
+  string hookEvent = 3;       // 触发点（可选）；为空则返回支持任意触发点的模板（仍按组件类型过滤）
+}
+
+// 单个 Hook 模板定义（供前端渲染）
+message LifecycleHookTemplateItem {
+  string name = 1;                                      // 模板稳定名（template_ref）
+  string displayName = 2;                               // 展示名
+  string componentType = 3;                             // 专属组件类型；空表示通用模板
+  repeated string supportedEvents = 4;                // 支持的触发点
+  string implementation = 5;                           // 后端实现标识
+  google.protobuf.Struct inputSchema = 6;             // JSON Schema（object），用于表单渲染
+  google.protobuf.Struct defaultBindings = 7;         // 默认绑定（模板字符串）
+  repeated string allowUserEditFields = 8;            // 可编辑字段；空表示全部可编辑
+  string version = 9;                                   // 模板版本
+}
+
+// 列出生命周期 Hook 模板响应
+message ListLifecycleHookTemplatesResponse {
+  repeated LifecycleHookTemplateItem templates = 1;
+}
+
+// 空间已关联的 BCS 容器项目
+message BcsProject {
+  string projectCode = 1;  // 项目英文标识
+  string projectName = 2;  // 关联时记录的展示名快照，可能与 BCS 侧当前名称不一致
+}
+
+// 环境对空间已挂 BCS 容器项目的引用
+message BcsProjectRef {
+  string projectCode = 1;  // 必须已存在于该空间的关联列表
+}
+
+// 列出空间已挂 BCS 容器项目请求
+message ListBcsProjectsRequest {
+  string spaceId = 1; // 空间ID（必填）
+}
+
+// 列出空间已挂 BCS 容器项目响应
+message ListBcsProjectsResponse {
+  repeated BcsProject projects = 1;
 }
 
 // 画布依赖定义（简化版，支持通过 ref 引用）
@@ -969,6 +1308,7 @@ message SaveCanvasResponse {
 message ExportEnvironmentRequest {
   string spaceId = 1;        // 空间ID（必填）
   string environmentId = 2;  // 环境业务 ID（必填）
+  string manifestVersion = 3; // 导出的 YAML 版本："2"（默认，按模板层级分 resources / components / applications 三段）/ "1"（单一 components 列表）
 }
 
 // 导出环境为 YAML 响应
@@ -976,17 +1316,45 @@ message ExportEnvironmentResponse {
   string yamlContent = 1;  // manifest YAML 文本
 }
 
-// 从 YAML 导入创建环境请求
-message ImportEnvironmentRequest {
-  string spaceId = 1;         // 目标空间 ID（必填）
-  string yamlContent = 2;     // manifest YAML 文本（必填）
-  string name = 3;             // 可选：覆盖 manifest 中的环境名称
-  string displayName = 4;     // 可选：覆盖 manifest 中的显示名称
+// 声明式应用环境请求
+message ApplyEnvironmentRequest {
+  string spaceId = 1;      // 目标空间 ID（必填）
+  string yamlContent = 2;  // manifest YAML 文本（必填）
+  bool dryRun = 3;         // 只预览部署漂移
+  bool deploy = 4;         // 保存后发起部署；dryRun 时忽略
 }
 
-// 从 YAML 导入创建环境响应
-message ImportEnvironmentResponse {
-  Environment environment = 1;  // 创建的环境
+// 声明式应用环境响应
+message ApplyEnvironmentResponse {
+  string environmentId = 1;
+  string environmentName = 2;
+  bool dryRun = 3;
+  bool environmentMetadataWillUpdate = 4;
+  ApplyEnvironmentDiff diff = 5;
+  ApplyEnvironmentSummary summary = 6;
+  string deleteTaskId = 7;
+  string taskId = 8;
+}
+
+message ApplyEnvironmentDiff {
+  repeated ApplyEnvironmentDiffItem create = 1;
+  repeated ApplyEnvironmentDiffItem update = 2;
+  repeated ApplyEnvironmentDiffItem delete = 3;
+  repeated ApplyEnvironmentDiffItem unchanged = 4;
+}
+
+message ApplyEnvironmentDiffItem {
+  string name = 1;
+  bool pending = 2;
+  repeated string changedBlocks = 3;
+}
+
+message ApplyEnvironmentSummary {
+  int32 create = 1;
+  int32 update = 2;
+  int32 delete = 3;
+  int32 unchanged = 4;
+  bool environmentMetadataWillUpdate = 5;
 }
 
 // 画布保存汇总
@@ -1001,7 +1369,7 @@ message CanvasSaveSummary {
 // 单个组件的保存结果
 message CanvasSaveResult {
   string componentId = 1;                          // 组件ID（新增的会返回生成的ID）
-  string componentRef = 2;                         // 组件引用
+  string componentRef = 2;                         // 保存结果回显的变量命名空间（与 name 一致）
   string name = 3;                                  // 组件名称
   CanvasOperation operation = 4;                    // 执行的操作
   bool success = 5;                                 // 是否成功

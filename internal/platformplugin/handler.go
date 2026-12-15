@@ -32,9 +32,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
+	pluginconfig "github.com/Tencent/bk-env-governance/internal/platformplugin/config"
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/plugin"
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/types"
 	"github.com/Tencent/bk-env-governance/pkg/auth"
+	pkgplugin "github.com/Tencent/bk-env-governance/pkg/plugin"
 )
 
 // Handler Custom 插件 gRPC handler
@@ -42,7 +44,7 @@ import (
 type Handler struct {
 	pb.UnimplementedComponentPluginServiceServer
 
-	config *Config
+	config *pluginconfig.Config
 	logger *zap.Logger
 
 	// 注册相关
@@ -52,7 +54,7 @@ type Handler struct {
 
 // NewHandler 创建 Custom 插件 handler
 // 使用全局 plugin.Registry 获取已注册的插件，无需显式传入 plugins map
-func NewHandler(config *Config, logger *zap.Logger) *Handler {
+func NewHandler(config *pluginconfig.Config, logger *zap.Logger) *Handler {
 	// 生成实例 ID
 	hostname := "unknown"
 	if h, err := os.Hostname(); err == nil {
@@ -94,10 +96,7 @@ func (h *Handler) Ping(ctx context.Context, req *emptypb.Empty) (*pb.PingRespons
 // 从全局 PluginRegistry 动态获取已注册的组件列表
 func (h *Handler) GetPluginInfo(ctx context.Context, req *emptypb.Empty) (*pb.PluginInfo, error) {
 	// 构建标准操作列表
-	standardActions := make([]string, len(types.StandardActions))
-	for i, action := range types.StandardActions {
-		standardActions[i] = string(action)
-	}
+	standardActions := advertisedActions()
 
 	// 从 Registry 获取所有已注册插件的组件类型和实例类型
 	allPlugins := plugin.All()
@@ -375,6 +374,16 @@ func (h *Handler) ExecuteAction(ctx context.Context, req *pb.ActionRequest) (*pb
 		return h.executeGet(ctx, req)
 	case types.ActionHealthCheck:
 		return h.executeHealthCheck(ctx, req)
+	case pkgplugin.ActionExpandSubResources:
+		return h.executeExpand(ctx, req)
+	case pkgplugin.ActionReleaseStep:
+		return h.executeReleaseStep(ctx, req)
+	case pkgplugin.ActionReleasePlan:
+		return h.executeReleasePlan(ctx, req)
+	case pkgplugin.ActionValidateConfig:
+		return h.executeValidateConfig(ctx, req)
+	case pkgplugin.ActionCustomAction:
+		return h.executeCustomAction(ctx, req)
 	default:
 		return &pb.ActionResponse{
 			Success:   false,
@@ -391,33 +400,26 @@ func (h *Handler) ExecuteAction(ctx context.Context, req *pb.ActionRequest) (*pb
 // config 中的 instance_type 字段由上层传入，插件按此分支执行不同语义：
 // imported → 导入已有资源；managed → 创建新资源；derived → 派生资源
 func (h *Handler) executeCreate(ctx context.Context, req *pb.ActionRequest) (*pb.ActionResponse, error) {
-	componentType, plugin, err := h.resolvePluginFromInputParams(req.InputParams)
+	componentType, p, err := h.resolvePluginFromInputParams(req.InputParams)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
 
-	// 将 instance_type 注入 config map
-	configMap := req.InputParams.AsMap()
+	inputConfig := req.InputParams.AsMap()
 	if req.InstanceType != "" {
-		configMap["instance_type"] = req.InstanceType
+		inputConfig["instance_type"] = req.InstanceType
 	}
 
-	// 从 context 获取组件创建人（由 task-server 注入），回退到 gRPC 操作人
 	createdBy := req.Context["created_by"]
 	if createdBy == "" {
 		createdBy = auth.GetOperator(ctx)
 	}
 
-	// MySQL：creator 从组件创建人自动注入，用于资源创建链路中的审计字段
-	if componentType == types.ComponentTypeMySQL {
-		if creator, _ := configMap["creator"].(string); creator == "" {
-			configMap["creator"] = createdBy
-		}
-	}
-
-	if componentType == types.ComponentTypeCluster && req.InstanceType == string(types.InstanceTypeManaged) {
-		injectManagedClusterContext(configMap, req.Context, createdBy)
-	}
+	enrichPluginConfig(p, types.ActionCreate, inputConfig, plugin.ActionContext{
+		Operator:       createdBy,
+		RequestContext: req.Context,
+		ComponentID:    req.ComponentId,
+	})
 
 	h.logger.Info("creating resource via ExecuteAction",
 		zap.String("component_id", req.ComponentId),
@@ -425,7 +427,7 @@ func (h *Handler) executeCreate(ctx context.Context, req *pb.ActionRequest) (*pb
 		zap.String("instance_type", req.InstanceType),
 	)
 
-	output, err := plugin.Create(ctx, configMap)
+	output, err := p.Create(ctx, inputConfig)
 	if err != nil {
 		return h.actionErrorResponseWithOutput(err, output)
 	}
@@ -451,28 +453,28 @@ func (h *Handler) executeCreate(ctx context.Context, req *pb.ActionRequest) (*pb
 
 // executeUpdate 执行更新操作
 func (h *Handler) executeUpdate(ctx context.Context, req *pb.ActionRequest) (*pb.ActionResponse, error) {
-	componentType, plugin, err := h.resolvePluginFromInputParams(req.InputParams)
+	componentType, p, err := h.resolvePluginFromInputParams(req.InputParams)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
 
-	configMap := req.InputParams.AsMap()
-
-	updatedBy := resolveActionOperator(req.Context, ctx)
-
-	// MySQL：creator 从操作人自动注入，用于资源更新链路中的审计字段
-	if componentType == types.ComponentTypeMySQL {
-		if creator, _ := configMap["creator"].(string); creator == "" {
-			configMap["creator"] = updatedBy
-		}
+	inputConfig := req.InputParams.AsMap()
+	if req.InstanceType != "" {
+		inputConfig["instance_type"] = req.InstanceType
 	}
+
+	enrichPluginConfig(p, types.ActionUpdate, inputConfig, plugin.ActionContext{
+		Operator:       resolveActionOperator(req.Context, ctx),
+		RequestContext: req.Context,
+		ComponentID:    req.ComponentId,
+	})
 
 	h.logger.Info("updating resource via ExecuteAction",
 		zap.String("component_id", req.ComponentId),
 		zap.String("component_type", string(componentType)),
 	)
 
-	output, err := plugin.Update(ctx, configMap)
+	output, err := p.Update(ctx, inputConfig)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
@@ -495,41 +497,21 @@ func (h *Handler) executeUpdate(ctx context.Context, req *pb.ActionRequest) (*pb
 // config 中的 instance_type 字段决定删除语义：
 // imported → 解除纳管；managed → 删除真实资源；derived → 解除派生
 func (h *Handler) executeDelete(ctx context.Context, req *pb.ActionRequest) (*pb.ActionResponse, error) {
-	componentType, plugin, err := h.resolvePluginFromInputParams(req.InputParams)
+	componentType, p, err := h.resolvePluginFromInputParams(req.InputParams)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
 
-	// 将 instance_type 注入 config map
-	configMap := req.InputParams.AsMap()
+	inputConfig := req.InputParams.AsMap()
 	if req.InstanceType != "" {
-		configMap["instance_type"] = req.InstanceType
+		inputConfig["instance_type"] = req.InstanceType
 	}
 
-	deletedBy := resolveActionOperator(req.Context, ctx)
-
-	// GSLB：proposer 从操作人自动注入（删除表单不含该字段）
-	if componentType == types.ComponentTypeGSLB {
-		if proposer, _ := configMap["proposer"].(string); proposer == "" {
-			configMap["proposer"] = deletedBy
-		}
-	}
-
-	// UDNS：operator 从操作人自动注入
-	if componentType == types.ComponentTypeUDNS {
-		if operator, _ := configMap["operator"].(string); operator == "" {
-			configMap["operator"] = deletedBy
-		}
-	}
-
-	// DBM（MySQL / Redis / Kafka）：creator 从操作人自动注入，用于 HTTP 请求头 bk_username
-	if componentType == types.ComponentTypeMySQL ||
-		componentType == types.ComponentTypeRedis ||
-		componentType == types.ComponentTypeKafka {
-		if creator, _ := configMap["creator"].(string); creator == "" {
-			configMap["creator"] = deletedBy
-		}
-	}
+	enrichPluginConfig(p, types.ActionDelete, inputConfig, plugin.ActionContext{
+		Operator:       resolveActionOperator(req.Context, ctx),
+		RequestContext: req.Context,
+		ComponentID:    req.ComponentId,
+	})
 
 	h.logger.Info("deleting resource via ExecuteAction",
 		zap.String("component_id", req.ComponentId),
@@ -537,7 +519,7 @@ func (h *Handler) executeDelete(ctx context.Context, req *pb.ActionRequest) (*pb
 		zap.String("instance_type", req.InstanceType),
 	)
 
-	output, err := plugin.Delete(ctx, configMap)
+	output, err := p.Delete(ctx, inputConfig)
 	if err != nil {
 		return h.actionErrorResponseWithOutput(err, output)
 	}
@@ -561,20 +543,14 @@ func (h *Handler) executeDelete(ctx context.Context, req *pb.ActionRequest) (*pb
 	return h.actionSuccessResponse(outputStruct), nil
 }
 
-func injectManagedClusterContext(configMap map[string]interface{}, ctxMap map[string]string, createdBy string) {
-	if creator, _ := configMap["creator"].(string); strings.TrimSpace(creator) == "" &&
-		strings.TrimSpace(createdBy) != "" {
-		configMap["creator"] = strings.TrimSpace(createdBy)
-	}
-
-	if businessID, _ := configMap["business_id"].(string); strings.TrimSpace(businessID) != "" {
-		return
-	}
-	for _, key := range []string{"business_id", "bk_biz_id", "bkBizId"} {
-		if value := strings.TrimSpace(ctxMap[key]); value != "" {
-			configMap["business_id"] = value
-			return
-		}
+func enrichPluginConfig(
+	p plugin.Plugin,
+	action types.ActionType,
+	config map[string]interface{},
+	actx plugin.ActionContext,
+) {
+	if enricher, ok := p.(plugin.ConfigEnricher); ok {
+		enricher.EnrichConfig(action, config, actx)
 	}
 }
 
@@ -583,7 +559,7 @@ func resolveActionOperator(ctxMap map[string]string, ctx context.Context) string
 		return operator
 	}
 
-	if operator := auth.GetOperator(ctx); operator != "" && operator != "system" {
+	if operator := auth.GetOperator(ctx); operator != "" && operator != auth.SystemOperator {
 		return operator
 	}
 
@@ -596,18 +572,24 @@ func resolveActionOperator(ctxMap map[string]string, ctx context.Context) string
 
 // executeGet 执行获取操作
 func (h *Handler) executeGet(ctx context.Context, req *pb.ActionRequest) (*pb.ActionResponse, error) {
-	componentType, plugin, err := h.resolvePluginFromInputParams(req.InputParams)
+	componentType, p, err := h.resolvePluginFromInputParams(req.InputParams)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
 
-	configMap := req.InputParams.AsMap()
+	inputConfig := req.InputParams.AsMap()
 	if req.InstanceType != "" {
-		configMap["instance_type"] = req.InstanceType
+		inputConfig["instance_type"] = req.InstanceType
 	}
 	if req.ComponentId != "" {
-		configMap["component_id"] = req.ComponentId
+		inputConfig["component_id"] = req.ComponentId
 	}
+
+	enrichPluginConfig(p, types.ActionGet, inputConfig, plugin.ActionContext{
+		Operator:       resolveActionOperator(req.Context, ctx),
+		RequestContext: req.Context,
+		ComponentID:    req.ComponentId,
+	})
 
 	h.logger.Debug("getting resource via ExecuteAction",
 		zap.String("component_id", req.ComponentId),
@@ -615,7 +597,7 @@ func (h *Handler) executeGet(ctx context.Context, req *pb.ActionRequest) (*pb.Ac
 		zap.String("instance_type", req.InstanceType),
 	)
 
-	output, err := plugin.Get(ctx, configMap)
+	output, err := p.Get(ctx, inputConfig)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
@@ -636,15 +618,21 @@ func (h *Handler) executeGet(ctx context.Context, req *pb.ActionRequest) (*pb.Ac
 
 // executeHealthCheck 执行健康检查操作
 func (h *Handler) executeHealthCheck(ctx context.Context, req *pb.ActionRequest) (*pb.ActionResponse, error) {
-	componentType, plugin, err := h.resolvePluginFromInputParams(req.InputParams)
+	componentType, p, err := h.resolvePluginFromInputParams(req.InputParams)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
 
-	configMap := req.InputParams.AsMap()
+	inputConfig := req.InputParams.AsMap()
 	if req.InstanceType != "" {
-		configMap["instance_type"] = req.InstanceType
+		inputConfig["instance_type"] = req.InstanceType
 	}
+
+	enrichPluginConfig(p, types.ActionHealthCheck, inputConfig, plugin.ActionContext{
+		Operator:       resolveActionOperator(req.Context, ctx),
+		RequestContext: req.Context,
+		ComponentID:    req.ComponentId,
+	})
 
 	h.logger.Debug("health checking resource via ExecuteAction",
 		zap.String("component_id", req.ComponentId),
@@ -652,7 +640,7 @@ func (h *Handler) executeHealthCheck(ctx context.Context, req *pb.ActionRequest)
 		zap.String("instance_type", req.InstanceType),
 	)
 
-	result, err := plugin.HealthCheck(ctx, configMap)
+	result, err := p.HealthCheck(ctx, inputConfig)
 	if err != nil {
 		return h.actionErrorResponse(err)
 	}
@@ -688,9 +676,15 @@ func (h *Handler) resolvePluginFromInputParams(params *structpb.Struct) (types.C
 	return componentType, p, nil
 }
 
-// actionErrorResponse 构造 ActionResponse 错误响应
+// actionErrorResponse 构造 ActionResponse 错误响应。
+// 这里必须留日志：action 层会把 Success=false 视为可重试并继续轮询，
+// 若不记录，失败原因不会出现在任何地方，只能看到 get 每 10 秒重复执行。
 func (h *Handler) actionErrorResponse(err error) (*pb.ActionResponse, error) {
 	code := types.GetErrorCode(err)
+	h.logger.Warn("action failed",
+		zap.String("error_code", code),
+		zap.Error(err),
+	)
 	return &pb.ActionResponse{
 		Success:      false,
 		ErrorCode:    code,
@@ -795,10 +789,7 @@ func (h *Handler) RegisterPlugin(ctx context.Context) error {
 	endpoint := h.getRegisterEndpoint()
 
 	// 构建 capabilities
-	standardActions := make([]string, len(types.StandardActions))
-	for i, action := range types.StandardActions {
-		standardActions[i] = string(action)
-	}
+	standardActions := advertisedActions()
 
 	// 从 Registry 获取所有已注册插件的组件类型
 	allPlugins := plugin.All()

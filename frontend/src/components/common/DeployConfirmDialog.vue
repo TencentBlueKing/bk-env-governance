@@ -4,7 +4,6 @@
     :is-loading="deploying"
     :title="t('组件变更列表')"
     width="640"
-    @confirm="handleConfirm"
   >
     <div class="bg-[#E1ECFF] border border-primary rounded-sm p-4 mb-4">
       <p class="m-0 mb-2">
@@ -14,7 +13,20 @@
         {{ t('发布将更新环境中的组件配置，发布过程中环境可能短暂不可用。确定要继续吗？') }}
       </p>
     </div>
+    <div
+      v-if="previewFailed"
+      class="text-danger"
+    >
+      {{ t('获取变更列表失败') }}
+      <bk-button
+        text
+        theme="primary"
+        @click="fetchPendingChanges"
+        >{{ t('重试') }}</bk-button
+      >
+    </div>
     <Table
+      v-else
       bordered
       :data="pendingChanges"
       :empty="t('暂无待发布变更')"
@@ -30,6 +42,13 @@
       >
         <template #default="{ row }">
           {{ row.displayName || row.name }}
+          <div
+            v-for="file in row.configSetChanges"
+            :key="`${file.configSet}/${file.file}`"
+            class="text-xs text-sub"
+          >
+            {{ t('文件有更新') }} · {{ file.configSet }}/{{ file.file }}
+          </div>
         </template>
       </TableColumn>
       <TableColumn
@@ -38,7 +57,7 @@
         :title="t('组件类型')"
       >
         <template #default="{ row }">
-          <bk-tag>{{ getPendingChangeComponentType(row) }}</bk-tag>
+          <bk-tag>{{ row.componentType || '-' }}</bk-tag>
         </template>
       </TableColumn>
       <TableColumn
@@ -56,6 +75,22 @@
         </template>
       </TableColumn>
     </Table>
+    <template #footer>
+      <bk-button
+        :disabled="loading || previewFailed"
+        :loading="deploying"
+        theme="primary"
+        @click="handleConfirm"
+      >
+        {{ t('确认') }}
+      </bk-button>
+      <bk-button
+        class="ml-2"
+        :disabled="deploying"
+        @click="dialogVisible = false"
+        >{{ t('取消') }}</bk-button
+      >
+    </template>
   </bk-dialog>
 </template>
 
@@ -66,12 +101,10 @@
   import { Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
 
-  import { ListInstances } from '@/api/componentservice/api';
-  import { DeployEnvironment } from '@/api/environmentservice/api';
+  import { DeployEnvironment, PreviewDeploy } from '@/api/environmentservice/api';
   import { GetTask } from '@/api/taskservice/api';
-  import { getPendingChangeComponentType, getPendingChangesList } from '@/components/common/deployConfirmDialog.utils';
 
-  import type { ComponentPendingChange } from '@/api/environmentservice/types';
+  import type { ComponentChangePreview } from '@/api/environmentservice/types';
   import type { DeployEnvironmentResponse } from '@/api/environmentservice/types';
   import type { GetTaskResponse } from '@/api/taskservice/types';
 
@@ -88,6 +121,7 @@
 
   const emit = defineEmits<{
     (e: 'error', payload: { failureReason: string }): void;
+    (e: 'submitted', payload: { taskId: string }): void;
     (e: 'success'): void;
     (e: 'update:modelValue', value: boolean): void;
   }>();
@@ -97,7 +131,9 @@
   const dialogVisible = ref(props.modelValue);
   const loading = ref(false);
   const deploying = ref(false);
-  const pendingChanges = ref<ComponentPendingChange[]>([]);
+  const previewFailed = ref(false);
+  let previewRequest = 0;
+  const pendingChanges = ref<ComponentChangePreview[]>([]);
 
   // ==================== 辅助函数 ====================
 
@@ -199,39 +235,36 @@
 
   // ==================== 核心逻辑 ====================
 
-  watch(
-    () => props.modelValue,
-    val => {
-      dialogVisible.value = val;
-      if (val && props.environmentId) {
-        fetchPendingChanges();
-      }
-    },
-  );
-
-  watch(dialogVisible, val => {
-    emit('update:modelValue', val);
-  });
-
   const fetchPendingChanges = async () => {
+    const request = ++previewRequest;
     loading.value = true;
+    previewFailed.value = false;
     pendingChanges.value = [];
     try {
-      const resp = await ListInstances({
-        spaceId: props.spaceId,
-        environmentId: props.environmentId,
-        page: 1,
-        pageSize: 200,
-      });
-      pendingChanges.value = getPendingChangesList(resp.instances);
+      const resp = await PreviewDeploy({ spaceId: props.spaceId, environmentId: props.environmentId });
+      if (request === previewRequest) pendingChanges.value = resp.changes || [];
     } catch {
-      Message({ theme: 'error', message: t('获取变更列表失败') });
+      if (request === previewRequest) previewFailed.value = true;
     } finally {
-      loading.value = false;
+      if (request === previewRequest) loading.value = false;
     }
   };
 
+  watch(
+    () => [props.modelValue, props.spaceId, props.environmentId] as const,
+    ([show]) => {
+      dialogVisible.value = show;
+      if (show && props.environmentId) fetchPendingChanges();
+      else previewRequest++;
+    },
+    { immediate: true },
+  );
+
+  watch(dialogVisible, val => emit('update:modelValue', val));
+
   const handleConfirm = async () => {
+    if (loading.value || previewFailed.value || deploying.value) return;
+    dialogVisible.value = false;
     deploying.value = true;
     try {
       const deployResp = await DeployEnvironment({
@@ -242,6 +275,7 @@
 
       const taskIds = collectDeployTaskIds(deployResp);
       if (taskIds.length > 0) {
+        emit('submitted', { taskId: taskIds[0] });
         const waitResult = await waitTasksFinished(taskIds);
 
         if (!waitResult.completed) {

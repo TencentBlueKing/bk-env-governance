@@ -1014,7 +1014,10 @@ export interface ComponentStatusInfo {
 }
 
 /** ListRegionsRequest 查询云区域列表请求 */
-export interface ListRegionsRequest {}
+export interface ListRegionsRequest {
+  /** 云厂商（可选，默认使用配置 vendor） */
+  vendor?: string;
+}
 
 /** CloudRegion 云区域信息 */
 export interface CloudRegion {
@@ -1101,6 +1104,34 @@ export interface CloudZone {
 
 export interface ListZonesResponse {
   zones?: CloudZone[];
+  total?: number;
+}
+
+/** ListAccountsRequest 查询业务下云账号列表请求 */
+export interface ListAccountsRequest {
+  /** 蓝鲸业务 ID（必填） */
+  bkBizId?: number;
+  /** 云厂商过滤（可选，如 tcloud；由调用方按组件类型指定） */
+  vendor?: string;
+}
+
+/** CloudAccount 云账号信息 */
+export interface CloudAccount {
+  /** 账号 ID */
+  accountId?: string;
+  /** 账号名称 */
+  name?: string;
+  /** 云厂商 */
+  vendor?: string;
+  /** 账号备注 */
+  memo?: string;
+}
+
+/** ListAccountsResponse 查询云账号列表响应 */
+export interface ListAccountsResponse {
+  /** 账号列表 */
+  accounts?: CloudAccount[];
+  /** 总数 */
   total?: number;
 }
 
@@ -1440,4 +1471,182 @@ export interface ListCommonISPsResponse {
   isps?: CommonISP[];
   /** 总数 */
   total?: number;
+}
+
+/** ListTcaplusSchemaBranchesRequest 查询 Tcaplus branch 目录请求。 */
+export interface ListTcaplusSchemaBranchesRequest {
+  /** 蓝鲸业务 ID，对应 /tcaplus/{bk_biz_id} */
+  bkBizId?: number;
+  /** BKRepo 页码，默认由服务端设置 */
+  pageNumber?: number;
+  /** BKRepo 每页数量，默认由服务端设置 */
+  pageSize?: number;
+  /** 空间 ID，credentialId 非空时必填 */
+  spaceId?: string;
+  /** 空间级 generic 凭证 ID，为空时使用平台默认仓库 */
+  credentialId?: string;
+  /** 业务 bkrepo 项目，与 credentialId 同时填写 */
+  project?: string;
+  /** 业务 bkrepo 仓库，与 credentialId 同时填写 */
+  repo?: string;
+}
+
+/** ListTcaplusSchemaVersionsRequest 查询 Tcaplus version 目录请求。 */
+export interface ListTcaplusSchemaVersionsRequest {
+  /** 蓝鲸业务 ID */
+  bkBizId?: number;
+  /** 业务分支目录 */
+  branch?: string;
+  /** BKRepo 页码，默认由服务端设置 */
+  pageNumber?: number;
+  /** BKRepo 每页数量，默认由服务端设置 */
+  pageSize?: number;
+  /** 空间 ID，credentialId 非空时必填 */
+  spaceId?: string;
+  /** 空间级 generic 凭证 ID，为空时使用平台默认仓库 */
+  credentialId?: string;
+  /** 业务 bkrepo 项目，与 credentialId 同时填写 */
+  project?: string;
+  /** 业务 bkrepo 仓库，与 credentialId 同时填写 */
+  repo?: string;
+}
+
+/** ListTcaplusSchemaArtifactsRequest 查询 Tcaplus artifact 文件请求。 */
+export interface ListTcaplusSchemaArtifactsRequest {
+  /** 蓝鲸业务 ID */
+  bkBizId?: number;
+  /** 业务分支目录 */
+  branch?: string;
+  /** 版本目录 */
+  version?: string;
+  /** BKRepo 页码，默认由服务端设置 */
+  pageNumber?: number;
+  /** BKRepo 每页数量，默认由服务端设置 */
+  pageSize?: number;
+  /** 空间 ID，credentialId 非空时必填 */
+  spaceId?: string;
+  /** 空间级 generic 凭证 ID，为空时使用平台默认仓库 */
+  credentialId?: string;
+  /** 业务 bkrepo 项目，与 credentialId 同时填写 */
+  project?: string;
+  /** 业务 bkrepo 仓库，与 credentialId 同时填写 */
+  repo?: string;
+}
+
+/** TcaplusSchemaNode 是对表单下拉暴露的 BKRepo 节点字段。 */
+export interface TcaplusSchemaNode {
+  /** 节点名称 */
+  name?: string;
+  /** 是否目录 */
+  folder?: boolean;
+  /** 最近修改时间 */
+  lastModifiedDate?: string;
+  /** 最近修改人 */
+  lastModifiedBy?: string;
+  /** 文件大小 */
+  size?: number;
+  /** 文件 sha256 */
+  sha256?: string;
+}
+
+/** ListTcaplusSchemaNodesResponse 查询 Tcaplus 表结构节点分页响应。 */
+export interface ListTcaplusSchemaNodesResponse {
+  /** 节点列表 */
+  nodes?: TcaplusSchemaNode[];
+  /** 当前页码 */
+  pageNumber?: number;
+  /** 每页数量 */
+  pageSize?: number;
+  /** BKRepo 原始总数 */
+  total?: number;
+}
+
+/** ListTcaplusSetsRequest 查询 Tcaplus OMS Set 列表请求。 */
+export interface ListTcaplusSetsRequest {
+  /** Tcaplus App ID（项目 ID） */
+  appId?: number;
+  /** 空间 ID，凭证所属空间 */
+  spaceId?: string;
+  /** 空间级 generic 凭证 ID：key 为 OMS SecretId，value 为 SecretKey */
+  credentialId?: string;
+}
+
+/** TcaplusSet 是 OMS Set（集群）摘要。 */
+export interface TcaplusSet {
+  /** 集群 ID */
+  setId?: number;
+  /** 集群名称 */
+  setName?: string;
+}
+
+/** ListTcaplusSetsResponse 查询 Tcaplus OMS Set 列表响应。 */
+export interface ListTcaplusSetsResponse {
+  /** 集群列表 */
+  sets?: TcaplusSet[];
+}
+
+/** ListBkSopsTemplatesRequest 查询 bksops 业务模板列表请求 */
+export interface ListBkSopsTemplatesRequest {
+  /** 业务 ID（必填） */
+  bkBizId?: string;
+  /** 模板来源: business(默认)/common */
+  templateSource?: string;
+  /** 检索作用域: cmdb_biz(默认)/project */
+  scope?: string;
+  /** 操作人 bk_username（必填，用于网关鉴权） */
+  operator?: string;
+}
+
+/** BkSopsTemplate 标准运维流程模板摘要 */
+export interface BkSopsTemplate {
+  /** 模板 ID */
+  id?: number;
+  /** 模板名称 */
+  name?: string;
+  /** 业务 ID */
+  bkBizId?: number;
+  /** 业务名称 */
+  bkBizName?: string;
+  /** 创建人 */
+  creator?: string;
+  /** 最后修改人 */
+  editor?: string;
+}
+
+/** ListBkSopsTemplatesResponse 查询 bksops 业务模板列表响应 */
+export interface ListBkSopsTemplatesResponse {
+  /** 模板列表 */
+  templates?: BkSopsTemplate[];
+}
+
+/** GetBkSopsTemplateInfoRequest 查询 bksops 模板全局变量请求 */
+export interface GetBkSopsTemplateInfoRequest {
+  /** 业务 ID（必填） */
+  bkBizId?: string;
+  /** 模板 ID（必填） */
+  templateId?: string;
+  /** 操作人 bk_username（必填，用于网关鉴权） */
+  operator?: string;
+}
+
+/** BkSopsConstant 标准运维模板自定义全局变量 */
+export interface BkSopsConstant {
+  /** 变量 KEY */
+  key?: string;
+  /** 变量名称 */
+  name?: string;
+  /** 显示顺序 */
+  index?: number;
+  /** 变量说明 */
+  desc?: string;
+  /** 变量来源: custom/component_inputs/component_outputs */
+  sourceType?: string;
+  /** 自定义类型: input/textarea/datetime/int */
+  customType?: string;
+}
+
+/** GetBkSopsTemplateInfoResponse 查询 bksops 模板全局变量响应 */
+export interface GetBkSopsTemplateInfoResponse {
+  /** 自定义全局变量列表 */
+  constants?: BkSopsConstant[];
 }

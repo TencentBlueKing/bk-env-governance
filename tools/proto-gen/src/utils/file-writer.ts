@@ -37,6 +37,15 @@ export interface WriteResult {
   created: boolean;
   /** 是否覆盖了已存在的文件 */
   overwritten: boolean;
+  /** 内容实质未变（忽略 Generated 时间戳），已跳过写入 */
+  skipped?: boolean;
+}
+
+/** 去掉 header 中的 Generated 时间戳后再比较，避免无实质变更的文件被反复改写 */
+export function normalizeForCompare(content: string): string {
+  return content
+    .replace(/^[ \t]*\* Generated(?: at)?:[^\n]*\n?/gm, '')
+    .replace(/\r\n/g, '\n');
 }
 
 /**
@@ -95,6 +104,23 @@ export class FileWriter {
         content = await this.formatCode(content);
       }
 
+      // 忽略 Generated 时间戳后内容相同则跳过写入，避免无意义 dirty
+      if (existed) {
+        const existing = fs.readFileSync(filePath, 'utf-8');
+        if (normalizeForCompare(existing) === normalizeForCompare(content)) {
+          if (this.options.verbose) {
+            console.log(`Skipped (unchanged): ${filePath}`);
+          }
+          return {
+            filePath,
+            success: true,
+            created: false,
+            overwritten: false,
+            skipped: true,
+          };
+        }
+      }
+
       // 写入文件
       fs.writeFileSync(filePath, content, 'utf-8');
 
@@ -108,6 +134,7 @@ export class FileWriter {
         success: true,
         created: !existed,
         overwritten: existed,
+        skipped: false,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

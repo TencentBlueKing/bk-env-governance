@@ -3,7 +3,42 @@
   width: 100vw;
   margin: 0;
   padding: 0;
+  font-size: 13px;
+  color: #63656e;
+  background-color: #f5f7fa;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 表格视觉对齐 00009 治理风格：#f0f1f5 表头、#dcdee5 表头底线、#eaebf0 行分隔线 */
+.t-table {
   font-size: 12px;
+  color: #63656e;
+}
+.t-table th {
+  background-color: #f0f1f5 !important;
+  color: #313238 !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid #dcdee5 !important;
+}
+.t-table td {
+  border-bottom: 1px solid #eaebf0 !important;
+  color: #63656e;
+}
+.t-table.t-table--hoverable tbody tr:hover {
+  background-color: #f5f7fa !important;
+}
+.t-table__pagination {
+  padding: 10px 16px !important;
+  border-top: 1px solid #eaebf0;
+  background-color: #ffffff;
+}
+
+/* 控件圆角与基础几何收敛为 2px */
+.bk-button,
+.bk-input,
+.bk-select .bk-input,
+.bk-tag {
+  border-radius: 2px;
 }
 
 /* 滚动条有两个尺寸，在下拉框，穿梭框等小场景内，尺寸为 6px */

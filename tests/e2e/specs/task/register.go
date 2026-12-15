@@ -38,6 +38,10 @@ var _ = Describe("task", Label("service:task"), func() {
 		It("查询不存在任务时返回未找到", func(ctx SpecContext) {
 			TestTask_Get_NotFound(t)
 		})
+
+		It("可以按空间与环境筛选任务列表", Label("story:140926626"), func(ctx SpecContext) {
+			TestTask_ListBySpaceAndEnvironment(t)
+		})
 	})
 
 	When("查看任务步骤", func() {
@@ -133,6 +137,20 @@ var _ = Describe("task", Label("service:task"), func() {
 
 		It("可以执行插件健康检查动作", func(ctx SpecContext) {
 			TestTask_PluginExecute_HealthCheck(t)
+		})
+	})
+
+	When("环境有序发布", Label("story:140839366"), func() {
+		It("按请求顺序串行执行同一组件的多个动作，步骤时间不重叠", func(ctx SpecContext) {
+			TestOrderedDeploySerial(t)
+		})
+
+		It("失败即停，在原任务重试失败步骤后继续且不重跑成功步骤", func(ctx SpecContext) {
+			TestOrderedDeployFailureAndRetry(t)
+		})
+
+		It("普通发布、有序发布和组件旁路动作在同一环境互斥", func(ctx SpecContext) {
+			TestOrderedDeployMutualExclusion(t)
 		})
 	})
 })

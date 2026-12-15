@@ -49,7 +49,7 @@ database:
   host: mysql
   port: 3306
   username: root
-  password: ""
+  password: bk_env_governance
   database: bk_env_governance
   charset: utf8mb4
   max_idle_conns: 10
@@ -62,6 +62,17 @@ space_auth:
   # 全局管理员 user_id 白名单，不加入空间成员表但可访问全部空间资源
   global_admin_user_ids: []
 
+# 凭证加密配置（algorithm 决定 key 是否必填）
+#   SM4（生产推荐）→ key 必填（= Sm4Conf.Key，16 字节，例："0123456789abcdef"）
+#   AES-GCM        → key 必填（= AesGcmConf.Key，16/24/32 字节，16 字节例："0123456789abcdef"）
+#   Normal         → key 必填（= PriKey）
+#   空串 / none   → 不加密，原样存储（本地/开发默认）；正式部署必须配置加密算法
+#   simple       → SimpleEncryption（XOR 混淆，每次启动随机密钥）；key 可留空
+# IV/Nonce 不配置：由 encryptv2 每次加密随机生成并拼入密文（避免固定 IV 导致同文同密文）
+encrypt:
+  algorithm: ""
+  key: ""
+
 log:
   level: info
   format: json
@@ -73,3 +84,50 @@ trace:
   enabled: false
   endpoint: ""
   token: ""
+
+# 部署版本：te=内部版，ce=社区版。ce 不支持新建 BCS 项目。
+edition: te
+
+# 第三方 HTTP 客户端。bk_apigw.url_tmpl 必填，为空或模板非法则拒绝启动。
+# 各网关可单独配置 stage（bkcc / bcs / bkci / iam），未配置则沿用 bk_apigw.stage。
+extapi:
+  bk_apigw:
+    url_tmpl: "" # 如 http://bkapi.example.com/api/{{ apiName }}/{{ stage }} 或 http://{{ apiName }}.example.com/{{ stage }}
+    stage: stage
+    app_code: bk-env-governance
+    app_secret: ""
+  # bkcc:
+  #   stage: prod
+  #   # app_code / app_secret 成对配置时覆盖 bk_apigw 的应用凭证
+  #   app_code: ""
+  #   app_secret: ""
+  # TOF 组织架构（ESB compapi）。凭证复用 bk_apigw.app_code / app_secret。
+  # endpoint 为空则内部版新建时省略蓝盾组织字段。
+  tof:
+    endpoint: "" # 如 http://paas.example.com
+  # TxCMDB 二级业务 / 运营产品。未配齐则内部版新建时省略蓝盾产品字段。
+  txcmdb:
+    base_url: ""
+    app_id: ""
+    app_key: ""
+  # 权限中心。system_id 与 bcs_system_id 均必填，缺一拒绝启动。
+  iam:
+    system_id: bk-env
+    bcs_system_id: bk_bcs_app
+    # 权限中心回调本平台的可达地址，写入 provider_config.host；可空。值里不要带 & < >。
+    provider_host: ""
+
+# 托管用户 access_token（蓝鲸内部版 auth_api），供 binary-app 等以发起人身份调用用户态网关（如 JOB）。
+# 用户网页登录（bk_ticket）时异步换取并加密存储（复用 encrypt 配置），app_code / app_secret 复用 extapi.bk_apigw。
+# auth_api 令牌按「应用 + 用户」唯一：同一 app_code 只能有一处刷新，与生产共用 app_code 的环境必须 refresh_enabled: false。
+user_token:
+  enabled: false
+  auth_api_url: http://apigw.example.com/auth_api
+  env_name: prod
+  observe_throttle: 5m
+  refresh_enabled: true
+  refresh_interval: 1h
+  refresh_before: 168h
+  idle_ttl: 2160h
+  max_refresh_failures: 3
+  lease: 2m

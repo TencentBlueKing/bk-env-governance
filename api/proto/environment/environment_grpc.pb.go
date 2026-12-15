@@ -37,8 +37,10 @@ const (
 	EnvironmentService_ListEnvironmentComponents_FullMethodName     = "/environment.EnvironmentService/ListEnvironmentComponents"
 	EnvironmentService_GetEnvironmentTopology_FullMethodName        = "/environment.EnvironmentService/GetEnvironmentTopology"
 	EnvironmentService_SaveCanvas_FullMethodName                    = "/environment.EnvironmentService/SaveCanvas"
+	EnvironmentService_ListLifecycleHookTemplates_FullMethodName    = "/environment.EnvironmentService/ListLifecycleHookTemplates"
+	EnvironmentService_ListBcsProjects_FullMethodName               = "/environment.EnvironmentService/ListBcsProjects"
 	EnvironmentService_ExportEnvironment_FullMethodName             = "/environment.EnvironmentService/ExportEnvironment"
-	EnvironmentService_ImportEnvironment_FullMethodName             = "/environment.EnvironmentService/ImportEnvironment"
+	EnvironmentService_ApplyEnvironment_FullMethodName              = "/environment.EnvironmentService/ApplyEnvironment"
 	EnvironmentService_SyncEnvironmentStatus_FullMethodName         = "/environment.EnvironmentService/SyncEnvironmentStatus"
 	EnvironmentService_GetEnvironmentStatistics_FullMethodName      = "/environment.EnvironmentService/GetEnvironmentStatistics"
 	EnvironmentService_RegisterTemplate_FullMethodName              = "/environment.EnvironmentService/RegisterTemplate"
@@ -94,10 +96,14 @@ type EnvironmentServiceClient interface {
 	GetEnvironmentTopology(ctx context.Context, in *GetEnvironmentTopologyRequest, opts ...grpc.CallOption) (*GetEnvironmentTopologyResponse, error)
 	// 保存环境画布（批量保存组件变更）
 	SaveCanvas(ctx context.Context, in *SaveCanvasRequest, opts ...grpc.CallOption) (*SaveCanvasResponse, error)
+	// 列出可用的生命周期 Hook 模板（含 JSON Schema，按组件类型与触发点过滤）
+	ListLifecycleHookTemplates(ctx context.Context, in *ListLifecycleHookTemplatesRequest, opts ...grpc.CallOption) (*ListLifecycleHookTemplatesResponse, error)
+	// 列出空间已关联的 BCS 容器项目（供创建环境时引用）
+	ListBcsProjects(ctx context.Context, in *ListBcsProjectsRequest, opts ...grpc.CallOption) (*ListBcsProjectsResponse, error)
 	// 将环境导出为声明式 YAML manifest
 	ExportEnvironment(ctx context.Context, in *ExportEnvironmentRequest, opts ...grpc.CallOption) (*ExportEnvironmentResponse, error)
-	// 从 YAML manifest 在目标空间创建新环境
-	ImportEnvironment(ctx context.Context, in *ImportEnvironmentRequest, opts ...grpc.CallOption) (*ImportEnvironmentResponse, error)
+	// 声明式应用环境期望状态
+	ApplyEnvironment(ctx context.Context, in *ApplyEnvironmentRequest, opts ...grpc.CallOption) (*ApplyEnvironmentResponse, error)
 	// 同步环境状态
 	SyncEnvironmentStatus(ctx context.Context, in *SyncEnvironmentStatusRequest, opts ...grpc.CallOption) (*SyncEnvironmentStatusResponse, error)
 	// 获取环境统计
@@ -304,6 +310,26 @@ func (c *environmentServiceClient) SaveCanvas(ctx context.Context, in *SaveCanva
 	return out, nil
 }
 
+func (c *environmentServiceClient) ListLifecycleHookTemplates(ctx context.Context, in *ListLifecycleHookTemplatesRequest, opts ...grpc.CallOption) (*ListLifecycleHookTemplatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListLifecycleHookTemplatesResponse)
+	err := c.cc.Invoke(ctx, EnvironmentService_ListLifecycleHookTemplates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *environmentServiceClient) ListBcsProjects(ctx context.Context, in *ListBcsProjectsRequest, opts ...grpc.CallOption) (*ListBcsProjectsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBcsProjectsResponse)
+	err := c.cc.Invoke(ctx, EnvironmentService_ListBcsProjects_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *environmentServiceClient) ExportEnvironment(ctx context.Context, in *ExportEnvironmentRequest, opts ...grpc.CallOption) (*ExportEnvironmentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ExportEnvironmentResponse)
@@ -314,10 +340,10 @@ func (c *environmentServiceClient) ExportEnvironment(ctx context.Context, in *Ex
 	return out, nil
 }
 
-func (c *environmentServiceClient) ImportEnvironment(ctx context.Context, in *ImportEnvironmentRequest, opts ...grpc.CallOption) (*ImportEnvironmentResponse, error) {
+func (c *environmentServiceClient) ApplyEnvironment(ctx context.Context, in *ApplyEnvironmentRequest, opts ...grpc.CallOption) (*ApplyEnvironmentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ImportEnvironmentResponse)
-	err := c.cc.Invoke(ctx, EnvironmentService_ImportEnvironment_FullMethodName, in, out, cOpts...)
+	out := new(ApplyEnvironmentResponse)
+	err := c.cc.Invoke(ctx, EnvironmentService_ApplyEnvironment_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -494,10 +520,14 @@ type EnvironmentServiceServer interface {
 	GetEnvironmentTopology(context.Context, *GetEnvironmentTopologyRequest) (*GetEnvironmentTopologyResponse, error)
 	// 保存环境画布（批量保存组件变更）
 	SaveCanvas(context.Context, *SaveCanvasRequest) (*SaveCanvasResponse, error)
+	// 列出可用的生命周期 Hook 模板（含 JSON Schema，按组件类型与触发点过滤）
+	ListLifecycleHookTemplates(context.Context, *ListLifecycleHookTemplatesRequest) (*ListLifecycleHookTemplatesResponse, error)
+	// 列出空间已关联的 BCS 容器项目（供创建环境时引用）
+	ListBcsProjects(context.Context, *ListBcsProjectsRequest) (*ListBcsProjectsResponse, error)
 	// 将环境导出为声明式 YAML manifest
 	ExportEnvironment(context.Context, *ExportEnvironmentRequest) (*ExportEnvironmentResponse, error)
-	// 从 YAML manifest 在目标空间创建新环境
-	ImportEnvironment(context.Context, *ImportEnvironmentRequest) (*ImportEnvironmentResponse, error)
+	// 声明式应用环境期望状态
+	ApplyEnvironment(context.Context, *ApplyEnvironmentRequest) (*ApplyEnvironmentResponse, error)
 	// 同步环境状态
 	SyncEnvironmentStatus(context.Context, *SyncEnvironmentStatusRequest) (*SyncEnvironmentStatusResponse, error)
 	// 获取环境统计
@@ -585,11 +615,17 @@ func (UnimplementedEnvironmentServiceServer) GetEnvironmentTopology(context.Cont
 func (UnimplementedEnvironmentServiceServer) SaveCanvas(context.Context, *SaveCanvasRequest) (*SaveCanvasResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveCanvas not implemented")
 }
+func (UnimplementedEnvironmentServiceServer) ListLifecycleHookTemplates(context.Context, *ListLifecycleHookTemplatesRequest) (*ListLifecycleHookTemplatesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListLifecycleHookTemplates not implemented")
+}
+func (UnimplementedEnvironmentServiceServer) ListBcsProjects(context.Context, *ListBcsProjectsRequest) (*ListBcsProjectsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBcsProjects not implemented")
+}
 func (UnimplementedEnvironmentServiceServer) ExportEnvironment(context.Context, *ExportEnvironmentRequest) (*ExportEnvironmentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ExportEnvironment not implemented")
 }
-func (UnimplementedEnvironmentServiceServer) ImportEnvironment(context.Context, *ImportEnvironmentRequest) (*ImportEnvironmentResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ImportEnvironment not implemented")
+func (UnimplementedEnvironmentServiceServer) ApplyEnvironment(context.Context, *ApplyEnvironmentRequest) (*ApplyEnvironmentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApplyEnvironment not implemented")
 }
 func (UnimplementedEnvironmentServiceServer) SyncEnvironmentStatus(context.Context, *SyncEnvironmentStatusRequest) (*SyncEnvironmentStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SyncEnvironmentStatus not implemented")
@@ -957,6 +993,42 @@ func _EnvironmentService_SaveCanvas_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _EnvironmentService_ListLifecycleHookTemplates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListLifecycleHookTemplatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvironmentServiceServer).ListLifecycleHookTemplates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvironmentService_ListLifecycleHookTemplates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvironmentServiceServer).ListLifecycleHookTemplates(ctx, req.(*ListLifecycleHookTemplatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EnvironmentService_ListBcsProjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBcsProjectsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvironmentServiceServer).ListBcsProjects(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvironmentService_ListBcsProjects_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvironmentServiceServer).ListBcsProjects(ctx, req.(*ListBcsProjectsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _EnvironmentService_ExportEnvironment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ExportEnvironmentRequest)
 	if err := dec(in); err != nil {
@@ -975,20 +1047,20 @@ func _EnvironmentService_ExportEnvironment_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
-func _EnvironmentService_ImportEnvironment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ImportEnvironmentRequest)
+func _EnvironmentService_ApplyEnvironment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApplyEnvironmentRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(EnvironmentServiceServer).ImportEnvironment(ctx, in)
+		return srv.(EnvironmentServiceServer).ApplyEnvironment(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: EnvironmentService_ImportEnvironment_FullMethodName,
+		FullMethod: EnvironmentService_ApplyEnvironment_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(EnvironmentServiceServer).ImportEnvironment(ctx, req.(*ImportEnvironmentRequest))
+		return srv.(EnvironmentServiceServer).ApplyEnvironment(ctx, req.(*ApplyEnvironmentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1303,12 +1375,20 @@ var EnvironmentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _EnvironmentService_SaveCanvas_Handler,
 		},
 		{
+			MethodName: "ListLifecycleHookTemplates",
+			Handler:    _EnvironmentService_ListLifecycleHookTemplates_Handler,
+		},
+		{
+			MethodName: "ListBcsProjects",
+			Handler:    _EnvironmentService_ListBcsProjects_Handler,
+		},
+		{
 			MethodName: "ExportEnvironment",
 			Handler:    _EnvironmentService_ExportEnvironment_Handler,
 		},
 		{
-			MethodName: "ImportEnvironment",
-			Handler:    _EnvironmentService_ImportEnvironment_Handler,
+			MethodName: "ApplyEnvironment",
+			Handler:    _EnvironmentService_ApplyEnvironment_Handler,
 		},
 		{
 			MethodName: "SyncEnvironmentStatus",
@@ -1361,6 +1441,316 @@ var EnvironmentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DiscardConfigDraft",
 			Handler:    _EnvironmentService_DiscardConfigDraft_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "environment/environment.proto",
+}
+
+const (
+	ConfigSetService_CreateConfigSet_FullMethodName         = "/environment.ConfigSetService/CreateConfigSet"
+	ConfigSetService_UpdateConfigSet_FullMethodName         = "/environment.ConfigSetService/UpdateConfigSet"
+	ConfigSetService_GetConfigSet_FullMethodName            = "/environment.ConfigSetService/GetConfigSet"
+	ConfigSetService_ListConfigSets_FullMethodName          = "/environment.ConfigSetService/ListConfigSets"
+	ConfigSetService_DeleteConfigSet_FullMethodName         = "/environment.ConfigSetService/DeleteConfigSet"
+	ConfigSetService_ListConfigSetReferences_FullMethodName = "/environment.ConfigSetService/ListConfigSetReferences"
+)
+
+// ConfigSetServiceClient is the client API for ConfigSetService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ConfigSetService 配置集服务：空间级、按版本记录的一组具名文本文件，
+// 组件配置字符串字段通过 {{ configSetFile "<配置集名>/<文件名>" }} 整体引用文件正文。
+type ConfigSetServiceClient interface {
+	// 创建配置集（写入第 1 版）
+	CreateConfigSet(ctx context.Context, in *CreateConfigSetRequest, opts ...grpc.CallOption) (*CreateConfigSetResponse, error)
+	// 更新配置集：校验期望版本号；文件有变化时新增版本，只改展示名或描述时只更新主表
+	UpdateConfigSet(ctx context.Context, in *UpdateConfigSetRequest, opts ...grpc.CallOption) (*UpdateConfigSetResponse, error)
+	// 查询配置集：元数据与当前文件快照
+	GetConfigSet(ctx context.Context, in *GetConfigSetRequest, opts ...grpc.CallOption) (*GetConfigSetResponse, error)
+	// 分页查询配置集列表（不含正文）
+	ListConfigSets(ctx context.Context, in *ListConfigSetsRequest, opts ...grpc.CallOption) (*ListConfigSetsResponse, error)
+	// 删除配置集：存在引用时拒绝，无引用时硬删除
+	DeleteConfigSet(ctx context.Context, in *DeleteConfigSetRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// 查询引用该配置集的组件（按环境 / 组件去重）
+	ListConfigSetReferences(ctx context.Context, in *ListConfigSetReferencesRequest, opts ...grpc.CallOption) (*ListConfigSetReferencesResponse, error)
+}
+
+type configSetServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewConfigSetServiceClient(cc grpc.ClientConnInterface) ConfigSetServiceClient {
+	return &configSetServiceClient{cc}
+}
+
+func (c *configSetServiceClient) CreateConfigSet(ctx context.Context, in *CreateConfigSetRequest, opts ...grpc.CallOption) (*CreateConfigSetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateConfigSetResponse)
+	err := c.cc.Invoke(ctx, ConfigSetService_CreateConfigSet_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetServiceClient) UpdateConfigSet(ctx context.Context, in *UpdateConfigSetRequest, opts ...grpc.CallOption) (*UpdateConfigSetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateConfigSetResponse)
+	err := c.cc.Invoke(ctx, ConfigSetService_UpdateConfigSet_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetServiceClient) GetConfigSet(ctx context.Context, in *GetConfigSetRequest, opts ...grpc.CallOption) (*GetConfigSetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConfigSetResponse)
+	err := c.cc.Invoke(ctx, ConfigSetService_GetConfigSet_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetServiceClient) ListConfigSets(ctx context.Context, in *ListConfigSetsRequest, opts ...grpc.CallOption) (*ListConfigSetsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListConfigSetsResponse)
+	err := c.cc.Invoke(ctx, ConfigSetService_ListConfigSets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetServiceClient) DeleteConfigSet(ctx context.Context, in *DeleteConfigSetRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, ConfigSetService_DeleteConfigSet_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configSetServiceClient) ListConfigSetReferences(ctx context.Context, in *ListConfigSetReferencesRequest, opts ...grpc.CallOption) (*ListConfigSetReferencesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListConfigSetReferencesResponse)
+	err := c.cc.Invoke(ctx, ConfigSetService_ListConfigSetReferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ConfigSetServiceServer is the server API for ConfigSetService service.
+// All implementations must embed UnimplementedConfigSetServiceServer
+// for forward compatibility.
+//
+// ConfigSetService 配置集服务：空间级、按版本记录的一组具名文本文件，
+// 组件配置字符串字段通过 {{ configSetFile "<配置集名>/<文件名>" }} 整体引用文件正文。
+type ConfigSetServiceServer interface {
+	// 创建配置集（写入第 1 版）
+	CreateConfigSet(context.Context, *CreateConfigSetRequest) (*CreateConfigSetResponse, error)
+	// 更新配置集：校验期望版本号；文件有变化时新增版本，只改展示名或描述时只更新主表
+	UpdateConfigSet(context.Context, *UpdateConfigSetRequest) (*UpdateConfigSetResponse, error)
+	// 查询配置集：元数据与当前文件快照
+	GetConfigSet(context.Context, *GetConfigSetRequest) (*GetConfigSetResponse, error)
+	// 分页查询配置集列表（不含正文）
+	ListConfigSets(context.Context, *ListConfigSetsRequest) (*ListConfigSetsResponse, error)
+	// 删除配置集：存在引用时拒绝，无引用时硬删除
+	DeleteConfigSet(context.Context, *DeleteConfigSetRequest) (*emptypb.Empty, error)
+	// 查询引用该配置集的组件（按环境 / 组件去重）
+	ListConfigSetReferences(context.Context, *ListConfigSetReferencesRequest) (*ListConfigSetReferencesResponse, error)
+	mustEmbedUnimplementedConfigSetServiceServer()
+}
+
+// UnimplementedConfigSetServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedConfigSetServiceServer struct{}
+
+func (UnimplementedConfigSetServiceServer) CreateConfigSet(context.Context, *CreateConfigSetRequest) (*CreateConfigSetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateConfigSet not implemented")
+}
+func (UnimplementedConfigSetServiceServer) UpdateConfigSet(context.Context, *UpdateConfigSetRequest) (*UpdateConfigSetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateConfigSet not implemented")
+}
+func (UnimplementedConfigSetServiceServer) GetConfigSet(context.Context, *GetConfigSetRequest) (*GetConfigSetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetConfigSet not implemented")
+}
+func (UnimplementedConfigSetServiceServer) ListConfigSets(context.Context, *ListConfigSetsRequest) (*ListConfigSetsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConfigSets not implemented")
+}
+func (UnimplementedConfigSetServiceServer) DeleteConfigSet(context.Context, *DeleteConfigSetRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteConfigSet not implemented")
+}
+func (UnimplementedConfigSetServiceServer) ListConfigSetReferences(context.Context, *ListConfigSetReferencesRequest) (*ListConfigSetReferencesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConfigSetReferences not implemented")
+}
+func (UnimplementedConfigSetServiceServer) mustEmbedUnimplementedConfigSetServiceServer() {}
+func (UnimplementedConfigSetServiceServer) testEmbeddedByValue()                          {}
+
+// UnsafeConfigSetServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ConfigSetServiceServer will
+// result in compilation errors.
+type UnsafeConfigSetServiceServer interface {
+	mustEmbedUnimplementedConfigSetServiceServer()
+}
+
+func RegisterConfigSetServiceServer(s grpc.ServiceRegistrar, srv ConfigSetServiceServer) {
+	// If the following call panics, it indicates UnimplementedConfigSetServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ConfigSetService_ServiceDesc, srv)
+}
+
+func _ConfigSetService_CreateConfigSet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateConfigSetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigSetServiceServer).CreateConfigSet(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConfigSetService_CreateConfigSet_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigSetServiceServer).CreateConfigSet(ctx, req.(*CreateConfigSetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConfigSetService_UpdateConfigSet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateConfigSetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigSetServiceServer).UpdateConfigSet(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConfigSetService_UpdateConfigSet_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigSetServiceServer).UpdateConfigSet(ctx, req.(*UpdateConfigSetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConfigSetService_GetConfigSet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetConfigSetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigSetServiceServer).GetConfigSet(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConfigSetService_GetConfigSet_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigSetServiceServer).GetConfigSet(ctx, req.(*GetConfigSetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConfigSetService_ListConfigSets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListConfigSetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigSetServiceServer).ListConfigSets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConfigSetService_ListConfigSets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigSetServiceServer).ListConfigSets(ctx, req.(*ListConfigSetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConfigSetService_DeleteConfigSet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteConfigSetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigSetServiceServer).DeleteConfigSet(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConfigSetService_DeleteConfigSet_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigSetServiceServer).DeleteConfigSet(ctx, req.(*DeleteConfigSetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConfigSetService_ListConfigSetReferences_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListConfigSetReferencesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigSetServiceServer).ListConfigSetReferences(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConfigSetService_ListConfigSetReferences_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigSetServiceServer).ListConfigSetReferences(ctx, req.(*ListConfigSetReferencesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// ConfigSetService_ServiceDesc is the grpc.ServiceDesc for ConfigSetService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ConfigSetService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "environment.ConfigSetService",
+	HandlerType: (*ConfigSetServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CreateConfigSet",
+			Handler:    _ConfigSetService_CreateConfigSet_Handler,
+		},
+		{
+			MethodName: "UpdateConfigSet",
+			Handler:    _ConfigSetService_UpdateConfigSet_Handler,
+		},
+		{
+			MethodName: "GetConfigSet",
+			Handler:    _ConfigSetService_GetConfigSet_Handler,
+		},
+		{
+			MethodName: "ListConfigSets",
+			Handler:    _ConfigSetService_ListConfigSets_Handler,
+		},
+		{
+			MethodName: "DeleteConfigSet",
+			Handler:    _ConfigSetService_DeleteConfigSet_Handler,
+		},
+		{
+			MethodName: "ListConfigSetReferences",
+			Handler:    _ConfigSetService_ListConfigSetReferences_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

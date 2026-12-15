@@ -62,3 +62,28 @@ func TestGetByBkBizID_NotFound(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, found)
 }
+
+func TestDeleteSpaceCommitsWithConfigSetSnapshots(t *testing.T) {
+	db := setupTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.ConfigSet{}, &model.ConfigSetVersion{}))
+	ctx := context.Background()
+	store := NewMySQLStore(db)
+	sp := createTestSpace("configset", 1)
+	require.NoError(t, store.Create(ctx, sp))
+	require.NoError(t, db.Create(&model.ConfigSet{ConfigSetID: "b", SpaceID: sp.SpaceID, Name: "scripts"}).Error)
+	require.NoError(t, db.Create(&model.ConfigSetVersion{ConfigSetID: "b", SpaceID: sp.SpaceID, Version: 1}).Error)
+	require.NoError(t, db.Exec("CREATE TRIGGER fail_delete BEFORE UPDATE ON spaces BEGIN SELECT RAISE(ABORT, '模拟空间删除失败'); END").Error)
+	require.Error(t, store.DeleteBySpaceID(ctx, sp.SpaceID))
+	for _, record := range []any{&model.Space{}, &model.ConfigSet{}, &model.ConfigSetVersion{}} {
+		var count int64
+		require.NoError(t, db.Model(record).Where("space_id = ?", sp.SpaceID).Count(&count).Error)
+		require.EqualValues(t, 1, count)
+	}
+	require.NoError(t, db.Exec("DROP TRIGGER fail_delete").Error)
+	require.NoError(t, store.DeleteBySpaceID(ctx, sp.SpaceID))
+	for _, record := range []any{&model.Space{}, &model.ConfigSet{}, &model.ConfigSetVersion{}} {
+		var count int64
+		require.NoError(t, db.Model(record).Where("space_id = ?", sp.SpaceID).Count(&count).Error)
+		require.Zero(t, count)
+	}
+}

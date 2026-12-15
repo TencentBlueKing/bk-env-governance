@@ -15,16 +15,26 @@ import (
 	microgrpc "go-micro.dev/v5/server/grpc"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
+	"github.com/Tencent/bk-env-governance/internal/bkrepo"
+	hookexecutor "github.com/Tencent/bk-env-governance/internal/hook/executor"
+	hooktemplate "github.com/Tencent/bk-env-governance/internal/hook/template"
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/hcm"
+	tcaplusplugin "github.com/Tencent/bk-env-governance/internal/platformplugin/plugins/tcaplus"
 	"github.com/Tencent/bk-env-governance/internal/plugin"
+	pluginbksops "github.com/Tencent/bk-env-governance/internal/plugin/bksops"
 	"github.com/Tencent/bk-env-governance/internal/plugin/cloudresource"
 	plugincmdb "github.com/Tencent/bk-env-governance/internal/plugin/cmdb"
 	pluginresource "github.com/Tencent/bk-env-governance/internal/plugin/resource"
-	"github.com/Tencent/bk-env-governance/pkg/component/cmdb"
+	"github.com/Tencent/bk-env-governance/internal/plugin/tcaplusschema"
+	"github.com/Tencent/bk-env-governance/internal/plugin/tcapluszone"
 	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bksops"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/cmdb"
 	"github.com/Tencent/bk-env-governance/pkg/log"
 	"github.com/Tencent/bk-env-governance/pkg/registry"
+	"github.com/Tencent/bk-env-governance/pkg/resolver"
 	"github.com/Tencent/bk-env-governance/pkg/server"
+	"github.com/Tencent/bk-env-governance/pkg/store/hookexecution"
 	"github.com/Tencent/bk-env-governance/pkg/store/mysql"
 	pluginstore "github.com/Tencent/bk-env-governance/pkg/store/plugin"
 )
@@ -65,6 +75,7 @@ func main() {
 	if err != nil {
 		logger.Fatal("failed to initialize registry", log.Error(err))
 	}
+	resolver.RegisterBuilder(reg, logger)
 
 	// Create gRPC server with registry and address options
 	grpcServer := microgrpc.NewServer(
@@ -106,6 +117,7 @@ func main() {
 	pluginStore := pluginstore.NewMySQLPluginStore(dbClient.DB())
 	instanceStore := pluginstore.NewMySQLPluginInstanceStore(dbClient.DB())
 	callLogStore := pluginstore.NewMySQLPluginCallLogStore(dbClient.DB())
+	hookLogStore := hookexecution.NewMySQLStore(dbClient.DB())
 
 	// Create handler with store dependencies
 	handler := plugin.NewHandlerWithStores(
@@ -119,6 +131,26 @@ func main() {
 	metrics := plugin.NewMetrics()
 	handler.SetMetrics(metrics)
 	logger.Info("prometheus metrics initialized")
+
+	hookTemplateRegistry := hooktemplate.NewRegistry()
+	if err := hooktemplate.RegisterBuiltins(hookTemplateRegistry); err != nil {
+		logger.Fatal("failed to register builtin hook templates", log.Error(err))
+	}
+	hookImplRegistry := hookexecutor.NewRegistry()
+	hookImplRegistry.Register(hookexecutor.NewBuiltinHTTP())
+
+	// bksops(标准运维) Hook 实现按配置装配；未配置时跳过，bksops-hook 将因实现缺失而在执行期报错。
+	var bksopsClient bksops.Client
+	if cfg.BKSops.APIURL != "" {
+		bksopsClient = bksops.NewClientFromConfig(cfg.BKSops, logger.Underlying())
+		hookImplRegistry.Register(hookexecutor.NewBuiltinBKSops(bksopsClient))
+		logger.Info("bksops lifecycle hook implementation registered")
+	} else {
+		logger.Warn("bksops not configured: bksops-hook execution and template lookup will be unavailable")
+	}
+
+	handler.SetHookRuntime(hookexecutor.New(hookTemplateRegistry, hookImplRegistry), hookLogStore)
+	logger.Info("lifecycle hook runtime initialized")
 
 	// Register handler
 	if err := pb.RegisterPluginManagerServiceHandler(service.Server(), handler); err != nil {
@@ -150,10 +182,70 @@ func main() {
 		logger.Warn("BK CMDB not configured: business search RPC will return Unavailable")
 	}
 
+	credCli, closeCred := newCredentialClient(logger)
+	defer closeCred()
+
+	var tcaplusSchemaHandler *tcaplusschema.Handler
+	if cfg.BkRepo.Token == "" {
+		logger.Warn("BKRepo token not configured: Tcaplus schema query RPCs will return Unavailable")
+	} else {
+		tcaplusResolver, err := bkrepo.NewResolver(bkrepo.Config{
+			APIURL:             cfg.BkRepo.APIURL,
+			Username:           cfg.BkRepo.Username,
+			Token:              cfg.BkRepo.Token,
+			InsecureSkipVerify: cfg.BkRepo.InsecureSkipVerify,
+			Project:            cfg.Tcaplus.SchemaSource.Project,
+			Repo:               cfg.Tcaplus.SchemaSource.Repo,
+			TopPrefix:          cfg.Tcaplus.SchemaSource.TopPrefix,
+			SegmentPattern:     cfg.Tcaplus.SchemaSource.SegmentPattern,
+			AllowedExtensions:  cfg.Tcaplus.SchemaSource.AllowedExtensions,
+			MaxPackageSize:     cfg.Tcaplus.SchemaSource.MaxPackageSize,
+			MaxFileCount:       cfg.Tcaplus.SchemaSource.MaxFileCount,
+			MaxSingleFileSize:  cfg.Tcaplus.SchemaSource.MaxSingleFileSize,
+			DownloadTimeout:    cfg.Tcaplus.SchemaSource.DownloadTimeout,
+		}, logger.Underlying())
+		if err != nil {
+			logger.Fatal("failed to initialize BKRepo resolver for Tcaplus schema", log.Error(err))
+		}
+		tcaplusSchemaHandler = tcaplusschema.NewHandler(tcaplusResolver, logger.Underlying()).
+			WithCredentialResolver(credCli)
+		logger.Info("Tcaplus schema backend initialized for PluginResourceService")
+	}
+
 	resourceHandler := pluginresource.NewHandler(
 		cloudresource.NewHandler(hcmClient, logger.Underlying()),
 		plugincmdb.NewHandler(cmdbClient, bkcmdbClient, logger.Underlying()),
+		tcaplusSchemaHandler,
 	)
+
+	// bksops 模板/常量动态查询：复用 Hook 实现所用的 bksops 客户端。
+	if bksopsClient != nil {
+		resourceHandler.WithBKSopsHandler(pluginbksops.NewHandler(bksopsClient, logger.Underlying()))
+		logger.Info("bksops resource handler registered for PluginResourceService")
+	} else {
+		logger.Warn("bksops not configured: bksops template/constant lookup will return Unavailable")
+	}
+
+	// 初始化 Tcaplus OMS 客户端，用于 set_id 下拉查询；签名密钥按请求携带的空间级凭证解析
+	if cfg.Tcaplus.OMS.APIURL != "" {
+		omsClient, omsErr := tcaplusplugin.NewHTTPOMSClient(tcaplusplugin.OMSConfig{
+			APIURL:  cfg.Tcaplus.OMS.APIURL,
+			Timeout: cfg.Tcaplus.OMS.Timeout,
+		}, logger.Underlying())
+		if omsErr != nil {
+			logger.Warn("failed to initialize Tcaplus OMS client: ListTcaplusSets will return Unavailable",
+				log.Error(omsErr))
+		} else {
+			resourceHandler.WithTcaplusZoneHandler(
+				tcapluszone.NewHandler(tcapluszone.NewOMSAdapter(omsClient), logger.Underlying()).
+					WithCredentialResolver(credCli),
+			)
+			logger.Info("Tcaplus OMS client initialized for ListTcaplusSets")
+		}
+	} else {
+		logger.Warn("Tcaplus OMS not configured: ListTcaplusSets will return Unavailable")
+	}
+
 	if err := pb.RegisterPluginResourceServiceHandler(service.Server(), resourceHandler); err != nil {
 		logger.Fatal("failed to register PluginResourceService handler", log.Error(err))
 	}

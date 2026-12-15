@@ -11,32 +11,77 @@
           />
         </div>
 
-        <!-- Step Content -->
-        <div
-          class="flex-1 overflow-auto p-6 min-h-0"
-          :class="{ '!p-0 !overflow-hidden flex': currentStep === 2 }"
-        >
-          <!-- Step 1: Basic Information -->
-          <div
-            v-if="currentStep === 1"
-            class="max-w-[800px] mx-auto bg-white p-8 rounded-sm shadow-[0_2px_4px_0_rgba(0,0,0,0.1)]"
-          >
+        <div class="flex-1 overflow-auto px-5 py-4 min-h-0">
+          <div class="gov-panel max-w-[800px] mx-auto p-6">
             <bk-form
+              v-if="currentStep === 1"
               ref="formRef"
               form-type="vertical"
               :model="form"
               :rules="formRules"
             >
+              <bk-form-item :label="t('创建方式')">
+                <bk-radio-group
+                  v-model="createMode"
+                  class="flex flex-wrap gap-4"
+                  data-testid="env-create-mode-group"
+                >
+                  <bk-radio
+                    class="!ml-0"
+                    label="blank"
+                  >
+                    <span class="inline-flex items-center">
+                      <span class="text-[13px]">{{ t('空白创建') }}</span>
+                      <span class="ml-2 inline-flex items-center text-[11px] leading-none text-[#979BA5]">
+                        {{ t('创建空白环境后在编排画布中添加组件') }}
+                      </span>
+                    </span>
+                  </bk-radio>
+                  <bk-radio
+                    class="!ml-0"
+                    label="template"
+                  >
+                    <span class="inline-flex items-center">
+                      <span class="text-[13px]">{{ t('从模板创建') }}</span>
+                      <span class="ml-2 inline-flex items-center text-[11px] leading-none text-[#979BA5]">
+                        {{ t('基于已有环境模板预填组件与变量') }}
+                      </span>
+                    </span>
+                  </bk-radio>
+                </bk-radio-group>
+              </bk-form-item>
+
               <bk-form-item
-                :label="t('环境名称')"
+                v-if="createMode === 'template'"
+                :label="t('环境模板')"
+                property="templateId"
+                required
+              >
+                <bk-select
+                  v-model="selectedTemplateId"
+                  data-testid="env-create-template-select"
+                  filterable
+                  :loading="templatesLoading"
+                  :placeholder="templates.length ? t('请选择环境模板') : t('当前空间暂无可用模板')"
+                >
+                  <bk-option
+                    v-for="item in templates"
+                    :id="item.templateId"
+                    :key="item.templateId"
+                    :name="`${item.displayName || item.name} · ${item.version}`"
+                  />
+                </bk-select>
+              </bk-form-item>
+
+              <bk-form-item
+                :label="t('环境标识')"
                 property="name"
                 required
               >
                 <bk-input
                   v-model="form.name"
-                  :disabled="isEditMode"
                   :maxlength="63"
-                  :placeholder="t('请输入环境名称，如 dev-feature-001')"
+                  :placeholder="t('请输入环境标识，如 dev-feature-001')"
                   @blur="syncDisplayName"
                 />
                 <p class="mt-1 text-xs text-text-light leading-normal">
@@ -65,152 +110,295 @@
                   type="textarea"
                 />
               </bk-form-item>
+
+              <template v-if="createMode === 'template' && selectedTemplateId">
+                <div
+                  v-bkloading="{ loading: templateDetailLoading }"
+                  class="grid grid-cols-1 sm:grid-cols-2 gap-x-4"
+                >
+                  <bk-form-item
+                    v-for="variable in selectedTemplate?.variables || []"
+                    :key="variable.name"
+                    :label="variable.name"
+                    :required="variable.required"
+                  >
+                    <bk-select
+                      v-if="variable.type === 'boolean'"
+                      :clearable="!variable.required"
+                      :model-value="templateVariables.get(variable.name || '') ?? ''"
+                      @update:model-value="setTemplateVariable(variable.name, $event)"
+                    >
+                      <bk-option
+                        id="true"
+                        name="true"
+                      />
+                      <bk-option
+                        id="false"
+                        name="false"
+                      />
+                    </bk-select>
+                    <bk-input
+                      v-else
+                      :model-value="templateVariables.get(variable.name || '') ?? ''"
+                      :placeholder="variable.description || ''"
+                      :type="variableInputType(variable)"
+                      @update:model-value="setTemplateVariable(variable.name, $event)"
+                    />
+                    <p
+                      v-if="variable.description"
+                      class="mt-1 text-xs text-text-light leading-normal"
+                    >
+                      {{ variable.description }}
+                    </p>
+                  </bk-form-item>
+                </div>
+                <bk-form-item>
+                  <bk-checkbox v-model="deployAfterCreate">{{ t('创建后立即发布') }}</bk-checkbox>
+                </bk-form-item>
+              </template>
+            </bk-form>
+            <bk-form
+              v-else
+              form-type="vertical"
+            >
+              <bk-form-item :label="t('容器项目来源')">
+                <bk-radio-group
+                  v-model="bcsSourceType"
+                  class="flex flex-col gap-2"
+                >
+                  <bk-radio
+                    class="!ml-0"
+                    :label="BCS_SOURCE_NONE"
+                  >
+                    <span class="inline-flex items-center">
+                      <span class="text-[13px]">{{ t('不指定') }}</span>
+                      <span class="ml-2 inline-flex items-center text-[11px] leading-none text-[#979BA5]">
+                        <Info class="mr-1 h-3 w-3 shrink-0" />
+                        {{ t('暂不关联容器项目') }}
+                      </span>
+                    </span>
+                  </bk-radio>
+                  <bk-radio
+                    class="!ml-0"
+                    :label="BCS_SOURCE_BIND"
+                  >
+                    <span class="inline-flex items-center">
+                      <span class="text-[13px]">{{ t('绑定已有项目') }}</span>
+                      <span class="ml-2 inline-flex items-center text-[11px] leading-none text-[#979BA5]">
+                        <Info class="mr-1 h-3 w-3 shrink-0" />
+                        {{ t('仅能关联当前空间已绑定的容器项目') }}
+                      </span>
+                    </span>
+                  </bk-radio>
+                </bk-radio-group>
+              </bk-form-item>
+              <BcsProjectCandidateSelect
+                v-if="bcsSourceType === BCS_SOURCE_BIND"
+                v-model="selectedBcsProjectCode"
+                required
+                :space-id="spaceId"
+              />
+              <!-- 空间开启环境编号开关时展示编号申请选项（创建后只读，首次发布时事务分配） -->
+              <template v-if="spaceNumberingConfig?.enabled">
+                <bk-form-item :label="t('环境编号分配')">
+                  <bk-radio-group
+                    v-model="numberingMode"
+                    class="flex flex-col gap-2"
+                  >
+                    <bk-radio
+                      class="!ml-0"
+                      label="none"
+                    >
+                      <span class="inline-flex items-center">
+                        <span class="text-[13px]">{{ t('不申请（普通环境）') }}</span>
+                      </span>
+                    </bk-radio>
+                    <bk-radio
+                      class="!ml-0"
+                      label="request"
+                    >
+                      <span class="inline-flex items-center">
+                        <span class="text-[13px]">{{ t('申请连续环境编号') }}</span>
+                        <span class="ml-2 inline-flex items-center text-[11px] leading-none text-[#979BA5]">
+                          <Info class="mr-1 h-3 w-3 shrink-0" />
+                          {{
+                            t('首次有效发布时一次性分配，当前最大连续可用长度：{max}', {
+                              max: spaceNumberingSummary?.max_contiguous_available ?? 0,
+                            })
+                          }}
+                        </span>
+                      </span>
+                    </bk-radio>
+                  </bk-radio-group>
+                </bk-form-item>
+                <bk-form-item
+                  v-if="numberingMode === 'request'"
+                  :label="t('申请编号数量')"
+                  required
+                >
+                  <bk-input
+                    v-model="requestedNumberCount"
+                    class="max-w-[240px]"
+                    data-testid="env-numbering-count-input"
+                    :max="spaceNumberingMaxCount"
+                    :min="1"
+                    type="number"
+                  />
+                  <p class="mt-1 text-xs text-text-light leading-normal">
+                    {{
+                      t('范围 1 ~ {max}；第 0 项为主编号（GAME_ENV_ID），创建后不可修改', {
+                        max: spaceNumberingMaxCount,
+                      })
+                    }}
+                  </p>
+                </bk-form-item>
+              </template>
+
+              <section
+                v-if="createMode === 'template' && templatePreview"
+                class="mt-4 rounded-sm border border-border p-4"
+              >
+                <h3 class="mb-2 text-sm font-semibold">{{ t('预检结果') }}</h3>
+                <p class="mb-2 text-xs text-content">{{ t('新增组件') }} {{ templatePreview.summary?.create || 0 }}</p>
+                <ul
+                  v-if="templatePreview.diff?.create?.length"
+                  class="mb-3 grid grid-cols-2 gap-1 font-mono text-xs"
+                >
+                  <li
+                    v-for="component in templatePreview.diff.create"
+                    :key="component.name"
+                  >
+                    {{ component.name }}
+                  </li>
+                </ul>
+                <pre class="max-h-72 overflow-auto rounded-sm bg-[#f5f7fa] p-3 text-xs">{{
+                  templatePreview.renderedYaml
+                }}</pre>
+              </section>
+              <p
+                v-if="templateError"
+                class="mt-3 text-xs text-danger"
+                role="alert"
+              >
+                {{ templateError }}
+              </p>
+              <div
+                v-if="templateCreatedWithDeployError"
+                class="mt-4 rounded-sm border border-warning p-4 text-xs"
+                role="status"
+              >
+                <p class="font-semibold">{{ t('环境已创建，发布失败') }}</p>
+                <p class="my-2 text-content">{{ templateCreatedWithDeployError.error }}</p>
+                <router-link
+                  class="text-primary"
+                  :to="routePaths.envDetail(spaceId, templateCreatedWithDeployError.id)"
+                  >{{ t('进入环境重试发布') }}</router-link
+                >
+              </div>
             </bk-form>
           </div>
-
-          <!-- Step 2: DAG Editor -->
-          <div
-            v-if="currentStep === 2 && envId"
-            class="flex-1 flex flex-col min-h-0"
-          >
-            <DagEditorSection
-              ref="dagSectionRef"
-              :bk-biz-id="space?.bkBizId"
-              :environment-id="envId"
-              :readonly="!canUserEdit"
-              :space-id="spaceId"
-              @dirty-change="handleDirtyChange"
-            />
-          </div>
         </div>
-
-        <!-- Footer -->
         <div class="flex justify-center gap-2 shrink-0 px-6 py-2.5 bg-white border-t border-border">
-          <!-- Step 1 Footer -->
           <template v-if="currentStep === 1">
-            <bk-button @click="cancel">{{ t('取消') }}</bk-button>
+            <bk-button @click="router.back()">{{ t('取消') }}</bk-button>
             <bk-button
-              :disabled="!canGoNext"
+              :disabled="!basicReady"
+              theme="primary"
+              @click="goNext"
+              >{{ t('下一步') }}</bk-button
+            >
+          </template>
+          <template v-else>
+            <bk-button
+              :disabled="isSubmitting || templatePreviewLoading"
+              @click="currentStep = 1"
+              >{{ t('上一步') }}</bk-button
+            >
+            <bk-button
+              v-if="createMode === 'template'"
+              :disabled="!settingsReady || isSubmitting || !!templateCreatedWithDeployError"
+              :loading="templatePreviewLoading"
+              @click="runTemplateAction(true)"
+            >
+              {{ t('预检') }}
+            </bk-button>
+            <bk-button
+              :disabled="
+                !settingsReady ||
+                (createMode === 'template' &&
+                  (!templatePreview || templatePreviewLoading || !!templateCreatedWithDeployError))
+              "
               :loading="isSubmitting"
               theme="primary"
-              @click="handleStep1Save"
+              @click="createMode === 'template' ? runTemplateAction(false) : create()"
             >
-              {{ t('保存并下一步') }}
+              {{ t('创建环境') }}
             </bk-button>
-          </template>
-
-          <!-- Step 2 Footer -->
-          <template v-if="currentStep === 2">
-            <bk-button @click="handlePrevStep">{{ t('上一步') }}</bk-button>
-            <bk-button
-              :loading="isSavingCanvas"
-              @click="handleSaveCanvas"
-              >{{ t('保存画布') }}</bk-button
-            >
-            <bk-button
-              :loading="isDeploying"
-              theme="primary"
-              @click="handleDeploy"
-              >{{ t('发布') }}</bk-button
-            >
-            <bk-button
-              theme="danger"
-              @click="handleSkipToDetail"
-              >{{ t('退出') }}</bk-button
-            >
           </template>
         </div>
       </div>
     </bk-loading>
-
-    <!-- Unsaved Changes Dialog -->
-    <bk-dialog
-      v-model:is-show="unsavedDialogVisible"
-      :title="t('未保存的更改')"
-      @confirm="handleUnsavedSave"
-    >
-      <p>{{ t('画布有未保存的更改，是否保存？') }}</p>
-      <template #footer>
-        <bk-button @click="handleUnsavedCancel">{{ t('取消') }}</bk-button>
-        <bk-button
-          class="ml-2"
-          @click="handleUnsavedDiscard"
-          >{{ t('放弃') }}</bk-button
-        >
-        <bk-button
-          class="ml-2"
-          :loading="isSavingCanvas"
-          theme="primary"
-          @click="handleUnsavedSave"
-          >{{ t('保存') }}</bk-button
-        >
-      </template>
-    </bk-dialog>
-
-    <!-- Exit Confirm Dialog -->
-    <bk-dialog
-      v-model:is-show="exitDialogVisible"
-      header-align="center"
-      :title="t('退出确认')"
-      @closed="exitDialogVisible = false"
-      @confirm="confirmExit"
-    >
-      <p>{{ t('退出前请确认已保存画布，若未保存画布退出则会丢失画布信息，请谨慎操作！') }}</p>
-      <template #footer>
-        <bk-button @click="exitDialogVisible = false">{{ t('取消') }}</bk-button>
-        <bk-button
-          class="ml-2"
-          theme="danger"
-          @click="confirmExit"
-          >{{ t('确认退出') }}</bk-button
-        >
-      </template>
-    </bk-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
   import { type Form, Message } from 'bkui-vue';
+  import { Info } from 'lucide-vue-next';
   import { useI18n } from 'vue-i18n';
   import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
   import {
     CreateEnvironment,
-    DeployEnvironment,
-    GetEnvironment,
-    UpdateEnvironment,
+    CreateEnvironmentFromTemplate,
+    GetTemplate,
+    ListTemplates,
   } from '@/api/environmentservice/api';
-  import { Environment } from '@/api/environmentservice/types';
-  import { GetSpace } from '@/api/spaceservice/api';
-  import DagEditorSection from '@/components/dag-editor/editor/DagEditorSection.vue';
+  import { extractErrorMessage } from '@/api/errors';
+  import { GetSpaceNumbering } from '@/api/spaceservice/api';
+  import { BCS_SOURCE_BIND, BCS_SOURCE_NONE } from '@/constants/bcs';
   import { routePaths } from '@/router/constants';
+  import BcsProjectCandidateSelect from '@/views/environment/components/BcsProjectCandidateSelect.vue';
 
-  import type { Space } from '@/api/spaceservice/types';
+  import type {
+    CreateEnvironmentFromTemplateRequest,
+    CreateEnvironmentResponse,
+    EnvironmentTemplate,
+    TemplateVariable,
+  } from '@/api/environmentservice/types';
+  import type { SpaceNumberingConfig, SpaceNumberingSummary } from '@/api/spaceservice/types';
 
   const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
 
   const spaceId = computed(() => route.params.spaceId as string);
-  const envId = computed(() => (typeof route.query.envId === 'string' ? route.query.envId : ''));
-
   const pageLoading = ref(false);
-  const space = ref<null | Space>(null);
-
-  const currentStep = ref(Number(route.query.step) || 1);
+  const currentStep = ref(1);
   const isSubmitting = ref(false);
-  const isSavingCanvas = ref(false);
-  const isDeploying = ref(false);
   const formRef = ref<InstanceType<typeof Form> | null>(null);
 
   const steps = [
     { title: t('基本信息'), icon: 1 },
-    { title: t('组件编排'), icon: 2 },
+    { title: t('可选设置'), icon: 2 },
   ];
 
   const NAME_PATTERN = /^[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+
+  const createMode = ref<'blank' | 'template'>(route.query.mode === 'template' ? 'template' : 'blank');
+  const templates = ref<EnvironmentTemplate[]>([]);
+  const templatesLoading = ref(false);
+  const selectedTemplateId = ref(typeof route.query.templateId === 'string' ? route.query.templateId : '');
+  const selectedTemplate = ref<EnvironmentTemplate>();
+  const templateDetailLoading = ref(false);
+  const templateVariables = ref(new Map<string, string>());
+  const deployAfterCreate = ref(false);
+  const templatePreviewLoading = ref(false);
+  const templatePreview = ref<CreateEnvironmentResponse>();
+  const templateError = ref('');
+  const templateCreatedWithDeployError = ref<{ error: string; id: string }>();
+  let templatePreviewVersion = 0;
 
   const form = reactive({
     name: '',
@@ -218,9 +406,23 @@
     description: '',
   });
 
+  const selectedBcsProjectCode = ref('');
+  const bcsSourceType = ref(BCS_SOURCE_NONE);
+  const spaceNumberingConfig = ref<null | SpaceNumberingConfig>(null);
+  const spaceNumberingSummary = ref<null | SpaceNumberingSummary>(null);
+  const numberingMode = ref<'none' | 'request'>('none');
+  const requestedNumberCount = ref<number>(1);
+  const spaceNumberingMaxCount = computed(() => spaceNumberingConfig.value?.max_count || 32);
+
+  watch(bcsSourceType, sourceType => {
+    if (sourceType !== BCS_SOURCE_BIND) {
+      selectedBcsProjectCode.value = '';
+    }
+  });
+
   const formRules = {
     name: [
-      { required: true, message: t('环境名称不能为空'), trigger: 'blur' },
+      { required: true, message: t('环境标识不能为空'), trigger: 'blur' },
       {
         validator: (val: string) => NAME_PATTERN.test(val),
         message: t('以小写字母开头，仅包含小写字母、数字和连字符，长度 2-63 字符'),
@@ -230,29 +432,164 @@
     displayName: [{ required: true, message: t('显示名称不能为空'), trigger: 'blur' }],
   };
 
-  const isEditMode = computed(() => !!envId.value);
-
-  const canGoNext = computed(() => {
-    if (currentStep.value === 1) {
-      return form.name.trim() !== '' && form.displayName.trim() !== '' && NAME_PATTERN.test(form.name.trim());
+  const basicReady = computed(() => {
+    const baseOk = NAME_PATTERN.test(form.name.trim()) && !!form.displayName.trim();
+    if (!baseOk) return false;
+    if (createMode.value === 'template') {
+      return !!(selectedTemplate.value?.enabled && !templateDetailLoading.value && !templatesLoading.value);
     }
     return true;
   });
 
-  const canUserEdit = computed(() => route.query.readonly !== '1');
-  const dagSectionRef = ref<InstanceType<typeof DagEditorSection> | null>(null);
+  const templatePayload = computed<CreateEnvironmentFromTemplateRequest>(() => ({
+    spaceId: spaceId.value,
+    templateId: selectedTemplateId.value,
+    templateVersion: selectedTemplate.value?.version,
+    name: form.name.trim(),
+    displayName: form.displayName.trim(),
+    description: form.description,
+    bcsProject: selectedBcsProjectCode.value ? { projectCode: selectedBcsProjectCode.value } : undefined,
+    numbering: numberingMode.value === 'request' ? { count: Number(requestedNumberCount.value) } : undefined,
+    variables: Object.fromEntries([...templateVariables.value].filter(([, entry]) => entry !== '')),
+    deploy: deployAfterCreate.value,
+  }));
 
-  const dagDirty = ref(false);
-  const isFormDirty = computed(() => {
-    if (envId.value) return false;
-    return form.name !== '' || form.displayName !== '' || form.description !== '';
+  watch(
+    [templatePayload, createMode],
+    () => {
+      templatePreviewVersion++;
+      templatePreview.value = undefined;
+      templatePreviewLoading.value = false;
+      templateError.value = '';
+    },
+    { deep: true },
+  );
+
+  async function loadEnabledTemplates() {
+    if (templatesLoading.value || templates.value.length > 0) return;
+    templatesLoading.value = true;
+    templateError.value = '';
+    try {
+      const rows: EnvironmentTemplate[] = [];
+      for (let page = 1; ; page++) {
+        const result = await ListTemplates({ spaceId: spaceId.value, enabled: true, page, pageSize: 100 });
+        const batch = result.templates || [];
+        rows.push(...batch);
+        if (!batch.length || rows.length >= (result.total ?? rows.length)) break;
+      }
+      templates.value = rows;
+    } catch (err) {
+      templateError.value = extractErrorMessage(err);
+    } finally {
+      templatesLoading.value = false;
+    }
+  }
+
+  watch(
+    createMode,
+    mode => {
+      if (mode === 'template') {
+        void loadEnabledTemplates();
+      }
+    },
+    { immediate: true },
+  );
+
+  watch(
+    selectedTemplateId,
+    async (templateId, _, onCleanup) => {
+      let cancelled = false;
+      onCleanup(() => {
+        cancelled = true;
+      });
+      selectedTemplate.value = undefined;
+      templateVariables.value.clear();
+      templateDetailLoading.value = false;
+      if (!templateId) return;
+      templateDetailLoading.value = true;
+      try {
+        const result = await GetTemplate({ spaceId: spaceId.value, templateId });
+        if (cancelled) return;
+        selectedTemplate.value = result.template;
+        for (const variable of result.template?.variables || []) {
+          if (variable.name && !variable.sensitive) {
+            setTemplateVariable(variable.name, variable.defaultValue || '');
+          }
+        }
+      } catch (err) {
+        if (!cancelled) templateError.value = extractErrorMessage(err);
+      } finally {
+        if (!cancelled) templateDetailLoading.value = false;
+      }
+    },
+    { immediate: true },
+  );
+
+  async function runTemplateAction(dryRun: boolean) {
+    if (
+      !basicReady.value ||
+      !settingsReady.value ||
+      isSubmitting.value ||
+      templatePreviewLoading.value ||
+      (!dryRun && !templatePreview.value)
+    ) {
+      return;
+    }
+    const version = ++templatePreviewVersion;
+    templateError.value = '';
+    templatePreviewLoading.value = dryRun;
+    isSubmitting.value = !dryRun;
+    try {
+      const response = await CreateEnvironmentFromTemplate({ ...templatePayload.value, dryRun });
+      if (dryRun) {
+        if (version === templatePreviewVersion) templatePreview.value = response;
+        return;
+      }
+      const id = response.environment?.environmentId;
+      window.dispatchEvent(new CustomEvent('space-stats-refresh'));
+      if (response.deployError && id) {
+        allowLeave.value = true;
+        templateCreatedWithDeployError.value = { id, error: response.deployError };
+        return;
+      }
+      if (!id) {
+        Message({ theme: 'error', message: t('创建环境失败：未返回环境ID') });
+        return;
+      }
+      allowLeave.value = true;
+      Message({ theme: 'success', message: response.taskId ? t('环境已创建，发布任务已提交') : t('环境创建成功') });
+      await router.replace(routePaths.envDetail(spaceId.value, id));
+      window.dispatchEvent(new CustomEvent('space-stats-refresh'));
+    } catch (err) {
+      if (!dryRun || version === templatePreviewVersion) {
+        templateError.value = extractErrorMessage(err);
+      }
+    } finally {
+      if (version === templatePreviewVersion) templatePreviewLoading.value = false;
+      if (!dryRun) isSubmitting.value = false;
+    }
+  }
+
+  function setTemplateVariable(name: string | undefined, value: unknown) {
+    if (name) templateVariables.value.set(name, value == null ? '' : String(value));
+  }
+
+  function variableInputType(variable: TemplateVariable) {
+    if (variable.sensitive) return 'password';
+    if (variable.type === 'number') return 'number';
+    if (/[\r\n]/.test(variable.defaultValue || '') || /^avatar_(?:env_)?file_\d+$/.test(variable.name || '')) {
+      return 'textarea';
+    }
+    return 'text';
+  }
+  const settingsReady = computed(() => {
+    if (bcsSourceType.value === BCS_SOURCE_BIND && !selectedBcsProjectCode.value) return false;
+    if (numberingMode.value !== 'request') return true;
+    const count = Number(requestedNumberCount.value);
+    return Number.isInteger(count) && count >= 1 && count <= spaceNumberingMaxCount.value;
   });
-  const hasUnsavedChanges = computed(() => dagDirty.value || isFormDirty.value);
+  const hasUnsavedChanges = computed(() => !!(form.name || form.displayName || form.description));
   const allowLeave = ref(false);
-
-  const handleDirtyChange = (dirty: boolean) => {
-    dagDirty.value = dirty;
-  };
 
   const onBeforeUnload = (e: BeforeUnloadEvent) => {
     if (hasUnsavedChanges.value) {
@@ -260,204 +597,46 @@
     }
   };
 
-  onBeforeRouteLeave((_to, _from, next) => {
-    if (!hasUnsavedChanges.value || allowLeave.value) {
-      dagSectionRef.value?.flushCache?.();
-      next();
-      return;
-    }
-    const confirmed = window.confirm(t('当前页面有未保存的更改，确定要离开吗？'));
-    if (confirmed) {
-      dagSectionRef.value?.flushCache?.();
-      next();
-    } else {
-      next(false);
-    }
-  });
+  onBeforeRouteLeave(
+    () => allowLeave.value || !hasUnsavedChanges.value || window.confirm(t('当前页面有未保存的更改，确定要离开吗？')),
+  );
 
-  onBeforeUnmount(() => {
-    window.removeEventListener('beforeunload', onBeforeUnload);
-  });
+  onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload));
 
-  const updateUrlQuery = (params: Record<string, string>) => {
-    router.replace({
-      query: { ...route.query, ...params },
-    });
-  };
-
-  // ==================== Step 1: Save & Next ====================
-
-  const handleStep1Save = async () => {
+  const goNext = async () => {
     try {
       await formRef.value?.validate();
+      currentStep.value = 2;
     } catch {
-      return;
+      // 表单组件展示校验错误。
     }
+  };
 
+  const create = async () => {
+    if (isSubmitting.value || !basicReady.value || !settingsReady.value || allowLeave.value) return;
     isSubmitting.value = true;
     try {
-      if (envId.value) {
-        await UpdateEnvironment({
-          spaceId: spaceId.value,
-          environmentId: envId.value,
-          displayName: form.displayName.trim(),
-          description: form.description || '',
-        });
-        Message({ theme: 'success', message: t('环境信息已更新') });
-      } else {
-        const result = await CreateEnvironment({
-          spaceId: spaceId.value,
-          name: form.name.trim(),
-          displayName: form.displayName.trim(),
-          description: form.description || '',
-        });
-        const createdEnv = result.environment as Environment;
-        const newEnvId = createdEnv?.environmentId || '';
-        if (!newEnvId) {
-          Message({ theme: 'error', message: t('创建环境失败：未返回环境ID') });
-          return;
-        }
-        updateUrlQuery({ envId: newEnvId, step: '2' });
-        Message({ theme: 'success', message: t('环境创建成功') });
-      }
-      currentStep.value = 2;
-      if (envId.value) {
-        updateUrlQuery({ step: '2' });
-      }
-    } catch (e: unknown) {
-      console.error('操作失败:', e);
-    } finally {
-      isSubmitting.value = false;
-    }
-  };
-
-  // ==================== Step 2: Canvas Actions ====================
-
-  const handleSaveCanvas = async () => {
-    if (!dagSectionRef.value?.saveCanvas) return;
-    isSavingCanvas.value = true;
-    try {
-      const result = await dagSectionRef.value.saveCanvas();
-      if (result !== false) {
-        Message({ theme: 'success', message: t('画布保存成功') });
-      }
-    } finally {
-      isSavingCanvas.value = false;
-    }
-  };
-
-  const exitDialogVisible = ref(false);
-
-  const handleSkipToDetail = () => {
-    exitDialogVisible.value = true;
-  };
-
-  const confirmExit = () => {
-    exitDialogVisible.value = false;
-    allowLeave.value = true;
-    router.push(routePaths.envDetail(spaceId.value, envId.value));
-  };
-
-  const handleDeploy = async () => {
-    isSavingCanvas.value = true;
-    try {
-      const saveResult = await dagSectionRef.value?.saveCanvas?.();
-      if (saveResult === false) {
-        Message({ theme: 'error', message: t('保存画布失败，无法发布') });
+      const result = await CreateEnvironment({
+        spaceId: spaceId.value,
+        name: form.name.trim(),
+        displayName: form.displayName.trim(),
+        description: form.description,
+        ...(selectedBcsProjectCode.value ? { bcsProject: { projectCode: selectedBcsProjectCode.value } } : {}),
+        ...(numberingMode.value === 'request' ? { numbering: { count: Number(requestedNumberCount.value) } } : {}),
+      });
+      const id = result.environment?.environmentId;
+      if (!id) {
+        Message({ theme: 'error', message: t('创建环境失败：未返回环境ID') });
         return;
       }
-    } finally {
-      isSavingCanvas.value = false;
-    }
-
-    isDeploying.value = true;
-    try {
-      await DeployEnvironment({
-        spaceId: spaceId.value,
-        environmentId: envId.value,
-      });
-      Message({ theme: 'success', message: t('发布任务已提交') });
       allowLeave.value = true;
-      router.push(routePaths.envDetail(spaceId.value, envId.value));
-    } catch (e: unknown) {
-      console.error('发布失败:', e);
+      Message({ theme: 'success', message: t('环境创建成功') });
+      await router.replace(routePaths.envDetail(spaceId.value, id));
+      window.dispatchEvent(new CustomEvent('space-stats-refresh'));
+    } catch (error) {
+      console.error('创建环境失败', error);
     } finally {
-      isDeploying.value = false;
-    }
-  };
-
-  // ==================== Step 2: Previous with unsaved prompt ====================
-
-  const unsavedDialogVisible = ref(false);
-
-  const handlePrevStep = () => {
-    if (dagDirty.value) {
-      unsavedDialogVisible.value = true;
-      return;
-    }
-    goToStep1();
-  };
-
-  const goToStep1 = () => {
-    currentStep.value = 1;
-    updateUrlQuery({ step: '1' });
-  };
-
-  const handleUnsavedCancel = () => {
-    unsavedDialogVisible.value = false;
-  };
-
-  const handleUnsavedDiscard = () => {
-    unsavedDialogVisible.value = false;
-    dagDirty.value = false;
-    goToStep1();
-  };
-
-  const handleUnsavedSave = async () => {
-    isSavingCanvas.value = true;
-    try {
-      const result = await dagSectionRef.value?.saveCanvas?.();
-      if (result !== false) {
-        Message({ theme: 'success', message: t('画布保存成功') });
-        unsavedDialogVisible.value = false;
-        goToStep1();
-      }
-    } finally {
-      isSavingCanvas.value = false;
-    }
-  };
-
-  // ==================== Navigation ====================
-
-  const cancel = () => {
-    router.back();
-  };
-
-  // ==================== Data Loading ====================
-
-  const fetchData = async () => {
-    pageLoading.value = true;
-    try {
-      const spaceRes = await GetSpace({ spaceId: spaceId.value });
-      space.value = spaceRes.space || null;
-
-      if (envId.value) {
-        const envRes = await GetEnvironment({
-          spaceId: spaceId.value,
-          environmentId: envId.value,
-        });
-        const env = envRes.environment;
-        if (env) {
-          const currentEnv = env as Environment;
-          form.name = currentEnv?.name || '';
-          form.displayName = currentEnv?.displayName || '';
-          form.description = env.description || '';
-        }
-      }
-    } catch (e: unknown) {
-      console.error('加载数据失败:', e);
-    } finally {
-      pageLoading.value = false;
+      isSubmitting.value = false;
     }
   };
 
@@ -467,9 +646,22 @@
     }
   }
 
-  onMounted(() => {
-    fetchData();
+  onMounted(async () => {
+    if (typeof route.query.envId === 'string' && route.query.envId) {
+      await router.replace(routePaths.envDetail(spaceId.value, route.query.envId));
+      return;
+    }
     window.addEventListener('beforeunload', onBeforeUnload);
+    pageLoading.value = true;
+    try {
+      const result = await GetSpaceNumbering({ spaceId: spaceId.value });
+      spaceNumberingConfig.value = result.config || null;
+      spaceNumberingSummary.value = result.summary || null;
+    } catch {
+      // 空间编号不可用时仍可创建普通环境。
+    } finally {
+      pageLoading.value = false;
+    }
   });
 </script>
 
@@ -483,5 +675,12 @@
 
   .wizard-steps-wrapper :deep(.bk-steps) {
     width: 600px;
+  }
+
+  :deep(.bk-radio-label) {
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+    line-height: 18px;
   }
 </style>

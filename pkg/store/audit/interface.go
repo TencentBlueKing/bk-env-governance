@@ -56,6 +56,7 @@ type AuditLogListOptions struct {
 	ResourceID   string
 	OperatorID   string
 	Result       string
+	Keyword      string
 	StartTime    *time.Time
 	EndTime      *time.Time
 	// LabelFilters matches JSON labels column: every key must equal the given value (AND).

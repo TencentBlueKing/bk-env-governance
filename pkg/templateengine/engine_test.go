@@ -74,33 +74,33 @@ func TestEngine_Render_BasicVarRef(t *testing.T) {
 			template: "{{ .mysql.host }}",
 			data: map[string]any{
 				"mysql": map[string]any{
-					"host": "127.0.0.10",
+					"host": "10.0.0.1",
 				},
 			},
-			expected: "127.0.0.10",
+			expected: "10.0.0.1",
 		},
 		{
 			name:     "多个变量引用",
 			template: "{{ .mysql.host }}:{{ .mysql.port }}",
 			data: map[string]any{
 				"mysql": map[string]any{
-					"host": "127.0.0.10",
+					"host": "10.0.0.1",
 					"port": "3306",
 				},
 			},
-			expected: "127.0.0.10:3306",
+			expected: "10.0.0.1:3306",
 		},
 		{
 			name:     "组合表达式",
 			template: "mysql://{{ .mysql.host }}:{{ .mysql.port }}/{{ .mysql.database }}",
 			data: map[string]any{
 				"mysql": map[string]any{
-					"host":     "127.0.0.10",
+					"host":     "10.0.0.1",
 					"port":     "3306",
 					"database": "mydb",
 				},
 			},
-			expected: "mysql://127.0.0.10:3306/mydb",
+			expected: "mysql://10.0.0.1:3306/mydb",
 		},
 	}
 
@@ -434,7 +434,7 @@ func TestEngine_RenderMap(t *testing.T) {
 
 	data := map[string]any{
 		"mysql": map[string]any{
-			"host": "127.0.0.10",
+			"host": "10.0.0.1",
 			"port": "3307",
 		},
 	}
@@ -442,15 +442,15 @@ func TestEngine_RenderMap(t *testing.T) {
 	result, err := engine.RenderMap(input, data)
 	require.NoError(t, err)
 
-	assert.Equal(t, "127.0.0.10", result["database_host"])
+	assert.Equal(t, "10.0.0.1", result["database_host"])
 	assert.Equal(t, "3307", result["database_port"])
 	assert.Equal(t, "no-template-here", result["static_value"])
 
 	nested := result["nested"].(map[string]any)
-	assert.Equal(t, "mysql://127.0.0.10:3307", nested["connection_string"])
+	assert.Equal(t, "mysql://10.0.0.1:3307", nested["connection_string"])
 
 	list := result["list"].([]any)
-	assert.Equal(t, "127.0.0.10", list[0])
+	assert.Equal(t, "10.0.0.1", list[0])
 	assert.Equal(t, "static", list[1])
 }
 
@@ -459,14 +459,14 @@ func TestEngine_RenderWithMissingKeyError(t *testing.T) {
 
 	data := map[string]any{
 		"mysql": map[string]any{
-			"host": "127.0.0.10",
+			"host": "10.0.0.1",
 		},
 	}
 
 	// 引用存在的变量 - 应该成功
 	result, err := engine.RenderWithMissingKeyError("{{ .mysql.host }}", data)
 	require.NoError(t, err)
-	assert.Equal(t, "127.0.0.10", result)
+	assert.Equal(t, "10.0.0.1", result)
 
 	// 引用不存在的变量 - 应该失败
 	_, err = engine.RenderWithMissingKeyError("{{ .mysql.nonexistent }}", data)

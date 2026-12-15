@@ -4,7 +4,7 @@ services:
     container_name: bk-env-governance-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ""
+      MYSQL_ROOT_PASSWORD: bk_env_governance
       MYSQL_DATABASE: bk_env_governance
       MYSQL_USER: bk_env_user
       MYSQL_PASSWORD: bk_env_password
@@ -114,6 +114,8 @@ services:
     environment:
       # 覆盖 configs 中 cmdb.app_key（与 pkg/config viper 键 CMDB_APP_KEY 对应）
       - CMDB_APP_KEY=${CMDB_APP_KEY:-}
+      # bkrepo 只读凭证，用于 Tcaplus schema 查询；优先级高于配置文件中的 token 字段
+      - BKREPO_TOKEN=${BKREPO_TOKEN:-}
     volumes:
       - ./configs/plugin-server.yaml:/app/configs/plugin-server.yaml:ro
 

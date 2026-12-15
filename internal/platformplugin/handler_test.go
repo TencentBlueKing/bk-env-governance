@@ -13,10 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
+	pluginconfig "github.com/Tencent/bk-env-governance/internal/platformplugin/config"
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/plugin"
 	"github.com/Tencent/bk-env-governance/internal/platformplugin/types"
 	"github.com/Tencent/bk-env-governance/pkg/auth"
@@ -25,21 +27,23 @@ import (
 
 // mockPluginManager 保留旧的测试配置结构（用于简化测试用例定义）
 type mockPluginManager struct {
-	createOutput interface{}
-	createErr    error
-	getOutput    interface{}
-	getErr       error
-	updateOutput interface{}
-	updateErr    error
-	deleteOutput interface{}
-	healthResult *types.HealthCheckResult
-	healthErr    error
-	deleteErr    error
-	onCreate     func(map[string]interface{})
-	onCreateCtx  func(context.Context, map[string]interface{})
-	onDelete     func(map[string]interface{})
+	createOutput   interface{}
+	createErr      error
+	getOutput      interface{}
+	getErr         error
+	updateOutput   interface{}
+	updateErr      error
+	deleteOutput   interface{}
+	healthResult   *types.HealthCheckResult
+	healthErr      error
+	deleteErr      error
+	onCreate       func(map[string]interface{})
+	onCreateCtx    func(context.Context, map[string]interface{})
+	onDelete       func(map[string]interface{})
+	onEnrichConfig func(types.ActionType, map[string]interface{}, plugin.ActionContext)
 
 	lastGetRawConfig         map[string]interface{}
+	lastUpdateRawConfig      map[string]interface{}
 	lastHealthCheckRawConfig map[string]interface{}
 }
 
@@ -109,6 +113,7 @@ func (m *mockPlugin) Get(ctx context.Context, rawConfig map[string]interface{}) 
 }
 
 func (m *mockPlugin) Update(ctx context.Context, rawConfig map[string]interface{}) (interface{}, error) {
+	m.lastUpdateRawConfig = cloneRawConfig(rawConfig)
 	return m.updateOutput, m.updateErr
 }
 
@@ -127,6 +132,12 @@ func (m *mockPlugin) Delete(ctx context.Context, rawConfig map[string]interface{
 	return m.deleteOutput, m.deleteErr
 }
 
+func (m *mockPlugin) EnrichConfig(action types.ActionType, config map[string]interface{}, actx plugin.ActionContext) {
+	if m.onEnrichConfig != nil {
+		m.onEnrichConfig(action, config, actx)
+	}
+}
+
 // newTestHandler 创建包含所有默认 mock 的测试 handler
 func newTestHandler() *Handler {
 	// 清空并重新注册 mock 插件
@@ -137,8 +148,8 @@ func newTestHandler() *Handler {
 	plugin.Register(newMockPlugin(types.ComponentTypeMySQL))
 
 	logger, _ := zap.NewDevelopment()
-	return NewHandler(&Config{
-		Plugin: PluginInfoConfig{
+	return NewHandler(&pluginconfig.Config{
+		Plugin: pluginconfig.PluginInfoConfig{
 			Name:    "test-plugin",
 			Type:    "platform",
 			Version: "v1.0.0",
@@ -160,8 +171,8 @@ func newTestHandlerWithMockPlugin(componentType types.ComponentType, mgr *mockPl
 	plugin.Register(mock)
 
 	logger, _ := zap.NewDevelopment()
-	return NewHandler(&Config{
-		Plugin: PluginInfoConfig{
+	return NewHandler(&pluginconfig.Config{
+		Plugin: pluginconfig.PluginInfoConfig{
 			Name:    "test-plugin",
 			Type:    "platform",
 			Version: "v1.0.0",
@@ -521,6 +532,41 @@ func TestHandler_Delete_Cluster_Success(t *testing.T) {
 	assert.True(t, resp.Success)
 }
 
+func TestHandler_ExecuteAction_Delete_UsesLastEditedOperatorInsteadOfCreatedBy(t *testing.T) {
+	var seenOperator string
+	handler := newTestHandlerWithPlugin(types.ComponentTypeUDNS, &mockPluginManager{
+		onEnrichConfig: func(action types.ActionType, config map[string]interface{}, actx plugin.ActionContext) {
+			if action == types.ActionDelete {
+				plugin.InjectStringIfEmpty(config, "operator", actx.Operator)
+			}
+		},
+		onDelete: func(rawConfig map[string]interface{}) {
+			operator, _ := rawConfig["operator"].(string)
+			seenOperator = operator
+		},
+	})
+
+	inputParams, _ := structpb.NewStruct(map[string]interface{}{
+		"component_type": "udns",
+		"base_domain":    "example.com",
+		"sub_domain":     "api",
+	})
+
+	resp, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
+		ActionName:  "delete",
+		ComponentId: "comp-udns-001",
+		InputParams: inputParams,
+		Context: map[string]string{
+			"created_by":        "creator",
+			"last_edited_by":    "deleter",
+			"operator_username": "deleter",
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Success)
+	assert.Equal(t, "deleter", seenOperator)
+}
+
 // ==================== HealthCheck 测试 ====================
 
 func TestHandler_HealthCheck_Success(t *testing.T) {
@@ -734,13 +780,16 @@ func TestHandler_ExecuteAction_Create_WithInstanceType_Imported(t *testing.T) {
 }
 
 func TestHandler_ExecuteAction_Create_ManagedClusterInjectsContextFields(t *testing.T) {
-	// 测试场景：managed cluster Create 通过 ExecuteAction 执行时注入隐藏上下文字段
-	// 前置条件：请求 context 带 created_by 和 business_id，表单 inputParams 不展示这些字段
-	// 输入数据：cluster managed 创建动作
-	// 预期结果：传给插件的 rawConfig 包含 creator 和 business_id
-
+	// 测试场景：managed cluster Create 通过 ExecuteAction 执行时调用 ConfigEnricher 注入隐藏上下文字段
 	var seenConfig map[string]interface{}
+	var enriched bool
 	handler := newTestHandlerWithPlugin(types.ComponentTypeCluster, &mockPluginManager{
+		onEnrichConfig: func(action types.ActionType, config map[string]interface{}, actx plugin.ActionContext) {
+			enriched = true
+			if action == types.ActionCreate {
+				plugin.EnrichManagedClusterCreateConfig(config, actx)
+			}
+		},
 		onCreate: func(rawConfig map[string]interface{}) {
 			seenConfig = cloneRawConfig(rawConfig)
 		},
@@ -757,7 +806,7 @@ func TestHandler_ExecuteAction_Create_ManagedClusterInjectsContextFields(t *test
 		"cluster_name":   "joeecai-test",
 		"region":         "ap-nanjing",
 		"vpc_id":         "vpc-faovacc5",
-		"nodes":          []interface{}{"127.0.0.82"},
+		"nodes":          []interface{}{"198.51.100.23"},
 	})
 
 	resp, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
@@ -774,6 +823,7 @@ func TestHandler_ExecuteAction_Create_ManagedClusterInjectsContextFields(t *test
 
 	require.NoError(t, err)
 	assert.True(t, resp.Success)
+	require.True(t, enriched)
 	require.NotNil(t, seenConfig)
 	assert.Equal(t, "managed", seenConfig["instance_type"])
 	assert.Equal(t, "joeecai", seenConfig["creator"])
@@ -954,6 +1004,26 @@ func TestHandler_ExecuteAction_Get_WithInstanceTypeImported_PassesInstanceTypeTo
 	require.True(t, resp.Success)
 	require.NotNil(t, mock.lastGetRawConfig)
 	assert.Equal(t, "imported", mock.lastGetRawConfig["instance_type"])
+}
+
+func TestHandler_ExecuteAction_Update_WithInstanceTypeImported_PassesInstanceTypeToPlugin(t *testing.T) {
+	// 测试场景：导入实例只变更策略时走 update，插件需按 instance_type 区分导入与托管
+	handler, mock := newTestHandlerWithMockPlugin(types.ComponentTypeNamespace, &mockPluginManager{
+		updateOutput: &types.NamespaceOutput{Name: "test-ns", Status: types.UnifiedStatus{Ready: true}},
+	})
+	inputParams, _ := structpb.NewStruct(map[string]interface{}{"component_type": "namespace", "name": "test-ns"})
+
+	resp, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
+		ActionName:    "update",
+		ComponentId:   "comp-001",
+		ComponentType: "namespace",
+		InputParams:   inputParams,
+		InstanceType:  "imported",
+	})
+
+	require.NoError(t, err)
+	require.True(t, resp.Success)
+	assert.Equal(t, "imported", mock.lastUpdateRawConfig["instance_type"])
 }
 
 func TestHandler_ExecuteAction_HealthCheck_Success(t *testing.T) {
@@ -1273,22 +1343,22 @@ func TestHandler_List(t *testing.T) {
 }
 
 func TestHandler_RegisterPlugin_EmptyAddress_NoError(t *testing.T) {
-	h := NewHandler(&Config{Plugin: PluginInfoConfig{Name: "p"}}, zap.NewNop())
+	h := NewHandler(&pluginconfig.Config{Plugin: pluginconfig.PluginInfoConfig{Name: "p"}}, zap.NewNop())
 	require.NoError(t, h.RegisterPlugin(context.Background()))
 }
 
 func TestHandler_getRegisterEndpoint_And_getLocalEndpoint(t *testing.T) {
-	h := NewHandler(&Config{
-		PluginManager: PluginManagerConfig{EndpointOverride: "plugin-svc:8081"},
+	h := NewHandler(&pluginconfig.Config{
+		PluginManager: pluginconfig.PluginManagerConfig{EndpointOverride: "plugin-svc:8081"},
 	}, zap.NewNop())
 	assert.Equal(t, "plugin-svc:8081", h.getRegisterEndpoint())
 
-	h2 := NewHandler(&Config{
+	h2 := NewHandler(&pluginconfig.Config{
 		Server: pkgconfig.ServerConfig{
-			GRPC: pkgconfig.GRPCConfig{Address: "127.0.0.2", Port: 7777},
+			GRPC: pkgconfig.GRPCConfig{Address: "192.168.1.2", Port: 7777},
 		},
 	}, zap.NewNop())
-	assert.Equal(t, "127.0.0.2:7777", h2.getLocalEndpoint())
+	assert.Equal(t, "192.168.1.2:7777", h2.getLocalEndpoint())
 	_ = h2.getLocalIP()
 	_ = h2.getHostname()
 }
@@ -1340,9 +1410,9 @@ func TestHandler_RegisterPlugin_And_sendHeartbeat_Success(t *testing.T) {
 	plugin.Register(newMockPlugin(types.ComponentTypeNamespace))
 
 	logger := zap.NewNop()
-	h := NewHandler(&Config{
-		Plugin: PluginInfoConfig{Name: "platform-plugin", Type: "custom", Version: "v1"},
-		PluginManager: PluginManagerConfig{
+	h := NewHandler(&pluginconfig.Config{
+		Plugin: pluginconfig.PluginInfoConfig{Name: "platform-plugin", Type: "custom", Version: "v1"},
+		PluginManager: pluginconfig.PluginManagerConfig{
 			Address: addr,
 		},
 		Server: pkgconfig.ServerConfig{
@@ -1361,13 +1431,193 @@ func TestHandler_RegisterPlugin_RegisterInstanceFails(t *testing.T) {
 	plugin.Clear()
 	plugin.Register(newMockPlugin(types.ComponentTypeNamespace))
 
-	h := NewHandler(&Config{
-		Plugin:        PluginInfoConfig{Name: "platform-plugin", Type: "custom", Version: "v1"},
-		PluginManager: PluginManagerConfig{Address: addr},
+	h := NewHandler(&pluginconfig.Config{
+		Plugin:        pluginconfig.PluginInfoConfig{Name: "platform-plugin", Type: "custom", Version: "v1"},
+		PluginManager: pluginconfig.PluginManagerConfig{Address: addr},
 		Server:        pkgconfig.ServerConfig{GRPC: pkgconfig.GRPCConfig{Address: "127.0.0.1", Port: 1}},
 	}, zap.NewNop())
 
 	require.Error(t, h.RegisterPlugin(context.Background()))
+}
+
+func TestHandler_executeCreate_invokesConfigEnricher(t *testing.T) {
+	var enriched bool
+	handler := newTestHandlerWithPlugin(types.ComponentTypeNamespace, &mockPluginManager{
+		onEnrichConfig: func(types.ActionType, map[string]interface{}, plugin.ActionContext) {
+			enriched = true
+		},
+		createOutput: map[string]interface{}{"name": "ns1"},
+	})
+
+	inputParams, err := structpb.NewStruct(map[string]interface{}{
+		"component_type": "namespace",
+		"name":           "ns1",
+	})
+	require.NoError(t, err)
+
+	resp, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
+		ActionName:    "create",
+		ComponentId:   "comp-001",
+		ComponentType: "namespace",
+		InputParams:   inputParams,
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Success)
+	assert.True(t, enriched)
+}
+
+// TestHandler_ExecuteAction_PassesComponentIDToEnricher 覆盖：create/delete 均把请求的 ComponentId 透传给插件。
+func TestHandler_ExecuteAction_PassesComponentIDToEnricher(t *testing.T) {
+	got := make(map[types.ActionType]string)
+	handler := newTestHandlerWithPlugin(types.ComponentTypeNamespace, &mockPluginManager{
+		onEnrichConfig: func(action types.ActionType, _ map[string]interface{}, actx plugin.ActionContext) {
+			got[action] = actx.ComponentID
+		},
+		createOutput: map[string]interface{}{"name": "ns1"},
+	})
+	inputParams, err := structpb.NewStruct(map[string]interface{}{"component_type": "namespace", "name": "ns1"})
+	require.NoError(t, err)
+
+	for _, action := range []string{"create", "delete"} {
+		_, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
+			ActionName: action, ComponentId: "cmp-j4w6r1cd", ComponentType: "namespace", InputParams: inputParams,
+		})
+		require.NoError(t, err)
+	}
+	assert.Equal(t, "cmp-j4w6r1cd", got[types.ActionCreate])
+	assert.Equal(t, "cmp-j4w6r1cd", got[types.ActionDelete])
+}
+
+func TestHandler_executeGet_invokesConfigEnricher(t *testing.T) {
+	var enriched bool
+	handler := newTestHandlerWithPlugin(types.ComponentTypeNamespace, &mockPluginManager{
+		onEnrichConfig: func(types.ActionType, map[string]interface{}, plugin.ActionContext) {
+			enriched = true
+		},
+		getOutput: map[string]interface{}{"name": "ns1"},
+	})
+
+	inputParams, err := structpb.NewStruct(map[string]interface{}{
+		"component_type": "namespace",
+		"name":           "ns1",
+	})
+	require.NoError(t, err)
+
+	resp, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
+		ActionName:    "get",
+		ComponentId:   "comp-001",
+		ComponentType: "namespace",
+		InputParams:   inputParams,
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Success)
+	assert.True(t, enriched)
+}
+
+func TestHandler_executeHealthCheck_invokesConfigEnricher(t *testing.T) {
+	var enriched bool
+	handler := newTestHandlerWithPlugin(types.ComponentTypeNamespace, &mockPluginManager{
+		onEnrichConfig: func(types.ActionType, map[string]interface{}, plugin.ActionContext) {
+			enriched = true
+		},
+		healthResult: &types.HealthCheckResult{Healthy: true, Status: "healthy"},
+	})
+
+	inputParams, err := structpb.NewStruct(map[string]interface{}{
+		"component_type": "namespace",
+		"name":           "ns1",
+	})
+	require.NoError(t, err)
+
+	resp, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
+		ActionName:    "health_check",
+		ComponentId:   "comp-001",
+		ComponentType: "namespace",
+		InputParams:   inputParams,
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Success)
+	assert.True(t, enriched)
+}
+
+func TestHandler_ExecuteAction_Create_RainbowAppInjectsContext(t *testing.T) {
+	var seenConfig map[string]interface{}
+	handler := newTestHandlerWithPlugin(types.ComponentTypeRainbowApp, &mockPluginManager{
+		onEnrichConfig: func(action types.ActionType, config map[string]interface{}, actx plugin.ActionContext) {
+			if action != types.ActionCreate {
+				return
+			}
+			if spaceID := actx.RequestContext["space_id"]; spaceID != "" {
+				config["space_id"] = spaceID
+			}
+			if actx.Operator != "" {
+				config["created_by"] = actx.Operator
+			}
+		},
+		onCreate: func(m map[string]interface{}) {
+			seenConfig = cloneRawConfig(m)
+		},
+		createOutput: &types.RainbowAppOutput{AppID: "app-1"},
+	})
+
+	inputParams, err := structpb.NewStruct(map[string]interface{}{
+		"component_type": "rainbow_app",
+		"app_name":       "demo-app",
+	})
+	require.NoError(t, err)
+
+	resp, err := handler.ExecuteAction(context.Background(), &pb.ActionRequest{
+		ActionName:    "create",
+		ComponentId:   "comp-rainbow-1",
+		ComponentType: "rainbow_app",
+		InputParams:   inputParams,
+		InstanceType:  "managed",
+		Context: map[string]string{
+			"space_id":   "space-1",
+			"created_by": "alice",
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Success)
+	require.NotNil(t, seenConfig)
+	assert.Equal(t, "space-1", seenConfig["space_id"])
+	assert.Equal(t, "alice", seenConfig["created_by"])
+	_, hasDept := seenConfig["dept"]
+	assert.False(t, hasDept)
+}
+
+func TestHandler_Create_CLB_InjectsApplicantFromMetadata(t *testing.T) {
+	var seenApplicant string
+	handler := newTestHandlerWithPlugin(types.ComponentTypeCLB, &mockPluginManager{
+		onEnrichConfig: func(action types.ActionType, config map[string]interface{}, actx plugin.ActionContext) {
+			if action == types.ActionCreate {
+				plugin.InjectStringIfEmpty(config, "applicant", actx.Operator)
+			}
+		},
+		onCreate: func(m map[string]interface{}) {
+			if v, ok := m["applicant"].(string); ok {
+				seenApplicant = v
+			}
+		},
+		createOutput: map[string]interface{}{"application_id": "app-1"},
+	})
+
+	cfg, _ := structpb.NewStruct(map[string]interface{}{
+		"component_type":  "clb",
+		"bk_biz_id":       float64(1),
+		"region":          "ap-guangzhou",
+		"name":            "lb",
+		"cloud_vpc_id":    "vpc-1",
+		"cloud_subnet_id": "subnet-1",
+	})
+
+	md := metadata.Pairs("x-user-name", "alice")
+	ctx := metadata.NewIncomingContext(context.Background(), md)
+
+	resp, err := handler.Create(ctx, &pb.CreateComponentRequest{Config: cfg})
+	require.NoError(t, err)
+	assert.True(t, resp.Success)
+	assert.Equal(t, "alice", seenApplicant)
 }
 
 func TestHandler_ExecuteAction_Create_RebuildsOperatorFromRequestContext(t *testing.T) {
@@ -1482,8 +1732,8 @@ func TestHandler_HealthCheck_ParsesOutputFields(t *testing.T) {
 }
 
 func TestHandler_sendHeartbeat_ConnectFails(t *testing.T) {
-	h := NewHandler(&Config{
-		PluginManager: PluginManagerConfig{Address: "127.0.0.1:1"},
+	h := NewHandler(&pluginconfig.Config{
+		PluginManager: pluginconfig.PluginManagerConfig{Address: "127.0.0.1:1"},
 	}, zap.NewNop())
 	h.pluginID = "x"
 	h.instanceID = "y"
@@ -1492,8 +1742,8 @@ func TestHandler_sendHeartbeat_ConnectFails(t *testing.T) {
 }
 
 func TestHandler_StartHeartbeat_RegisterOnStartFalse(t *testing.T) {
-	h := NewHandler(&Config{
-		PluginManager: PluginManagerConfig{RegisterOnStart: false},
+	h := NewHandler(&pluginconfig.Config{
+		PluginManager: pluginconfig.PluginManagerConfig{RegisterOnStart: false},
 	}, zap.NewNop())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -1505,9 +1755,9 @@ func TestHandler_StartHeartbeat_TimeoutStopsLoop(t *testing.T) {
 	plugin.Clear()
 	plugin.Register(newMockPlugin(types.ComponentTypeNamespace))
 
-	h := NewHandler(&Config{
-		Plugin: PluginInfoConfig{Name: "p", Type: "custom", Version: "v1"},
-		PluginManager: PluginManagerConfig{
+	h := NewHandler(&pluginconfig.Config{
+		Plugin: pluginconfig.PluginInfoConfig{Name: "p", Type: "custom", Version: "v1"},
+		PluginManager: pluginconfig.PluginManagerConfig{
 			Address:           addr,
 			RegisterOnStart:   true,
 			HeartbeatInterval: 20 * time.Millisecond,
@@ -1526,9 +1776,9 @@ func TestHandler_StartHeartbeat_RegisterPluginFails_NoHeartbeatSent(t *testing.T
 	plugin.Clear()
 	plugin.Register(newMockPlugin(types.ComponentTypeNamespace))
 
-	h := NewHandler(&Config{
-		Plugin: PluginInfoConfig{Name: "p", Type: "custom", Version: "v1"},
-		PluginManager: PluginManagerConfig{
+	h := NewHandler(&pluginconfig.Config{
+		Plugin: pluginconfig.PluginInfoConfig{Name: "p", Type: "custom", Version: "v1"},
+		PluginManager: pluginconfig.PluginManagerConfig{
 			Address:           addr,
 			RegisterOnStart:   true,
 			HeartbeatInterval: 20 * time.Millisecond,

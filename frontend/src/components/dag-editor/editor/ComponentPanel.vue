@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col w-[260px]">
+  <div class="component-panel flex flex-col w-[260px]">
     <div class="px-4 py-[14px] text-sm font-medium text-title">{{ t('组件库') }}</div>
     <div class="mx-4 mb-3">
       <bk-input
@@ -11,15 +11,15 @@
     </div>
     <div class="flex-1 overflow-y-auto">
       <ComponentCategory
-        v-for="group in groupedCategories"
-        :key="group.categoryId"
+        v-for="group in groups"
+        :key="group.layer"
         :category-icon="group.icon"
         :items="group.items"
-        :title="group.title"
+        :title="t(group.label)"
         @dragstart="handleDragStart"
       />
       <div
-        v-if="groupedCategories.length === 0"
+        v-if="groups.length === 0"
         class="flex-center h-full px-4 py-8"
       >
         <span class="text-xs text-text-light text-center">{{
@@ -47,9 +47,16 @@
       </button>
       <div v-show="recycleBinExpanded">
         <div
+          v-if="recycledNodes.length > 0"
+          class="px-4 pb-1.5 text-[11px] text-text-light"
+        >
+          {{ t('拖拽到画布恢复') }}
+        </div>
+        <div
           v-for="node in recycledNodes"
           :key="node.id"
-          class="flex items-center gap-2 h-10 pl-10 pr-4 cursor-grab text-xs text-content hover:bg-bg"
+          class="group flex items-center gap-2 h-10 pl-10 pr-3 cursor-grab text-xs text-content hover:bg-bg"
+          :title="t('拖拽到画布恢复')"
           @mousedown="handleRecycleDragStart(node, $event)"
         >
           <Boxes class="size-4 text-text-light shrink-0" />
@@ -58,6 +65,14 @@
             class="shrink-0"
             :status="node.status"
           />
+          <button
+            class="shrink-0 px-1.5 py-0.5 text-[11px] text-primary hover:underline bg-transparent border-none cursor-pointer"
+            type="button"
+            @click.stop="handleRecycleQuickRestore(node)"
+            @mousedown.stop
+          >
+            {{ t('恢复') }}
+          </button>
         </div>
       </div>
     </div>
@@ -66,7 +81,6 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue';
-  import type { Component } from 'vue';
 
   import { Boxes, ChevronDown, Trash2 } from 'lucide-vue-next';
   import { useI18n } from 'vue-i18n';
@@ -74,12 +88,16 @@
   import { useDagEditor } from '../composables/context';
   import ComponentCategory from './ComponentCategory.vue';
   import StatusDot from '@/components/common/StatusDot.vue';
-  import { COMPONENT_CATEGORIES, getCategoryDef } from '@/constants/componentCategories';
+  import { COMPONENT_LAYERS, resolveComponentLayer } from '@/constants/componentLayers';
 
   import type { ComponentTemplate, DagNode } from '../types';
 
   const { t } = useI18n();
   const ctx = useDagEditor();
+
+  const emit = defineEmits<{
+    (event: 'restore-recycle-node', node: DagNode): void;
+  }>();
 
   interface Props {
     showRecycleBin?: boolean;
@@ -96,47 +114,43 @@
   const recycledNodes = computed(() => ctx.recycledNodes.value);
 
   /**
-   * 过滤组件
+   * 过滤组件：排除已停止新建（deprecated）或已停用模板，仅保留可新建项；
+   * 若存在同类型/同名多条历史模板（例如一条含有效 layer、另一条未分类），按 type/name 去重并优先保留已分类项，
+   * 避免同一组件同时出现在「资源」与「待分类」分组。
    */
   const filteredTemplates = computed(() => {
-    if (!keyword.value) return props.templates;
+    const creatable = props.templates.filter(item => item.status !== 'deprecated' && item.enabled !== false);
+    const deduped = new Map<string, ComponentTemplate>();
+    for (const item of creatable) {
+      const key = (item.type || item.name || item.id || '').toLowerCase();
+      if (!key) continue;
+      const existing = deduped.get(key);
+      if (!existing) {
+        deduped.set(key, item);
+        continue;
+      }
+      const existingClassified = resolveComponentLayer(existing.layer) !== 'unclassified';
+      const nextClassified = resolveComponentLayer(item.layer) !== 'unclassified';
+      if (!existingClassified && nextClassified) {
+        deduped.set(key, item);
+      }
+    }
+    const list = Array.from(deduped.values());
+    if (!keyword.value) return list;
     const kw = keyword.value.toLowerCase();
-    return props.templates.filter(
-      item => item.displayName.toLowerCase().includes(kw) || item.name.toLowerCase().includes(kw),
-    );
+    return list.filter(item => item.displayName.toLowerCase().includes(kw) || item.name.toLowerCase().includes(kw));
   });
 
-  /**
-   * 分组组件
-   */
-  const groupedCategories = computed(() => {
-    const byCategory = new Map<string, ComponentTemplate[]>();
-    filteredTemplates.value.forEach(item => {
-      const cat = item.category || 'other';
-      const list = byCategory.get(cat) || [];
-      list.push(item);
-      byCategory.set(cat, list);
-    });
-
-    const result: { categoryId: string; icon: Component; items: ComponentTemplate[]; title: string }[] = [];
-
-    for (const cat of COMPONENT_CATEGORIES) {
-      const items = byCategory.get(cat.id);
-      if (items && items.length > 0) {
-        result.push({ categoryId: cat.id, title: cat.name, icon: cat.icon, items });
-        byCategory.delete(cat.id);
-      }
-    }
-
-    for (const [catId, items] of byCategory.entries()) {
-      if (items.length > 0) {
-        const def = getCategoryDef(catId);
-        result.push({ categoryId: catId, title: def.name, icon: def.icon, items });
-      }
-    }
-
-    return result;
-  });
+  const groups = computed(() =>
+    Object.entries(COMPONENT_LAYERS)
+      .map(([layer, definition]) => ({
+        layer,
+        label: definition.label,
+        icon: definition.icon,
+        items: filteredTemplates.value.filter(item => resolveComponentLayer(item.layer) === layer),
+      }))
+      .filter(group => group.items.length),
+  );
 
   const handleDragStart = (payload: { event: MouseEvent; item: ComponentTemplate }) => {
     ctx.dnd.value?.startDragTemplate(payload.item, payload.event);
@@ -144,5 +158,10 @@
 
   const handleRecycleDragStart = (node: DagNode, event: MouseEvent) => {
     ctx.dnd.value?.startDragRecycleNode(node, event);
+  };
+
+  /** 点击快捷恢复回收站节点到画布空白位置，避免用户仅靠拖拽才可恢复 */
+  const handleRecycleQuickRestore = (node: DagNode) => {
+    emit('restore-recycle-node', node);
   };
 </script>

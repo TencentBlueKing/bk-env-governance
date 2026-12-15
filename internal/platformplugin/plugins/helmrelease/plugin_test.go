@@ -154,7 +154,9 @@ func TestTemplate_ShouldHaveCorrectMetadata(t *testing.T) {
 	assert.Equal(t, "helm-release", tmpl.Name)
 	assert.Equal(t, "Helm Release", tmpl.DisplayName)
 	assert.Equal(t, string(types.ComponentTypeHelmRelease), tmpl.ComponentType)
-	assert.Equal(t, "v1.0.2", tmpl.Version)
+	assert.Equal(t, "v1.0.3", tmpl.Version)
+	assert.Equal(t, "application", tmpl.Layer)
+	assert.Nil(t, tmpl.Application)
 }
 
 func TestTemplate_ShouldHaveCorrectInstanceTypes(t *testing.T) {

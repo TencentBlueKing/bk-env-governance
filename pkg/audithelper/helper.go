@@ -4,7 +4,9 @@ package audithelper
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
+	"time"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/audit"
 	"github.com/Tencent/bk-env-governance/pkg/auth"
@@ -76,6 +78,15 @@ func (h *Helper) RecordFailure(ctx context.Context, opts RecordOptions, err erro
 	h.Record(ctx, opts)
 }
 
+// RecordDenied records an authorization-denied audit event.
+func (h *Helper) RecordDenied(ctx context.Context, opts RecordOptions, err error) {
+	opts.Result = ResultDenied
+	if err != nil {
+		opts.ErrorMessage = err.Error()
+	}
+	h.Record(ctx, opts)
+}
+
 func buildRecordRequest(ctx context.Context, opts RecordOptions) (*pb.RecordAuditLogRequest, error) {
 	before, err := toStruct(opts.BeforeState)
 	if err != nil {
@@ -90,6 +101,10 @@ func buildRecordRequest(ctx context.Context, opts RecordOptions) (*pb.RecordAudi
 		return nil, err
 	}
 	labels := FilterEmptyLabels(opts.Labels)
+	durationMS := opts.DurationMS
+	if durationMS == 0 {
+		durationMS = extractDurationMS(ctx)
+	}
 	return &pb.RecordAuditLogRequest{
 		SpaceId:      opts.SpaceID,
 		RequestId:    uuid.NewString(),
@@ -105,7 +120,7 @@ func buildRecordRequest(ctx context.Context, opts RecordOptions) (*pb.RecordAudi
 		BeforeState:  before,
 		AfterState:   after,
 		Metadata:     meta,
-		DurationMs:   opts.DurationMS,
+		DurationMs:   durationMS,
 		Labels:       labels,
 		IsSensitive:  opts.IsSensitive,
 	}, nil
@@ -127,10 +142,34 @@ func extractOperator(ctx context.Context) *pb.Operator {
 	} else if v := firstMeta(md, "x-forwarded-for"); v != "" {
 		op.IpAddress = strings.TrimSpace(strings.Split(v, ",")[0])
 	}
-	if v := firstMeta(md, "user-agent"); v != "" {
+	if v := firstMeta(md, "grpcgateway-user-agent"); v != "" {
+		op.UserAgent = v
+	} else if v := firstMeta(md, "x-forwarded-user-agent"); v != "" {
+		op.UserAgent = v
+	} else if v := firstMeta(md, "user-agent"); v != "" {
 		op.UserAgent = v
 	}
 	return op
+}
+
+func extractDurationMS(ctx context.Context) int32 {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return 0
+	}
+	raw := firstMeta(md, "x-request-start-ms")
+	if raw == "" {
+		return 0
+	}
+	startMS, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || startMS <= 0 {
+		return 0
+	}
+	elapsed := time.Now().UnixMilli() - startMS
+	if elapsed < 0 {
+		return 0
+	}
+	return int32(elapsed)
 }
 
 func firstMeta(md metadata.MD, key string) string {

@@ -18,9 +18,10 @@ var MySQLTemplateMeta = plugin.ComponentTemplateMeta{
 	Name:          "mysql",
 	DisplayName:   "MySQL 容器版",
 	Description:   "基于 Kubernetes StatefulSet 部署的托管 MySQL 单实例，使用 VolumeClaimTemplates 持久化数据。",
-	Version:       "v2.0.3",
+	Version:       "v2.0.4",
 	Category:      plugin.CategoryDatabase,
 	ComponentType: types.ComponentTypeMySQL,
+	Layer:         "component",
 	Tags:          []string{"mysql", "database", "statefulset", "middleware"},
 }
 

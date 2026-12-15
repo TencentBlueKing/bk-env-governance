@@ -13,6 +13,9 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
+	hookexecutor "github.com/Tencent/bk-env-governance/internal/hook/executor"
+	hooktemplate "github.com/Tencent/bk-env-governance/internal/hook/template"
+	"github.com/Tencent/bk-env-governance/pkg/store/hookexecution"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	pluginstore "github.com/Tencent/bk-env-governance/pkg/store/plugin"
 )
@@ -37,6 +40,115 @@ func TestNewServiceWithStores(t *testing.T) {
 
 	assert.NotNil(t, svc)
 	assert.True(t, svc.hasStores())
+}
+
+func TestExecuteAction_LifecycleHook_RoutesToHookExecutor(t *testing.T) {
+	tplRegistry := hooktemplate.NewRegistry()
+	if err := hooktemplate.RegisterBuiltins(tplRegistry); err != nil {
+		t.Fatal(err)
+	}
+	implRegistry := hookexecutor.NewRegistry()
+	impl := &captureHookImplementation{name: "builtin-http", output: map[string]any{"ok": true}}
+	implRegistry.Register(impl)
+	logStore := &fakeHookExecutionStore{}
+
+	svc := NewService()
+	svc.SetHookRuntime(hookexecutor.New(tplRegistry, implRegistry), logStore)
+
+	cfg, err := structpb.NewStruct(map[string]any{
+		"input": map[string]any{
+			"url":    "https://example.com/hook",
+			"method": "POST",
+			"body":   map[string]any{"hello": "world"},
+		},
+		"context": map[string]any{
+			"componentName": "MySQL",
+			"environmentId": float64(1001),
+			"name":          "hk-http",
+			"hookEvent":     model.HookEventAfterCreate,
+			"templateRef":   "http-hook",
+			"required":      true,
+			"stepKey":       "create#after#hk-http",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := svc.ExecuteAction(context.Background(), &pb.ExecuteActionRequest{
+		Action:        "execute",
+		PluginService: "lifecycle-hook",
+		ComponentId:   "comp-1",
+		ComponentType: "mysql",
+		Config:        cfg,
+		TaskId:        "task-1",
+	})
+
+	assert.NoError(t, err)
+	assert.True(t, resp.Success)
+	assert.Equal(t, map[string]any{"hello": "world"}, impl.input["body"])
+	assert.Equal(t, true, resp.Output.AsMap()["ok"])
+	if assert.Len(t, logStore.logs, 1) {
+		assert.Equal(t, model.HookStatusExecuted, logStore.logs[0].Status)
+		assert.Equal(t, "comp-1", logStore.logs[0].ComponentID)
+		assert.Equal(t, "hk-http", logStore.logs[0].HookName)
+	}
+}
+
+type captureHookImplementation struct {
+	name   string
+	input  map[string]any
+	output map[string]any
+}
+
+func (i *captureHookImplementation) Name() string          { return i.name }
+func (i *captureHookImplementation) ComponentType() string { return "" }
+func (i *captureHookImplementation) Execute(_ hookexecutor.HookCtx, input map[string]any) (map[string]any, error) {
+	i.input = input
+	return i.output, nil
+}
+
+type fakeHookExecutionStore struct {
+	logs []*model.HookExecutionLog
+}
+
+func (s *fakeHookExecutionStore) Create(_ context.Context, log *model.HookExecutionLog) error {
+	cp := *log
+	cp.ID = uint64(len(s.logs) + 1)
+	log.ID = cp.ID
+	s.logs = append(s.logs, &cp)
+	return nil
+}
+
+func (s *fakeHookExecutionStore) UpdateStatus(_ context.Context, id uint64, upd hookexecution.StatusUpdate) error {
+	for _, log := range s.logs {
+		if log.ID != id {
+			continue
+		}
+		log.Status = upd.Status
+		log.StatusMessage = upd.StatusMessage
+		log.OutputValues = upd.OutputValues
+		log.StartedAt = upd.StartedAt
+		log.EndedAt = upd.EndedAt
+		return nil
+	}
+	return nil
+}
+
+func (s *fakeHookExecutionStore) LatestByComponent(context.Context, string) (*model.HookExecutionLog, error) {
+	return nil, nil
+}
+
+func (s *fakeHookExecutionStore) LatestByHookNames(context.Context, string, []string) (map[string]*model.HookExecutionLog, error) {
+	return map[string]*model.HookExecutionLog{}, nil
+}
+
+func (s *fakeHookExecutionStore) ListByEnvironment(context.Context, uint64, *hookexecution.ListOptions) ([]*model.HookExecutionLog, int64, error) {
+	return nil, 0, nil
+}
+
+func (s *fakeHookExecutionStore) ListByComponent(context.Context, string, *hookexecution.ListOptions) ([]*model.HookExecutionLog, int64, error) {
+	return nil, 0, nil
 }
 
 func TestService_RegisterPlugin_NoStores(t *testing.T) {
@@ -643,7 +755,7 @@ func TestIsValidEndpoint(t *testing.T) {
 		valid    bool
 	}{
 		{"localhost:8080", true},
-		{"127.0.0.1:50051", true},
+		{"192.168.1.1:50051", true},
 		{"http://localhost:8080", true},
 		{"https://api.example.com:443", true},
 		{"grpc://service:9090", true},
@@ -1664,7 +1776,7 @@ func TestService_RegisterInstance_WithMetadata(t *testing.T) {
 		Weight:     0, // 测试默认权重
 		Metadata: &pb.InstanceMetadata{
 			Host: "host-01",
-			Ip:   "127.0.0.10",
+			Ip:   "10.0.0.1",
 			Zone: "zone-a",
 		},
 	})

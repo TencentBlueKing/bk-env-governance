@@ -28,6 +28,15 @@ const (
 
 	// PrefixTemplate is the prefix for template IDs
 	PrefixTemplate = "tpl"
+
+	// PrefixSubResource is the prefix for component sub-resource IDs
+	PrefixSubResource = "sub"
+
+	// PrefixConfigSet 配置集业务 ID 前缀
+	PrefixConfigSet = "configset"
+
+	// PrefixNumberRange 环境号段业务 ID 前缀
+	PrefixNumberRange = "nrange"
 )
 
 var (
@@ -103,4 +112,20 @@ func ComponentID() string {
 // Example: tpl-m2n5v8wx
 func TemplateID() string {
 	return Generate(PrefixTemplate)
+}
+
+// SubResourceID generates a new component sub-resource ID.
+// Example: sub-q1w2e3r4
+func SubResourceID() string {
+	return Generate(PrefixSubResource)
+}
+
+// ConfigSetID 生成配置集业务 ID（如 configset-k7x9m2ab）。
+func ConfigSetID() string {
+	return Generate(PrefixConfigSet)
+}
+
+// NumberRangeID 生成环境号段业务 ID（如 nrange-k7x9m2ab）。
+func NumberRangeID() string {
+	return Generate(PrefixNumberRange)
 }

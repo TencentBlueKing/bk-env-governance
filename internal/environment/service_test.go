@@ -154,6 +154,7 @@ type startErrTaskClient struct {
 	failTaskID            string
 	alwaysFail            bool
 	failuresBeforeSuccess int
+	failureMessage        string
 }
 
 func (c *startErrTaskClient) StartTask(
@@ -163,16 +164,31 @@ func (c *startErrTaskClient) StartTask(
 ) (*emptypb.Empty, error) {
 	c.startCalls = append(c.startCalls, in.TaskId)
 	if in.TaskId == c.failTaskID {
+		failure := fmt.Errorf("start failed for %s", in.TaskId)
+		if c.failureMessage != "" {
+			failure = errors.New(c.failureMessage)
+		}
 		if c.alwaysFail {
-			return nil, fmt.Errorf("start failed for %s", in.TaskId)
+			return nil, failure
 		}
 		if c.failuresBeforeSuccess > 0 {
 			c.failuresBeforeSuccess--
-			return nil, fmt.Errorf("start failed for %s", in.TaskId)
+			return nil, failure
 		}
 		return &emptypb.Empty{}, nil
 	}
 	return &emptypb.Empty{}, nil
+}
+
+func (c *startErrTaskClient) GetTask(
+	ctx context.Context,
+	in *taskpb.GetTaskRequest,
+	opts ...grpc.CallOption,
+) (*taskpb.GetTaskResponse, error) {
+	if in.TaskId == c.failTaskID {
+		return &taskpb.GetTaskResponse{Task: &taskpb.Task{TaskId: in.TaskId, Status: "init"}}, nil
+	}
+	return c.mockTaskClient.GetTask(ctx, in, opts...)
 }
 
 func TestAudit_CreateEnvironment_Success(t *testing.T) {
@@ -181,14 +197,20 @@ func TestAudit_CreateEnvironment_Success(t *testing.T) {
 	ss := newMockSpaceStore()
 	ss.spaces["sp-1"] = &model.Space{SpaceID: "sp-1", Name: "s"}
 	es := newMockEnvStore()
-	svc := NewService(WithSpaceStore(ss), WithEnvStore(es), WithAuditHelper(ah))
+	svc := NewService(
+		WithSpaceStore(ss),
+		WithEnvStore(es),
+		WithAuditHelper(ah),
+		WithSpaceBcsProjectStore(newStubSpaceBcsProjectStore()),
+	)
 
 	ctx := testutil.MockContext("u1", "alice", "Alice")
 	resp, err := svc.CreateEnvironment(ctx, &pb.CreateEnvironmentRequest{
 		SpaceId:     "sp-1",
 		Name:        "new-env",
-		DisplayName: "N",
-		Description: "d",
+		DisplayName: "display-secret-canary",
+		Description: "description-secret-canary",
+		Labels:      map[string]string{"secret_id": "label-secret-canary"},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, resp.Environment)
@@ -205,6 +227,12 @@ func TestAudit_CreateEnvironment_Success(t *testing.T) {
 	_, hasEnvLabel := lbl[audithelper.LabelEnvironmentID]
 	assert.False(t, hasEnvLabel)
 	assert.NotNil(t, req.GetAfterState())
+	assert.NotContains(t, req.String(), "display-secret-canary")
+	assert.NotContains(t, req.String(), "description-secret-canary")
+	assert.NotContains(t, req.String(), "label-secret-canary")
+	assert.NotContains(t, req.GetAfterState().GetFields(), "display_name")
+	assert.NotContains(t, req.GetAfterState().GetFields(), "description")
+	assert.NotContains(t, req.GetAfterState().GetFields(), "labels")
 }
 
 func TestAudit_CreateEnvironment_FailedWhenExists(t *testing.T) {
@@ -237,7 +265,12 @@ func TestAudit_CreateEnvironment_FailedOnCreateError(t *testing.T) {
 	ss := newMockSpaceStore()
 	ss.spaces["sp-1"] = &model.Space{SpaceID: "sp-1", Name: "s"}
 	es := &errCreateEnvStore{mockEnvStore: newMockEnvStore()}
-	svc := NewService(WithSpaceStore(ss), WithEnvStore(es), WithAuditHelper(ah))
+	svc := NewService(
+		WithSpaceStore(ss),
+		WithEnvStore(es),
+		WithAuditHelper(ah),
+		WithSpaceBcsProjectStore(newStubSpaceBcsProjectStore()),
+	)
 
 	ctx := testutil.MockContext("u1", "alice", "Alice")
 	_, err := svc.CreateEnvironment(ctx, &pb.CreateEnvironmentRequest{
@@ -456,7 +489,7 @@ func TestAudit_DeployEnvironment_FailedOnStartTask_RecordsAuditWithoutEmptyLabel
 	require.NotNil(t, req)
 	assert.Equal(t, audithelper.ActionDeploy, req.GetAction())
 	assert.Equal(t, audithelper.ResultFailed, req.GetResult())
-	assert.Contains(t, req.GetErrorMessage(), "start failed")
+	assert.Contains(t, req.GetErrorMessage(), "环境任务未启动并已取消")
 	assert.Equal(t, "env-start-fail", req.GetLabels()[audithelper.LabelEnvironmentID])
 	assert.Equal(t, "task-1", req.GetLabels()[audithelper.LabelTaskID])
 	_, hasDeleteTask := req.GetLabels()[audithelper.LabelDeleteTaskID]
@@ -507,7 +540,7 @@ func TestDeployEnvironment_StartTaskFailed_MarksEnvironmentFailedAndClearsActive
 		SpaceId: "sp-1", EnvironmentId: "env-start-fail-state",
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to start task")
+	assert.Contains(t, err.Error(), "环境任务未启动并已取消")
 	assert.Len(t, taskClient.startCalls, 3)
 	assert.Equal(t, model.StatusFailed, env.Status)
 	assert.Nil(t, env.ActiveTasks)

@@ -22,17 +22,23 @@ func newGetCmd() *cobra.Command {
 
 When called without arguments, lists all components.
 When called with an ID argument, shows the specified component.`,
-		Example: `# List components in a space
-bkenv get components --space space-abc123
-
-# Filter by environment
+		Example: `# List components in an environment
 bkenv get components --space space-abc123 --env env-123
 
+# List space-scoped components
+bkenv get components --space space-abc123 --space-scoped
+
+# Filter space-scoped components by status
+bkenv get components --space space-abc123 --space-scoped --status running
+
 # Filter by status
-bkenv get components --space space-abc123 --status running
+bkenv get components --space space-abc123 --env env-123 --status running
 
 # Filter by category
-bkenv get components --space space-abc123 --category database
+bkenv get components --space space-abc123 --env env-123 --category database
+
+# Filter by exact name and component type (name is an exact match, not a search)
+bkenv get components --space space-abc123 --space-scoped --name rainbow-app-demo --type rainbow_app
 
 # Get a specific component
 bkenv get components comp-123
@@ -65,7 +71,11 @@ bkenv get components comp-123
 	cmd.Flags().String("env", "", "Filter by environment ID")
 	cmd.Flags().String("status", "", "Filter by status")
 	cmd.Flags().String("category", "", "Filter by category")
-	cmd.Flags().Bool("shared", false, "Filter shared components")
+	cmd.Flags().String("name", "", "Filter by exact component name (exact match, not a search)")
+	cmd.Flags().String("type", "", "Filter by component type")
+	cmd.Flags().Bool("space-scoped", false, "List space-scoped components only")
+	cmd.Flags().Bool("shared", false, "Deprecated alias for --space-scoped")
+	_ = cmd.Flags().MarkDeprecated("shared", "use --space-scoped instead")
 	cmd.Flags().Bool("derived", false, "Filter derived components")
 
 	cmdutil.AddPaginationFlags(cmd)
@@ -108,6 +118,12 @@ func unwrapComponentResource(data map[string]interface{}) interface{} {
 	return data
 }
 
+func wantSpaceScopedOnly(cmd *cobra.Command) bool {
+	spaceScoped, _ := cmd.Flags().GetBool("space-scoped")
+	shared, _ := cmd.Flags().GetBool("shared")
+	return spaceScoped || shared
+}
+
 func getComponentsList(
 	cmd *cobra.Command,
 	apiClient *apiclient.Client,
@@ -115,29 +131,25 @@ func getComponentsList(
 	columns []printer.Column,
 	space string,
 ) error {
-	envID, _ := cmd.Flags().GetString("env")
-	if envID == "" {
-		return fmt.Errorf("--env is required when listing components")
-	}
-
 	cc, err := apiClient.ComponentClient()
 	if err != nil {
 		return fmt.Errorf("creating typed component client: %w", err)
 	}
 
+	if wantSpaceScopedOnly(cmd) {
+		return listSpaceScopedComponents(cmd, cc, p, columns, space)
+	}
+
+	envID, _ := cmd.Flags().GetString("env")
+	if envID == "" {
+		return fmt.Errorf("--env is required when listing components (or use --space-scoped)")
+	}
+
 	params := &compapi.ComponentServiceListInstancesParams{}
-	if v, _ := cmd.Flags().GetString("status"); v != "" {
-		params.Status = &v
-	}
-	if v, _ := cmd.Flags().GetString("category"); v != "" {
-		params.Category = &v
-	}
-	if cmd.Flags().Changed("shared") {
-		if shared, _ := cmd.Flags().GetBool("shared"); shared {
-			t := true
-			params.SharedOnly = &t
-		}
-	}
+	params.Status = cmdutil.OptionalStringFlag(cmd, "status")
+	params.Category = cmdutil.OptionalStringFlag(cmd, "category")
+	params.Keyword = cmdutil.OptionalStringFlag(cmd, "name")
+	params.ComponentType = cmdutil.OptionalStringFlag(cmd, "type")
 	if cmd.Flags().Changed("derived") {
 		if derived, _ := cmd.Flags().GetBool("derived"); derived {
 			it := "derived"
@@ -157,6 +169,59 @@ func getComponentsList(
 	if err != nil {
 		return err
 	}
+	normalizeHookCount(data)
+
+	return p.PrintList(data, "instances", columns)
+}
+
+func normalizeHookCount(data map[string]interface{}) {
+	if data == nil {
+		return
+	}
+	raw, ok := data["instances"]
+	if !ok {
+		return
+	}
+	items, ok := raw.([]interface{})
+	if !ok {
+		return
+	}
+	for _, item := range items {
+		m, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if _, exists := m["hookCount"]; !exists {
+			m["hookCount"] = 0
+		}
+	}
+}
+
+func listSpaceScopedComponents(
+	cmd *cobra.Command,
+	cc *compapi.Client,
+	p printer.Printer,
+	columns []printer.Column,
+	space string,
+) error {
+	params := &compapi.ComponentServiceListSpaceScopedComponentsParams{}
+	pg := cmdutil.GetPagination(cmd)
+	params.Page = pg.Page
+	params.PageSize = pg.PageSize
+	params.Status = cmdutil.OptionalStringFlag(cmd, "status")
+	params.Keyword = cmdutil.OptionalStringFlag(cmd, "name")
+	params.ComponentType = cmdutil.OptionalStringFlag(cmd, "type")
+
+	resp, err := cc.ComponentServiceListSpaceScopedComponents(cmd.Context(), space, params)
+	if err != nil {
+		return fmt.Errorf("listing space-scoped components: %w", err)
+	}
+
+	data, err := apiclient.ParseResponseRaw(resp)
+	if err != nil {
+		return err
+	}
+	normalizeHookCount(data)
 
 	return p.PrintList(data, "instances", columns)
 }

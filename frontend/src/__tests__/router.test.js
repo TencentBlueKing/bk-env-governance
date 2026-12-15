@@ -44,7 +44,7 @@ const routes = [
         redirect: to => `/spaces/${to.params.spaceId}/envs/${to.params.envId}/components`,
       },
       {
-        path: 'spaces/:spaceId/envs/:envId/:tab(components|topology|config|health|healing|collaborators|logs)',
+        path: 'spaces/:spaceId/envs/:envId/:tab(components|topology|logs|settings)',
         name: 'EnvironmentDetail',
         component: { template: '<div />' },
         meta: { title: '环境详情', navId: 'spaces' },
@@ -104,7 +104,7 @@ describe('Router', () => {
     });
 
     router.afterEach(to => {
-      document.title = `${to.meta.title || '首页'} - 环境治理平台`;
+      document.title = `${to.meta.title || '首页'} - 蓝鲸环境治理`;
     });
   });
 
@@ -144,12 +144,12 @@ describe('Router', () => {
   });
 
   it('resolves /spaces/:spaceId/envs/:envId/:tab to EnvironmentDetail', async () => {
-    await router.push('/spaces/42/envs/101/config');
+    await router.push('/spaces/42/envs/101/settings');
     await router.isReady();
     expect(router.currentRoute.value.name).toBe('EnvironmentDetail');
     expect(router.currentRoute.value.params.spaceId).toBe('42');
     expect(router.currentRoute.value.params.envId).toBe('101');
-    expect(router.currentRoute.value.params.tab).toBe('config');
+    expect(router.currentRoute.value.params.tab).toBe('settings');
   });
 
   it('resolves /component-market to ComponentMarket', async () => {
@@ -203,13 +203,13 @@ describe('Router', () => {
   it('sets document title from route meta', async () => {
     await router.push('/spaces');
     await router.isReady();
-    expect(document.title).toBe('我的空间 - 环境治理平台');
+    expect(document.title).toBe('我的空间 - 蓝鲸环境治理');
   });
 
   it('sets document title for nested route', async () => {
     await router.push('/spaces/42/envs/101');
     await router.isReady();
-    expect(document.title).toBe('环境详情 - 环境治理平台');
+    expect(document.title).toBe('环境详情 - 蓝鲸环境治理');
   });
 
   // navId meta

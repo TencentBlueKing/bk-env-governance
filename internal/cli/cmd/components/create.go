@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -28,6 +30,9 @@ bkenv create component --space space-abc123 --template-id tpl-123 --name my-redi
 # Create via YAML file
 bkenv create component --space space-abc123 -f component.yaml
 
+# Create a space-scoped component (--space-scoped is mutually exclusive with --env)
+bkenv create component --space space-abc123 --space-scoped -f rainbow-app.yaml
+
 # Create via stdin
 cat <<EOF | bkenv create component --space space-abc123 -f -
 templateId: tpl-123
@@ -35,6 +40,12 @@ name: my-redis
 displayName: My Redis
 environmentId: env-123
 description: Redis cache instance
+hooks:
+  - name: notify-after-create
+    hookEvent: afterCreate
+    templateRef: http-hook
+    inputConfig:
+      url: https://example.com/callback
 EOF
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -48,6 +59,8 @@ EOF
 				return err
 			}
 
+			spaceScoped, _ := cmd.Flags().GetBool("space-scoped")
+
 			body, err := resource.ReadFileOrFlags(cmd, func() (map[string]interface{}, error) {
 				return collectCreateFlags(cmd)
 			})
@@ -59,8 +72,23 @@ EOF
 				body["environmentId"] = v
 			}
 			envID, _ := body["environmentId"].(string)
-			if envID == "" {
+
+			if spaceScoped && envID != "" {
+				return fmt.Errorf("--space-scoped cannot be used together with --env or environmentId in file")
+			}
+			if !spaceScoped && envID == "" {
 				return fmt.Errorf("environment id is required (--env or environmentId in file)")
+			}
+
+			// Basic required fields only — no Hook schema/template validation in CLI.
+			if templateID, _ := body["templateId"].(string); strings.TrimSpace(templateID) == "" {
+				return fmt.Errorf("templateId is required")
+			}
+			if name, _ := body["name"].(string); strings.TrimSpace(name) == "" {
+				return fmt.Errorf("name is required")
+			}
+			if err := normalizeHooksPayload(body); err != nil {
+				return err
 			}
 
 			cc, err := apiClient.ComponentClient()
@@ -73,13 +101,23 @@ EOF
 				return fmt.Errorf("marshaling request body: %w", err)
 			}
 
-			resp, err := cc.ComponentServiceCreateInstanceWithBody(
-				cmd.Context(),
-				space,
-				envID,
-				"application/json",
-				bytes.NewReader(jsonBody),
-			)
+			var resp *http.Response
+			if spaceScoped {
+				resp, err = cc.ComponentServiceCreateSpaceScopedComponentWithBody(
+					cmd.Context(),
+					space,
+					"application/json",
+					bytes.NewReader(jsonBody),
+				)
+			} else {
+				resp, err = cc.ComponentServiceCreateInstanceWithBody(
+					cmd.Context(),
+					space,
+					envID,
+					"application/json",
+					bytes.NewReader(jsonBody),
+				)
+			}
 			if err != nil {
 				return fmt.Errorf("creating component: %w", err)
 			}
@@ -89,7 +127,7 @@ EOF
 				return err
 			}
 
-			return cmdutil.PrintResult(cmd, data, "component", "", "created")
+			return printCreateResult(cmd, data, space, envID, spaceScoped)
 		},
 	}
 
@@ -97,10 +135,43 @@ EOF
 	cmd.Flags().String("template-id", "", "Component template ID")
 	cmd.Flags().String("name", "", "Component instance name")
 	cmd.Flags().String("env", "", "Environment ID")
+	cmd.Flags().Bool("space-scoped", false, "Create a space-scoped component (mutually exclusive with --env)")
 	cmd.Flags().String("display-name", "", "Display name")
 	cmd.Flags().String("description", "", "Component description")
 
 	return cmd
+}
+
+// printCreateResult prints the create response. For JSON/YAML output it
+// preserves the full response unchanged; for table output it additionally
+// echoes the new componentId and a next-step deploy hint.
+func printCreateResult(cmd *cobra.Command, data map[string]interface{}, space, envID string, spaceScoped bool) error {
+	outputFormat, _ := cmd.Flags().GetString("output")
+	if outputFormat != "" && outputFormat != "table" {
+		return cmdutil.PrintResult(cmd, data, "component", "", "created")
+	}
+
+	instance, _ := data["instance"].(map[string]interface{})
+	name, _ := instance["name"].(string)
+	componentID, _ := instance["componentId"].(string)
+
+	out := cmd.OutOrStdout()
+	subject := "component"
+	if name != "" {
+		subject = fmt.Sprintf("component %q", name)
+	}
+	if componentID == "" {
+		fmt.Fprintf(out, "%s created.\n", subject)
+		return nil
+	}
+
+	fmt.Fprintf(out, "%s created, component ID: %s\n", subject, componentID)
+	if spaceScoped {
+		fmt.Fprintf(out, "Next: bkenv component deploy %s --space %s --wait\n", componentID, space)
+	} else {
+		fmt.Fprintf(out, "Next: bkenv env deploy %s --space %s\n", envID, space)
+	}
+	return nil
 }
 
 func collectCreateFlags(cmd *cobra.Command) (map[string]interface{}, error) {

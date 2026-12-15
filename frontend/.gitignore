@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+# 工作树复用依赖时，符号链接同样不入库。
+node_modules
 
 # Build output
 dist/

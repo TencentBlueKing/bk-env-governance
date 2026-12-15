@@ -57,6 +57,20 @@ func (s *mysqlCredentialStore) GetByName(ctx context.Context, spaceID string, na
 
 // Update updates an existing credential.
 func (s *mysqlCredentialStore) Update(ctx context.Context, credential *model.Credential) error {
+	if credential == nil || credential.ID == 0 {
+		return ErrCredentialNotFound
+	}
+	existing, err := s.Get(ctx, credential.ID)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return ErrCredentialNotFound
+	}
+	if existing.Type != credential.Type || existing.Provider != credential.Provider {
+		return ErrCredentialImmutableField
+	}
+	// NOTE: Save 是全量覆盖更新字段，调用方需传入完整对象
 	return s.db.WithContext(ctx).Save(credential).Error
 }
 
@@ -78,6 +92,11 @@ func (s *mysqlCredentialStore) List(ctx context.Context, opts *ListOptions) ([]*
 
 	for key, value := range opts.Filters {
 		query = query.Where(fmt.Sprintf("%s = ?", key), value)
+	}
+
+	if opts.Keyword != "" {
+		pattern := "%" + opts.Keyword + "%"
+		query = query.Where("name LIKE ? OR display_name LIKE ? OR description LIKE ?", pattern, pattern, pattern)
 	}
 
 	if err := query.Count(&total).Error; err != nil {
@@ -272,6 +291,23 @@ func (s *mysqlCredentialStore) Exists(ctx context.Context, spaceID string, name 
 	return count > 0, err
 }
 
+// ExistsActiveByType checks if an active credential exists for the given space and type.
+func (s *mysqlCredentialStore) ExistsActiveByType(
+	ctx context.Context,
+	spaceID string,
+	credType string,
+	excludeCredID uint64,
+) (bool, error) {
+	query := s.db.WithContext(ctx).Model(&model.Credential{}).
+		Where("space_id = ? AND type = ? AND status = ?", spaceID, credType, model.StatusActive)
+	if excludeCredID > 0 {
+		query = query.Where("id != ?", excludeCredID)
+	}
+	var count int64
+	err := query.Count(&count).Error
+	return count > 0, err
+}
+
 // CountBySpace counts credentials in a space.
 func (s *mysqlCredentialStore) CountBySpace(ctx context.Context, spaceID string) (int64, error) {
 	var count int64
@@ -333,6 +369,20 @@ func (s *mysqlCredentialTypeStore) GetByCode(ctx context.Context, code string) (
 
 // Update updates an existing credential type.
 func (s *mysqlCredentialTypeStore) Update(ctx context.Context, credType *model.CredentialType) error {
+	if credType == nil || credType.ID == 0 {
+		return ErrCredentialTypeNotFound
+	}
+	existing, err := s.Get(ctx, credType.ID)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return ErrCredentialTypeNotFound
+	}
+	if existing.Code != credType.Code || existing.Provider != credType.Provider {
+		return ErrCredentialTypeImmutableField
+	}
+	// NOTE: Save 是全量覆盖更新字段，调用方需传入完整对象
 	return s.db.WithContext(ctx).Save(credType).Error
 }
 

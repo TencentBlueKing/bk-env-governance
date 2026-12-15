@@ -8,17 +8,22 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
-	"github.com/Tencent/bk-env-governance/internal/platformplugin"
-	"github.com/Tencent/bk-env-governance/pkg/config"
 	"github.com/spf13/viper"
+
+	pluginconfig "github.com/Tencent/bk-env-governance/internal/platformplugin/config"
+	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bklogin"
+	"github.com/Tencent/bk-env-governance/pkg/middleware"
 )
 
 // projectRoot returns the root directory of the project.
@@ -50,10 +55,28 @@ type Services struct {
 	// 用于在 WaitForReady 中精确匹配实例，避免选到上轮遗留的旧实例
 	platformPluginEndpoint string
 
+	// mockExtAPIServer 模拟 BCS 项目 / 蓝盾 / IAM 网关
+	mockExtAPIServer *MockExtAPIServer
 	// mockDBMServer E2E 测试使用的 Mock DBM HTTP Server
 	mockDBMServer *MockDBMServer
 	// mockBCSServer E2E 测试使用的 Mock BCS HTTP Server
 	mockBCSServer *MockBCSServer
+	// mockRainbowServer E2E 测试使用的 Mock Rainbow Admin API Server
+	mockRainbowServer *MockRainbowServer
+	// mockUDNSServer E2E 测试使用的 Mock UDNS HTTP Server
+	mockUDNSServer *MockUDNSServer
+	// mockGSLBServer E2E 测试使用的 Mock GSLB HTTP Server
+	mockGSLBServer *MockGSLBServer
+	// mockE2BServer Mock E2B 控制面与数据面
+	mockE2BServer *MockE2BServer
+	// mockHCMServer Mock HCM（本地进程模式下的 CVM 等 HCM 组件）
+	mockHCMServer *MockHCmServer
+	// mockBKSopsServer 必须在 plugin-server 配置写入和进程启动前创建。
+	mockBKSopsServer *httptest.Server
+	// mockLoginServer 模拟蓝鲸登录，供 Cookie 登录拿用户态凭证。
+	mockLoginServer *httptest.Server
+	// gatewayToken 就绪探测用的平台 JWT（与 E2E 默认客户端同一套密钥）。
+	gatewayToken string
 
 	processes []*exec.Cmd
 	logDir    string
@@ -78,6 +101,7 @@ func cleanupConfigDir(cfgDir string) {
 }
 
 // StartServices starts backend services using generated configs.
+// production-readonly 外部只读模式禁止调用本函数（见 e2e.startEnv 对 ReadonlyExternal 的短路）。
 func StartServices(ctx context.Context, containers *Containers) (*Services, error) {
 	if containers == nil {
 		return nil, fmt.Errorf("containers are required")
@@ -104,37 +128,57 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 		return nil, fmt.Errorf("allocate ports: %w", err)
 	}
 
-	envConfigPath, envHTTPPort, err := writeServerConfigWithPorts(cfgDir, "environment-server", containers, portAlloc)
+	mockExtAPI := NewCurrentMockExtAPIServer()
+	mockExtAPI.JOBRequireUserToken(true)
+	envConfigPath, envHTTPPort, err := writeServerConfigWithPorts(
+		cfgDir, "environment-server", containers, portAlloc, "", mockExtAPI.URLTmpl(),
+	)
 	if err != nil {
+		mockExtAPI.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
 		return nil, err
 	}
-	taskConfigPath, taskHTTPPort, err := writeServerConfigWithPorts(cfgDir, "task-server", containers, portAlloc)
+	taskConfigPath, taskHTTPPort, err := writeServerConfigWithPorts(cfgDir, "task-server", containers, portAlloc, "", "")
 	if err != nil {
+		mockExtAPI.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
 		return nil, err
 	}
-	auditConfigPath, auditHTTPPort, err := writeServerConfigWithPorts(cfgDir, "audit-server", containers, portAlloc)
+	auditConfigPath, auditHTTPPort, err := writeServerConfigWithPorts(
+		cfgDir, "audit-server", containers, portAlloc, "", "",
+	)
 	if err != nil {
+		mockExtAPI.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
 		return nil, err
 	}
-	pluginConfigPath, pluginHTTPPort, err := writeServerConfigWithPorts(cfgDir, "plugin-server", containers, portAlloc)
+	mockBKSops := newMockBKSopsServer()
+	pluginConfigPath, pluginHTTPPort, err := writeServerConfigWithPorts(
+		cfgDir, "plugin-server", containers, portAlloc, mockBKSops.URL, "",
+	)
 	if err != nil {
+		mockExtAPI.Close()
+		mockBKSops.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
 		return nil, err
 	}
 
-	gatewayConfigPath, gatewayHTTPPort, err := writeGatewayConfigWithPorts(cfgDir, containers, portAlloc)
+	mockLogin := NewMockLoginServer()
+	gatewayConfigPath, gatewayHTTPPort, gatewayToken, err := writeGatewayConfigWithPorts(
+		cfgDir, containers, portAlloc, mockLogin.URL,
+	)
 	if err != nil {
+		mockExtAPI.Close()
+		mockBKSops.Close()
+		mockLogin.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
@@ -144,6 +188,8 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 	// 读取 plugin-server 和 environment-server 的 gRPC 端口，供 platform-plugin 自注册使用
 	pluginGRPCPort, err := readGRPCPortFromConfig(pluginConfigPath)
 	if err != nil {
+		mockBKSops.Close()
+		mockLogin.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
@@ -151,6 +197,8 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 	}
 	envGRPCPort, err := readGRPCPortFromConfig(envConfigPath)
 	if err != nil {
+		mockBKSops.Close()
+		mockLogin.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
@@ -163,15 +211,37 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 	// 启动 Mock BCS HTTP Server（E2E 测试不依赖真实 BCS 集群）
 	mockBCS := NewMockBCSServer()
 
+	// 启动 Mock Rainbow Admin API Server
+	mockRainbow := NewMockRainbowServer()
+
+	// 启动 Mock UDNS / GSLB（本地进程模式注入 api_url；与 dns_mock_setup 共用）
+	mockUDNS := NewCurrentMockUDNSServer()
+	mockGSLB := NewCurrentMockGSLBServer()
+
+	// 启动 Mock E2B / Mock HCM（沙箱载体与 CVM 载体上的二进制应用全链路）；沙箱实例由 Mock BCS 承载
+	mockE2B := NewCurrentMockE2BServer(mockBCS.Sandbox)
+	mockHCM := NewCurrentMockHCmServer()
+
 	platformPluginConfigPath, err := writePlatformPluginConfig(
 		cfgDir,
 		pluginGRPCPort,
 		envGRPCPort,
 		portAlloc,
-		mockDBM.URL(),
-		mockBCS.URL(),
+		platformPluginMockURLs{
+			DBM:           mockDBM.URL(),
+			BCS:           mockBCS.URL(),
+			Rainbow:       mockRainbow.URL(),
+			UDNS:          mockUDNS.URL(),
+			GSLB:          mockGSLB.URL(),
+			ExtAPIURLTmpl: mockExtAPI.URLTmpl(),
+			TxCMDB:        mockExtAPI.URL(),
+			E2B:           mockE2B.URL(),
+			HCM:           mockHCM.URL(),
+		},
 	)
 	if err != nil {
+		mockBKSops.Close()
+		mockLogin.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
@@ -180,6 +250,8 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 
 	platformPluginGRPCPort, err := readGRPCPortFromConfig(platformPluginConfigPath)
 	if err != nil {
+		mockBKSops.Close()
+		mockLogin.Close()
 		portAlloc.closeAll()
 		cleanupLogDir(logDir)
 		cleanupConfigDir(cfgDir)
@@ -194,8 +266,17 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 		AuditHTTPPort:          auditHTTPPort,
 		PluginHTTPPort:         pluginHTTPPort,
 		platformPluginEndpoint: platformPluginEndpoint,
+		mockExtAPIServer:       mockExtAPI,
 		mockDBMServer:          mockDBM,
 		mockBCSServer:          mockBCS,
+		mockRainbowServer:      mockRainbow,
+		mockUDNSServer:         mockUDNS,
+		mockGSLBServer:         mockGSLB,
+		mockE2BServer:          mockE2B,
+		mockHCMServer:          mockHCM,
+		mockBKSopsServer:       mockBKSops,
+		mockLoginServer:        mockLogin,
+		gatewayToken:           gatewayToken,
 		logDir:                 logDir,
 	}
 
@@ -231,13 +312,19 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 		return nil, err
 	}
 
-	// 等待 plugin-server gRPC 端口就绪后再启动 platform-plugin，
-	// 避免 platform-plugin 在注册时遇到 "connection refused"。
+	// platform-plugin 启动时向 plugin-server 注册插件、向 environment-server 注册系统模板。
+	// 两个端口均就绪后再启动，避免首轮模板注册因连接拒绝而失败。
 	pluginGRPCAddr := fmt.Sprintf("127.0.0.1:%d", pluginGRPCPort)
 	if err := waitForTCPReady(ctx, pluginGRPCAddr, 30*time.Second); err != nil {
 		services.Stop()
 		cleanupConfigDir(cfgDir)
 		return nil, fmt.Errorf("plugin-server gRPC not ready: %w", err)
+	}
+	envGRPCAddr := fmt.Sprintf("127.0.0.1:%d", envGRPCPort)
+	if err := waitForTCPReady(ctx, envGRPCAddr, 30*time.Second); err != nil {
+		services.Stop()
+		cleanupConfigDir(cfgDir)
+		return nil, fmt.Errorf("environment-server gRPC not ready: %w", err)
 	}
 
 	if err := services.startProcess(
@@ -257,6 +344,13 @@ func StartServices(ctx context.Context, containers *Containers) (*Services, erro
 	}
 
 	return services, nil
+}
+
+func (s *Services) attachGatewayAuth(req *http.Request) {
+	if s == nil || s.gatewayToken == "" {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+s.gatewayToken)
 }
 
 // WaitForReady waits until gateway is ready to serve requests.
@@ -290,16 +384,26 @@ func (s *Services) WaitForReady(ctx context.Context) error {
 		case <-ticker.C:
 			ready := true
 			for _, targetURL := range targetURLs {
-				resp, err := client.Get(targetURL)
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 				if err != nil {
 					lastErr = err
 					ready = false
 					break
 				}
-				fmt.Println("resp", resp)
+				s.attachGatewayAuth(req)
+				resp, err := client.Do(req)
+				if err != nil {
+					lastErr = err
+					ready = false
+					break
+				}
+				body, _ := io.ReadAll(resp.Body)
 				_ = resp.Body.Close()
 				if resp.StatusCode >= 500 {
-					lastErr = fmt.Errorf("http status %d for %s", resp.StatusCode, targetURL)
+					lastErr = fmt.Errorf(
+						"http status %d for %s body=%s",
+						resp.StatusCode, targetURL, truncateForLog(string(body), 256),
+					)
 					ready = false
 					break
 				}
@@ -408,6 +512,7 @@ func (s *Services) cleanupStaleInstances(
 	if err != nil {
 		return
 	}
+	s.attachGatewayAuth(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return
@@ -447,6 +552,7 @@ func (s *Services) cleanupStaleInstances(
 		if err != nil {
 			continue
 		}
+		s.attachGatewayAuth(delReq)
 		delResp, err := client.Do(delReq)
 		if err == nil {
 			_ = delResp.Body.Close()
@@ -460,6 +566,7 @@ func (s *Services) findPluginID(ctx context.Context, client *http.Client, plugin
 	if err != nil {
 		return "", err
 	}
+	s.attachGatewayAuth(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -501,6 +608,7 @@ func (s *Services) hasHealthyInstance(
 	if err != nil {
 		return false
 	}
+	s.attachGatewayAuth(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return false
@@ -584,6 +692,13 @@ func lastNLines(s string, n int) string {
 	return strings.Join(lines[len(lines)-n:], "\n")
 }
 
+func truncateForLog(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "..."
+}
+
 // Stop stops all running service processes.
 func (s *Services) Stop() {
 	if s == nil {
@@ -612,11 +727,35 @@ func (s *Services) Stop() {
 	if s.logDir != "" {
 		cleanupLogDir(s.logDir)
 	}
+	if s.mockExtAPIServer != nil {
+		s.mockExtAPIServer.Close()
+	}
 	if s.mockDBMServer != nil {
 		s.mockDBMServer.Close()
 	}
 	if s.mockBCSServer != nil {
 		s.mockBCSServer.Close()
+	}
+	if s.mockRainbowServer != nil {
+		s.mockRainbowServer.Close()
+	}
+	if s.mockUDNSServer != nil {
+		s.mockUDNSServer.Close()
+	}
+	if s.mockGSLBServer != nil {
+		s.mockGSLBServer.Close()
+	}
+	if s.mockE2BServer != nil {
+		s.mockE2BServer.Close()
+	}
+	if s.mockHCMServer != nil {
+		s.mockHCMServer.Close()
+	}
+	if s.mockBKSopsServer != nil {
+		s.mockBKSopsServer.Close()
+	}
+	if s.mockLoginServer != nil {
+		s.mockLoginServer.Close()
 	}
 }
 
@@ -642,6 +781,11 @@ func (s *Services) startProcess(ctx context.Context, name, cmdPath, configPath s
 		"SERVICE_VERSION=v1.0.0",
 		"TZ=UTC",
 	)
+	// environment-server / task-server link encryptv2 → crypto-golang-sdk (CGO/OpenSSL).
+	// On Apple Silicon with only x86_64 Homebrew OpenSSL, force amd64 + CGO flags.
+	if name == "environment-server" || name == "task-server" {
+		cmd.Env = appendOpenSSLCGOEnv(cmd.Env)
+	}
 
 	cmd.Stdout = file
 	cmd.Stderr = file
@@ -651,6 +795,37 @@ func (s *Services) startProcess(ctx context.Context, name, cmdPath, configPath s
 	}
 	s.processes = append(s.processes, cmd)
 	return nil
+}
+
+// appendOpenSSLCGOEnv enables linking crypto-golang-sdk (SM4/AES-GCM via OpenSSL).
+// Prefer OPENSSL_ROOT_DIR / Homebrew openssl@3; on darwin/arm64 with only x86_64
+// OpenSSL bottles, force GOARCH=amd64 so the linker matches the library arch.
+func appendOpenSSLCGOEnv(env []string) []string {
+	opensslRoot := os.Getenv("OPENSSL_ROOT_DIR")
+	if opensslRoot == "" {
+		for _, candidate := range []string{
+			"/opt/homebrew/opt/openssl@3",
+			"/usr/local/opt/openssl@3",
+			"/usr/local/opt/openssl",
+		} {
+			if _, err := os.Stat(filepath.Join(candidate, "lib")); err == nil {
+				opensslRoot = candidate
+				break
+			}
+		}
+	}
+	if opensslRoot == "" {
+		return env
+	}
+	env = append(env,
+		"CGO_ENABLED=1",
+		"CGO_CFLAGS=-I"+filepath.Join(opensslRoot, "include"),
+		"CGO_LDFLAGS=-L"+filepath.Join(opensslRoot, "lib")+" -lssl -lcrypto",
+	)
+	if runtime.GOARCH == "arm64" && strings.Contains(opensslRoot, "/usr/local/") {
+		env = append(env, "GOARCH=amd64")
+	}
+	return env
 }
 
 func runMigrations(ctx context.Context, envConfigPath, logDir string) error {
@@ -678,6 +853,7 @@ func writeServerConfigWithPorts(
 	cfgDir, serviceName string,
 	containers *Containers,
 	alloc *portAllocator,
+	bksopsURL, extAPIURLTmpl string,
 ) (string, int, error) {
 	var (
 		cfg any
@@ -709,12 +885,48 @@ func writeServerConfigWithPorts(
 		applyDatabaseOverrides(&c.Database, containers)
 		// Bypass CMDB business role check in E2E — CMDB is not available in the test environment
 		c.SpaceAuth.BypassBusinessRoleCheck = true
+		if extAPIURLTmpl != "" {
+			c.ExtAPI.BkAPIGW.URLTmpl = extAPIURLTmpl
+			if c.ExtAPI.BkAPIGW.AppCode == "" {
+				c.ExtAPI.BkAPIGW.AppCode = "bk-env-governance"
+			}
+			if c.ExtAPI.BkAPIGW.AppSecret == "" {
+				c.ExtAPI.BkAPIGW.AppSecret = "secret"
+			}
+			c.Edition = config.EditionTE
+		} else if c.ExtAPI.BkAPIGW.URLTmpl == "" {
+			c.ExtAPI.BkAPIGW.URLTmpl = "http://127.0.0.1:1/api/{{ apiName }}/{{ stage }}"
+		}
+		// IAM 客户端构造期必填。E2E 不打真实权限中心，只保证装配能通过。
+		if c.ExtAPI.IAM.SystemID == "" {
+			c.ExtAPI.IAM.SystemID = "bk-env"
+		}
+		if c.ExtAPI.IAM.BCSSystemID == "" {
+			c.ExtAPI.IAM.BCSSystemID = "bcs"
+		}
+		// Credential SM4 path: exercise encryptv2 end-to-end (create → get-data → verify).
+		c.Encrypt = config.EncryptConfig{
+			Algorithm: "SM4",
+			Key:       "0123456789abcdef",
+		}
+		// 托管用户 access_token：Cookie 登录时经 auth_api mock 换取，供 binary-app 以发起人身份调 JOB。
+		if mockExtAPI := CurrentMockExtAPIServer(); extAPIURLTmpl != "" && mockExtAPI != nil {
+			c.UserToken.Enabled = true
+			c.UserToken.AuthAPIURL = mockExtAPI.AuthAPIURL()
+			c.UserToken.ObserveThrottle = time.Second
+			c.UserToken.RefreshEnabled = false
+		}
 		return writeConfig(cfgDir, serviceName, c, int(c.Server.HTTP.Port))
 	case *config.TaskServerConfig:
 		applyBaseOverridesWithAlloc(&c.BaseConfig, containers, alloc)
 		c.Service.Name = serviceNameMap[serviceName]
 		c.Service.Version = "v1.0.0"
 		applyDatabaseOverrides(&c.Database, containers)
+		// 策略敏感字段（账号密码）由 environment-server 以 SM4 加密落库，task-server 用相同密钥解密
+		c.Encrypt = config.EncryptConfig{
+			Algorithm: "SM4",
+			Key:       "0123456789abcdef",
+		}
 		return writeConfig(cfgDir, serviceName, c, int(c.Server.HTTP.Port))
 	case *config.AuditServerConfig:
 		applyBaseOverridesWithAlloc(&c.BaseConfig, containers, alloc)
@@ -727,33 +939,61 @@ func writeServerConfigWithPorts(
 		c.Service.Name = serviceNameMap[serviceName]
 		c.Service.Version = "v1.0.0"
 		applyDatabaseOverrides(&c.Database, containers)
+		applyBKSopsE2EConfig(c, bksopsURL)
 		return writeConfig(cfgDir, serviceName, c, int(c.Server.HTTP.Port))
 	default:
 		return "", 0, fmt.Errorf("unsupported config type for %s", serviceName)
 	}
 }
 
-func writeGatewayConfigWithPorts(cfgDir string, containers *Containers, alloc *portAllocator) (string, int, error) {
+func writeGatewayConfigWithPorts(
+	cfgDir string,
+	containers *Containers,
+	alloc *portAllocator,
+	loginHost string,
+) (string, int, string, error) {
 	cfg, err := config.LoadGatewayConfig(filepath.Join(projectRoot(), "configs/gateway.yaml"))
 	if err != nil {
-		return "", 0, fmt.Errorf("load gateway config: %w", err)
+		return "", 0, "", fmt.Errorf("load gateway config: %w", err)
 	}
 
 	applyBaseOverridesWithAlloc(&cfg.BaseConfig, containers, alloc)
 	cfg.Service.Name = "bk-env-governance.gateway"
 	cfg.Service.Version = "v1.0.0"
-	cfg.Login.Enabled = false
+	cfg.Login.Enabled = true
+	cfg.Login.Host = loginHost
+	cfg.Login.InnerHost = loginHost
+	cfg.JWT = config.JWTConfig{
+		Enabled:       true,
+		SecretKey:     "bk-env-governance-e2e-only-fixed-jwt-secret",
+		Issuer:        "bk-env-governance-e2e",
+		AccessExpiry:  2 * time.Hour,
+		RefreshExpiry: 24 * time.Hour,
+	}
+	token, err := middleware.GenerateAccessToken(cfg.JWT, &bklogin.UserInfo{
+		BkUID:       "e2e-user",
+		Username:    "e2e-user",
+		DisplayName: "E2E Admin",
+	})
+	if err != nil {
+		return "", 0, "", fmt.Errorf("generate gateway probe token: %w", err)
+	}
 	cfgPath, port, err := writeConfig(cfgDir, "gateway", cfg, int(cfg.Server.HTTP.Port))
 	if err != nil {
-		return "", 0, err
+		return "", 0, "", err
 	}
-	return cfgPath, port, nil
+	return cfgPath, port, token, nil
 }
 
 func applyBaseOverridesWithAlloc(cfg *config.BaseConfig, containers *Containers, alloc *portAllocator) {
 	cfg.Server.GRPC.Port = uint(alloc.pop())
 	cfg.Server.HTTP.Port = uint(alloc.pop())
 	cfg.Server.HTTP.MetricPort = uint(alloc.pop())
+	// 本地 E2E 进程监听 0.0.0.0，但 grpc-gateway / registry 回环 dial 必须使用 127.0.0.1；
+	// 否则 macOS/OrbStack 上 dial 0.0.0.0 或 hairpin 到 192.168.255.10 可能命中 HTTP 端口，触发 503 UNAVAILABLE。
+	if cfg.Server.GRPC.Address == "0.0.0.0" {
+		cfg.Server.GRPC.Address = "127.0.0.1"
+	}
 	cfg.Registry.Etcd.Endpoints = []string{containers.EtcdEndpoint}
 }
 
@@ -822,21 +1062,39 @@ func readGRPCPortFromConfig(path string) (int, error) {
 	return v.GetInt("server.grpc.port"), nil
 }
 
+// E2ESandboxClusterName E2E 平台插件配置中登记的默认沙箱集群名。
+const E2ESandboxClusterName = "e2e-pvm"
+
+// platformPluginMockURLs platform-plugin 外部依赖的 Mock 地址；字段非空时覆盖配置文件中的对应地址。
+type platformPluginMockURLs struct {
+	DBM     string // dbm.api_url
+	BCS     string // bcs.api_url
+	Rainbow string // rainbow.endpoint
+	UDNS    string // udns.api_url
+	GSLB    string // gslb.api_url
+	// ExtAPIURLTmpl extapi.bk_apigw.url_tmpl（含作业平台 JOB）
+	ExtAPIURLTmpl string
+	// TxCMDB extapi.txcmdb.base_url（沙箱交付的内部 CMDB）
+	TxCMDB string
+	// E2B 默认沙箱集群的 e2b.api_url / e2b.sandbox_url
+	E2B string
+	// HCM hcm.api_url（非空时注册 CVM/CLB/COS/TargetGroup/Listener 插件）
+	HCM string
+}
+
 // writePlatformPluginConfig writes the platform-plugin config file.
 // pluginServerGRPCPort: plugin-server 的 gRPC 端口，用于插件自注册和心跳
 // envServerGRPCPort: environment-server 的 gRPC 端口，用于组件模版自注册
-// mockDBMURL: Mock DBM HTTP Server 地址（非空时覆盖 dbm.api_url）
-// mockBCSURL: Mock BCS HTTP Server 地址（非空时覆盖 bcs.api_url）
 func writePlatformPluginConfig(
 	cfgDir string,
 	pluginServerGRPCPort, envServerGRPCPort int,
 	alloc *portAllocator,
-	mockDBMURL, mockBCSURL string,
+	mocks platformPluginMockURLs,
 ) (string, error) {
 	root := projectRoot()
 
 	// E2E 环境中敏感字段为空（生产环境通过环境变量注入），
-	// 临时设置 dummy 值使 validateConfig 通过；platform-plugin 不会实际调用外部 API。
+	// 临时设置 dummy 值使 validateConfig 通过。
 	e2eDummyEnvs := map[string]string{
 		"BCS_TOKEN":      "e2e-dummy-token",
 		"UDNS_APP_TOKEN": "e2e-dummy-token",
@@ -853,7 +1111,7 @@ func writePlatformPluginConfig(
 		}(k, prev, had)
 	}
 
-	cfg, err := platformplugin.LoadConfig(filepath.Join(root, "configs/platform-plugin.yaml"))
+	cfg, err := pluginconfig.LoadConfig(filepath.Join(root, "configs/platform-plugin.yaml"))
 	if err != nil {
 		return "", fmt.Errorf("load config for platform-plugin: %w", err)
 	}
@@ -868,8 +1126,8 @@ func writePlatformPluginConfig(
 	cfg.PluginManager.RegisterOnStart = true
 	cfg.PluginManager.HeartbeatInterval = 5 * time.Second
 
-	// 指向 E2E 环境中的 environment-server gRPC 地址（用于组件模版自注册）
-	cfg.ComponentService.Address = fmt.Sprintf("127.0.0.1:%d", envServerGRPCPort)
+	// 指向 E2E 环境中的 environment-server gRPC 地址
+	cfg.EnvironmentServer.Address = fmt.Sprintf("127.0.0.1:%d", envServerGRPCPort)
 	cfg.ComponentService.RegisterOnStart = true
 
 	// 使用 viper 写配置
@@ -882,22 +1140,31 @@ func writePlatformPluginConfig(
 	v.Set("server.grpc.client_dial_timeout", cfg.Server.GRPC.ClientDialTimeout.String())
 	v.Set("server.grpc.client_timeout", cfg.Server.GRPC.ClientTimeout.String())
 	v.Set("server.http.metric_port", cfg.Server.HTTP.MetricPort)
-	v.Set("bcs.gateway_host", cfg.BCS.GatewayHost)
+	v.Set("bcs.gateway_host", firstNonEmptyStr(mocks.BCS, "http://127.0.0.1:1"))
 	// BCS API URL — E2E 使用 Mock BCS Server
-	bcsAPIURL := cfg.BCS.APIURL
-	if mockBCSURL != "" {
-		bcsAPIURL = mockBCSURL
-	}
+	bcsAPIURL := firstNonEmptyStr(mocks.BCS, cfg.BCS.APIURL)
 	v.Set("bcs.api_url", bcsAPIURL)
 	v.Set("bcs.token", cfg.BCS.Token)
 	v.Set("bcs.insecure_skip_verify", cfg.BCS.InsecureSkipVerify)
 	v.Set("bcs.timeout", cfg.BCS.Timeout.String())
 	v.Set("bcs.qps", cfg.BCS.QPS)
 	v.Set("bcs.burst", cfg.BCS.Burst)
+	v.Set("bcs.allow_shared_cluster_ids", cfg.BCS.AllowSharedClusterIDs)
+	if mocks.ExtAPIURLTmpl != "" {
+		v.Set("extapi.bk_apigw.url_tmpl", mocks.ExtAPIURLTmpl)
+	} else {
+		v.Set("extapi.bk_apigw.url_tmpl", "http://127.0.0.1:1/api/{{ apiName }}/{{ stage }}")
+	}
+	v.Set("extapi.bk_apigw.stage", "prod")
+	v.Set("extapi.bk_apigw.app_code", "bk-env-governance")
+	v.Set("extapi.bk_apigw.app_secret", "secret")
+	v.Set("extapi.txcmdb.base_url", firstNonEmptyStr(mocks.TxCMDB, "http://127.0.0.1:1"))
+	v.Set("extapi.txcmdb.app_id", "sandbox-e2e")
+	v.Set("extapi.txcmdb.app_key", "sandbox-e2e-mock-key")
 	v.Set("plugin_manager.address", cfg.PluginManager.Address)
 	v.Set("plugin_manager.heartbeat_interval", cfg.PluginManager.HeartbeatInterval.String())
 	v.Set("plugin_manager.register_on_start", cfg.PluginManager.RegisterOnStart)
-	v.Set("component_service.address", cfg.ComponentService.Address)
+	v.Set("environment_server.address", cfg.EnvironmentServer.Address)
 	v.Set("component_service.system_space_id", cfg.ComponentService.SystemSpaceID)
 	v.Set("component_service.register_on_start", cfg.ComponentService.RegisterOnStart)
 	v.Set("component_service.timeout", cfg.ComponentService.Timeout.String())
@@ -911,30 +1178,107 @@ func writePlatformPluginConfig(
 	v.Set("plugin.description", cfg.Plugin.Description)
 	v.Set("plugin.type", cfg.Plugin.Type)
 	v.Set("plugin.version", cfg.Plugin.Version)
-	// UDNS config (E2E 不会实际调用，但 validateConfig 需要这些字段)
-	v.Set("udns.api_url", cfg.UDNS.APIURL)
-	v.Set("udns.app_name", cfg.UDNS.AppName)
-	v.Set("udns.app_token", cfg.UDNS.AppToken)
-	v.Set("udns.test_owner", cfg.UDNS.TestOwner)
-	v.Set("udns.insecure_skip_verify", cfg.UDNS.InsecureSkipVerify)
+	// UDNS config — E2E 使用 Mock UDNS Server
+	udnsAPIURL := firstNonEmptyStr(mocks.UDNS, cfg.UDNS.APIURL)
+	v.Set("udns.api_url", udnsAPIURL)
+	v.Set("udns.app_name", firstNonEmptyStr(cfg.UDNS.AppName, "e2e-udns-app"))
+	v.Set("udns.app_token", firstNonEmptyStr(cfg.UDNS.AppToken, "e2e-udns-token"))
+	v.Set("udns.insecure_skip_verify", true)
 	v.Set("udns.timeout", cfg.UDNS.Timeout.String())
+	if len(cfg.UDNS.BaseDomains) > 0 {
+		v.Set("udns.base_domains", cfg.UDNS.BaseDomains)
+	} else {
+		v.Set("udns.base_domains", []string{"*.bk-env-governance.example.com"})
+	}
 
-	// GSLB config
-	v.Set("gslb.api_url", cfg.GSLB.APIURL)
-	v.Set("gslb.sys_id", cfg.GSLB.SysId)
+	// GSLB config — E2E 使用 Mock GSLB Server
+	gslbAPIURL := firstNonEmptyStr(mocks.GSLB, cfg.GSLB.APIURL)
+	v.Set("gslb.api_url", gslbAPIURL)
+	sysID := cfg.GSLB.SysId
+	if sysID <= 0 {
+		sysID = 2026031873
+	}
+	v.Set("gslb.sys_id", sysID)
 	v.Set("gslb.default_proposer", cfg.GSLB.DefaultProposer)
 	v.Set("gslb.timeout", cfg.GSLB.Timeout.String())
+	defaultIdcID := cfg.GSLB.DefaultIdcId
+	if defaultIdcID <= 0 {
+		defaultIdcID = 3215
+	}
+	v.Set("gslb.default_idc_id", defaultIdcID)
 	zones := make([]map[string]any, len(cfg.GSLB.Zones))
 	for i, z := range cfg.GSLB.Zones {
 		zones[i] = map[string]any{"name": z.Name, "id": z.ID, "base_domain": z.BaseDomain}
 	}
+	if len(zones) == 0 {
+		zones = []map[string]any{
+			{"name": "example.com", "id": 447, "base_domain": "bk-env-governance.example.com"},
+		}
+	}
 	v.Set("gslb.zones", zones)
+	v.Set("gslb.enable_country_block", cfg.GSLB.EnableCountryBlock)
+	v.Set("components.system.udns.enabled", true)
+	v.Set("components.system.gslb.enabled", true)
+
+	// 沙箱通过本地 HTTP 模拟执行完整交付链路；密码仅通过子进程环境注入；E2B 指向 Mock E2B。
+	sandboxCluster := map[string]any{
+		"name":       E2ESandboxClusterName,
+		"cluster_id": sandboxE2EClusterID,
+		"project_id": "e2e-bcs-project",
+		"default":    true,
+	}
+	if mocks.E2B != "" {
+		sandboxCluster["e2b"] = map[string]any{
+			"api_url":     mocks.E2B,
+			"sandbox_url": mocks.E2B,
+			"api_key":     E2EE2BAPIKey,
+		}
+	}
+	v.Set("sandbox.clusters", []map[string]any{sandboxCluster})
+	v.Set("sandbox.webconsole", map[string]any{
+		"enabled":                   true,
+		"session_timeout_minutes":   5,
+		"conn_idle_timeout_minutes": 30,
+		"allowed_url_hosts":         []string{"bcs.example.com"},
+	})
+	v.Set("sandbox.delivery", map[string]any{
+		"template_id":               "80337",
+		"template_scope_id":         "5001454",
+		"business_level3_id":        int64(307206041),
+		"maintenance_department_id": 3,
+		"initial_password":          SandboxE2EPassword,
+		"os_name":                   "Ubuntu",
+		"os_kernel_version":         "6.6",
+	})
+	v.Set("components.system.sandbox.enabled", true)
+
+	// binary-app — JOB 复用 extapi.bk_apigw（Mock ExtAPI 上的 jobv3-cloud），E2B 经默认沙箱集群
+	v.Set("binary_app.job.account", firstNonEmptyStr(cfg.BinaryApp.JOB.Account, "root"))
+	v.Set("binary_app.job.poll_interval", "1s")
+	v.Set("binary_app.e2b.concurrency", cfg.BinaryApp.E2B.Concurrency)
+	v.Set("binary_app.e2b.poll_interval", "1s")
+	v.Set("components.system.binary_app.enabled", true)
+	v.Set("binary_app.job.user_token", true)
+
+	// HCM — 本地进程模式使用 Mock HCM（Docker 模式由 hcm_mock_setup 重接线）
+	if mocks.HCM != "" {
+		v.Set("hcm.api_url", mocks.HCM)
+		v.Set("hcm.app_code", firstNonEmptyStr(cfg.HCM.AppCode, "e2e-mock"))
+		v.Set("hcm.app_secret", firstNonEmptyStr(cfg.HCM.AppSecret, "e2e-mock-secret"))
+		v.Set("hcm.bk_username", firstNonEmptyStr(cfg.HCM.BkUsername, "e2e-user"))
+		v.Set("hcm.account_id", firstNonEmptyStr(cfg.HCM.AccountID, "e2e-account"))
+		v.Set("hcm.vendor", firstNonEmptyStr(cfg.HCM.Vendor, "tcloud-ziyan"))
+		v.Set("hcm.timeout", cfg.HCM.Timeout.String())
+	}
+
+	rainbowEndpoint := firstNonEmptyStr(mocks.Rainbow, cfg.Rainbow.Endpoint)
+	v.Set("rainbow.credential.user_id", firstNonEmptyStr(cfg.Rainbow.Credential.UserID, "e2e-rainbow-user"))
+	v.Set("rainbow.credential.user_key", firstNonEmptyStr(cfg.Rainbow.Credential.UserKey, "e2e-rainbow-key"))
+	v.Set("rainbow.endpoint", rainbowEndpoint)
+	v.Set("components.system.rainbow.enabled", true)
 
 	// DBM config — E2E 使用 Mock DBM Server，工单即时成功
-	dbmAPIURL := cfg.DBM.APIURL
-	if mockDBMURL != "" {
-		dbmAPIURL = mockDBMURL
-	}
+	dbmAPIURL := firstNonEmptyStr(mocks.DBM, cfg.DBM.APIURL)
 	v.Set("dbm.api_url", dbmAPIURL)
 	v.Set("dbm.app_code", firstNonEmptyStr(cfg.DBM.AppCode, "e2e-mock"))
 	v.Set("dbm.app_secret", firstNonEmptyStr(cfg.DBM.AppSecret, "e2e-mock-secret"))
@@ -960,14 +1304,6 @@ func writePlatformPluginConfig(
 	v.Set("dbm.mysql.defaults.start_mysql_port_single", cfg.DBM.MySQL.Defaults.StartMySQLPortSingle)
 	v.Set("dbm.mysql.defaults.start_mysql_port_ha", cfg.DBM.MySQL.Defaults.StartMySQLPortHA)
 	v.Set("dbm.mysql.defaults.start_proxy_port", cfg.DBM.MySQL.Defaults.StartProxyPort)
-	for name, preset := range cfg.DBM.Kafka.SpecPresets {
-		if preset.Zookeeper != nil {
-			v.Set(fmt.Sprintf("dbm.kafka.spec_presets.%s.zookeeper", name), preset.Zookeeper)
-		}
-		if preset.Broker != nil {
-			v.Set(fmt.Sprintf("dbm.kafka.spec_presets.%s.broker", name), preset.Broker)
-		}
-	}
 	v.Set("dbm.kafka.defaults.port", cfg.DBM.Kafka.Defaults.Port)
 	v.Set("dbm.kafka.defaults.ip_source", cfg.DBM.Kafka.Defaults.IPSource)
 	v.Set("dbm.kafka.defaults.replication_num", cfg.DBM.Kafka.Defaults.ReplicationNum)
@@ -976,13 +1312,44 @@ func writePlatformPluginConfig(
 	v.Set("dbm.kafka.defaults.retention_bytes", cfg.DBM.Kafka.Defaults.RetentionBytes)
 	v.Set("dbm.kafka.defaults.no_security", cfg.DBM.Kafka.Defaults.NoSecurity)
 	v.Set("dbm.kafka.defaults.ignore_duplication", cfg.DBM.Kafka.Defaults.IgnoreDuplication)
+	zkCount := cfg.DBM.Kafka.Defaults.ZookeeperCount
+	if zkCount <= 0 {
+		zkCount = 3
+	}
+	v.Set("dbm.kafka.defaults.zookeeper_count", zkCount)
+
+	for name, preset := range cfg.DBM.ES.SpecPresets {
+		if preset.Name != "" {
+			v.Set(fmt.Sprintf("dbm.es.spec_presets.%s.name", name), preset.Name)
+		}
+		if preset.Description != "" {
+			v.Set(fmt.Sprintf("dbm.es.spec_presets.%s.description", name), preset.Description)
+		}
+		if preset.Master != nil {
+			v.Set(fmt.Sprintf("dbm.es.spec_presets.%s.master", name), preset.Master)
+		}
+		if preset.Hot != nil {
+			v.Set(fmt.Sprintf("dbm.es.spec_presets.%s.hot", name), preset.Hot)
+		}
+		if preset.Cold != nil {
+			v.Set(fmt.Sprintf("dbm.es.spec_presets.%s.cold", name), preset.Cold)
+		}
+		if preset.Client != nil {
+			v.Set(fmt.Sprintf("dbm.es.spec_presets.%s.client", name), preset.Client)
+		}
+	}
+	v.Set("dbm.es.defaults.http_port", cfg.DBM.ES.Defaults.HTTPPort)
+	v.Set("dbm.es.defaults.ip_source", cfg.DBM.ES.Defaults.IPSource)
+	v.Set("dbm.es.defaults.ignore_duplication", cfg.DBM.ES.Defaults.IgnoreDuplication)
 
 	for name, preset := range cfg.DBM.Redis.SpecPresets {
-		if preset.MasterSlave != nil {
-			v.Set(fmt.Sprintf("dbm.redis.spec_presets.%s.master_slave", name), preset.MasterSlave)
+		ms := preset.MasterSlave
+		if len(ms.BackendGroup) > 0 || len(ms.Proxy) > 0 || ms.Name != "" || ms.Description != "" {
+			v.Set(fmt.Sprintf("dbm.redis.spec_presets.%s.master_slave", name), ms)
 		}
-		if preset.Cluster != nil {
-			v.Set(fmt.Sprintf("dbm.redis.spec_presets.%s.cluster", name), preset.Cluster)
+		cs := preset.Cluster
+		if len(cs.BackendGroup) > 0 || len(cs.Proxy) > 0 || cs.Name != "" || cs.Description != "" {
+			v.Set(fmt.Sprintf("dbm.redis.spec_presets.%s.cluster", name), cs)
 		}
 	}
 	v.Set("dbm.redis.defaults.db_version", cfg.DBM.Redis.Defaults.DBVersion)
@@ -1017,25 +1384,168 @@ func structToMap(cfg any) map[string]any {
 		result["space_auth"] = map[string]any{
 			"bypass_business_role_check": c.SpaceAuth.BypassBusinessRoleCheck,
 		}
+		result["edition"] = c.Edition
+		result["encrypt"] = map[string]any{
+			"algorithm": c.Encrypt.Algorithm,
+			"key":       c.Encrypt.Key,
+		}
+		result["extapi"] = extAPIToMap(&c.ExtAPI)
+		result["user_token"] = userTokenToMap(&c.UserToken)
 	case *config.TaskServerConfig:
 		addBaseConfig(result, &c.BaseConfig)
 		result["database"] = databaseToMap(&c.Database)
 		result["plugin_client"] = pluginClientToMap(&c.PluginClient)
+		result["encrypt"] = map[string]any{
+			"algorithm": c.Encrypt.Algorithm,
+			"key":       c.Encrypt.Key,
+		}
 	case *config.AuditServerConfig:
 		addBaseConfig(result, &c.BaseConfig)
 		result["database"] = databaseToMap(&c.Database)
 	case *config.PluginServerConfig:
 		addBaseConfig(result, &c.BaseConfig)
 		result["database"] = databaseToMap(&c.Database)
+		result["bksops"] = bksopsToMap(&c.BKSops)
 	case *config.GatewayConfig:
 		addBaseConfig(result, &c.BaseConfig)
 		if len(c.ServiceNames) > 0 {
 			result["service_names"] = c.ServiceNames
 		}
 		result["login"] = loginToMap(&c.Login)
+		result["jwt"] = jwtToMap(&c.JWT)
 	}
 
 	return result
+}
+
+func userTokenToMap(c *config.UserTokenConfig) map[string]any {
+	return map[string]any{
+		"enabled":              c.Enabled,
+		"auth_api_url":         c.AuthAPIURL,
+		"env_name":             c.EnvName,
+		"observe_throttle":     c.ObserveThrottle.String(),
+		"refresh_enabled":      c.RefreshEnabled,
+		"refresh_interval":     c.RefreshInterval.String(),
+		"refresh_before":       c.RefreshBefore.String(),
+		"idle_ttl":             c.IdleTTL.String(),
+		"max_refresh_failures": c.MaxRefreshFailures,
+		"lease":                c.Lease.String(),
+	}
+}
+
+func applyBKSopsE2EConfig(cfg *config.PluginServerConfig, endpoint string) {
+	cfg.BKSops = config.BKSopsConfig{
+		APIURL:    endpoint,
+		AppCode:   "e2e-bksops",
+		AppSecret: "e2e-bksops-secret",
+		Timeout:   30 * time.Second,
+		// E2E 不验证排队速率本身，放宽令牌桶避免拖慢用例。
+		CreateTaskQPS: 50,
+	}
+}
+
+func bksopsToMap(cfg *config.BKSopsConfig) map[string]any {
+	return map[string]any{
+		"api_url":         cfg.APIURL,
+		"app_code":        cfg.AppCode,
+		"app_secret":      cfg.AppSecret,
+		"timeout":         cfg.Timeout.String(),
+		"create_task_qps": cfg.CreateTaskQPS,
+	}
+}
+
+// bksops mock 的行为按 template_id 分流，用例通过 Hook 的 inputConfig 选择场景。
+const (
+	// bksopsTemplateRateLimited 首次 create_task 返回资源策略限流，之后放行，
+	// 用于验证平台侧退避重试能把发布救回来。
+	bksopsTemplateRateLimited = "429"
+	// bksopsTemplateResumeOnly 只允许建出一张单，重复 create_task 直接拒绝，
+	// 用于验证 Hook 重跑走的是续跑而不是再开一单。
+	bksopsTemplateResumeOnly = "778"
+	// bksopsResumeTaskID bksopsTemplateResumeOnly 场景下建出的任务号。
+	bksopsResumeTaskID = "7780001"
+)
+
+// pathSegment 取 URL 路径中第 idx 段（从 0 开始），越界返回空串。
+func pathSegment(path string, idx int) string {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if idx >= len(parts) {
+		return ""
+	}
+	return parts[idx]
+}
+
+func newMockBKSopsServer() *httptest.Server {
+	var mu sync.Mutex
+	createCalls := map[string]int{}
+	statusCalls := map[string]int{}
+
+	nthCall := func(counter map[string]int, key string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		counter[key]++
+		return counter[key]
+	}
+
+	handleCreate := func(w http.ResponseWriter, path string) {
+		templateID := pathSegment(path, 1)
+		switch n := nthCall(createCalls, templateID); {
+		case templateID == bksopsTemplateRateLimited && n == 1:
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w,
+				`{"result":false,"message":"API rate limit exceeded by resource strategy"}`)
+		case templateID == bksopsTemplateResumeOnly && n > 1:
+			_, _ = io.WriteString(w,
+				`{"result":false,"message":"duplicate task: hook should have resumed `+bksopsResumeTaskID+`"}`)
+		case templateID == bksopsTemplateResumeOnly:
+			_, _ = io.WriteString(w,
+				`{"result":true,"data":{"task_id":`+bksopsResumeTaskID+
+					`,"task_url":"http://bksops-e2e/task/`+bksopsResumeTaskID+`"}}`)
+		default:
+			_, _ = io.WriteString(w,
+				`{"result":true,"data":{"task_id":1,"task_url":"http://bksops-e2e/task/1"}}`)
+		}
+	}
+
+	handleStatus := func(w http.ResponseWriter, path string) {
+		taskID := pathSegment(path, 1)
+		// 续跑场景：首次查询仍在跑，促使第一次 Hook 等待超时；重入查询已完成。
+		if taskID == bksopsResumeTaskID && nthCall(statusCalls, taskID) == 1 {
+			_, _ = io.WriteString(w, `{"result":true,"data":{"state":"RUNNING"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"result":true,"data":{"state":"FINISHED"}}`)
+	}
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/create_task/"):
+			handleCreate(w, r.URL.Path)
+		case strings.HasPrefix(r.URL.Path, "/start_task/"):
+			_, _ = io.WriteString(w, `{"result":true}`)
+		case strings.HasPrefix(r.URL.Path, "/get_task_status/"):
+			handleStatus(w, r.URL.Path)
+		case strings.HasPrefix(r.URL.Path, "/get_template_list/"):
+			_, _ = io.WriteString(w,
+				`{"result":true,"data":[{"id":200,"name":"E2E BKSops Template","category":"e2e"}]}`)
+		case strings.HasPrefix(r.URL.Path, "/get_template_info/"):
+			_, _ = io.WriteString(w,
+				`{"result":true,"data":{"pipeline_tree":{"constants":{}}}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+}
+
+func jwtToMap(jwt *config.JWTConfig) map[string]any {
+	return map[string]any{
+		"enabled":        jwt.Enabled,
+		"secret_key":     jwt.SecretKey,
+		"issuer":         jwt.Issuer,
+		"access_expiry":  jwt.AccessExpiry.String(),
+		"refresh_expiry": jwt.RefreshExpiry.String(),
+	}
 }
 
 func loginToMap(login *config.LoginConfig) map[string]any {
@@ -1047,6 +1557,30 @@ func loginToMap(login *config.LoginConfig) map[string]any {
 		"app_code":       login.AppCode,
 		"app_secret":     login.AppSecret,
 		"public_paths":   login.PublicPaths,
+	}
+}
+
+func extAPIToMap(cfg *config.ExtAPIConfig) map[string]any {
+	return map[string]any{
+		"bk_apigw": map[string]any{
+			"url_tmpl":   cfg.BkAPIGW.URLTmpl,
+			"stage":      cfg.BkAPIGW.Stage,
+			"app_code":   cfg.BkAPIGW.AppCode,
+			"app_secret": cfg.BkAPIGW.AppSecret,
+		},
+		"tof": map[string]any{
+			"endpoint": cfg.TOF.Endpoint,
+		},
+		"txcmdb": map[string]any{
+			"base_url": cfg.TxCMDB.BaseURL,
+			"app_id":   cfg.TxCMDB.AppID,
+			"app_key":  cfg.TxCMDB.AppKey,
+		},
+		"iam": map[string]any{
+			"system_id":     cfg.IAM.SystemID,
+			"bcs_system_id": cfg.IAM.BCSSystemID,
+			"provider_host": cfg.IAM.ProviderHost,
+		},
 	}
 }
 

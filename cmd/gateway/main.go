@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -15,6 +16,8 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/proto"
 
 	auditpb "github.com/Tencent/bk-env-governance/api/proto/audit"
 	componentpb "github.com/Tencent/bk-env-governance/api/proto/component"
@@ -26,9 +29,11 @@ import (
 	spacepb "github.com/Tencent/bk-env-governance/api/proto/space"
 	taskpb "github.com/Tencent/bk-env-governance/api/proto/task"
 	variablepb "github.com/Tencent/bk-env-governance/api/proto/variable"
+	"github.com/Tencent/bk-env-governance/internal/bkrepo"
 	"github.com/Tencent/bk-env-governance/internal/plugin/cloudresource"
-	"github.com/Tencent/bk-env-governance/pkg/component/bklogin"
 	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/credential"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bklogin"
 	"github.com/Tencent/bk-env-governance/pkg/log"
 	"github.com/Tencent/bk-env-governance/pkg/middleware"
 	pkgregistry "github.com/Tencent/bk-env-governance/pkg/registry"
@@ -97,6 +102,8 @@ func main() {
 	// Create gRPC-Gateway mux with custom header matcher, error handler, and data wrapper
 	// This allows user info HTTP headers to be passed as gRPC metadata
 	// and properly maps gRPC error codes to HTTP status codes
+	credTypeKey := strings.ToLower(middleware.HeaderUserCredentialType)
+	credValueKey := strings.ToLower(middleware.HeaderUserCredentialValue)
 	mux := runtime.NewServeMux(
 		runtime.WithIncomingHeaderMatcher(func(key string) (string, bool) {
 			switch strings.ToLower(key) {
@@ -106,12 +113,35 @@ func main() {
 				return "x-user-name", true
 			case "x-user-display-name":
 				return "x-user-display-name", true
+			case credTypeKey:
+				return credTypeKey, true
+			case credValueKey:
+				return credValueKey, true
+			case "x-forwarded-user-agent":
+				return "x-forwarded-user-agent", true
 			default:
 				return runtime.DefaultHeaderMatcher(key)
 			}
 		}),
+		runtime.WithMetadata(func(_ context.Context, r *http.Request) metadata.MD {
+			pairs := []string{
+				"x-request-start-ms", strconv.FormatInt(time.Now().UnixMilli(), 10),
+			}
+			if ua := r.Header.Get("User-Agent"); ua != "" {
+				pairs = append(pairs, "x-forwarded-user-agent", ua)
+			}
+			return metadata.Pairs(pairs...)
+		}),
 		runtime.WithErrorHandler(server.CustomErrorHandler),
 		runtime.WithMarshalerOption(runtime.MIMEWildcard, server.NewDataWrapperMarshaler()),
+		runtime.WithForwardResponseOption(func(_ context.Context, w http.ResponseWriter, m proto.Message) error {
+			// WebConsole 临时会话链接含短效票据，禁止浏览器与中间代理缓存。
+			if _, ok := m.(*componentpb.CreateConsoleSessionResponse); ok {
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Pragma", "no-cache")
+			}
+			return nil
+		}),
 	)
 
 	// Health handler (process liveness only)
@@ -168,6 +198,9 @@ func main() {
 	}
 	if err := environmentpb.RegisterEnvironmentServiceGw(ctx, mux, environmentConn); err != nil {
 		logger.Fatal("failed to register EnvironmentService gateway", log.Error(err))
+	}
+	if err := environmentpb.RegisterConfigSetServiceGw(ctx, mux, environmentConn); err != nil {
+		logger.Fatal("failed to register ConfigSetService gateway", log.Error(err))
 	}
 	if err := componentpb.RegisterComponentServiceGw(ctx, mux, environmentConn); err != nil {
 		logger.Fatal("failed to register ComponentService gateway", log.Error(err))
@@ -235,8 +268,24 @@ func main() {
 		pluginpb.NewPluginResourceServiceClient(pluginConn),
 		spacepb.NewSpaceServiceClient(environmentConn),
 		logger.Underlying(),
-	)
+	).WithComponentClient(componentpb.NewComponentServiceClient(environmentConn))
 	selectHandlers.RegisterRoutes(rootMux)
+	var bkrepoReadOnly *bkrepo.ReadOnlyClient
+	if cfg.BkRepo.APIURL != "" {
+		bkrepoReadOnly, err = bkrepo.NewReadOnlyClient(cfg.BkRepo.APIURL, cfg.BkRepo.Timeout, logger.Underlying())
+		if err != nil {
+			logger.Fatal("初始化 BKRepo 只读客户端失败", log.Error(err))
+		}
+	}
+	credentials := credential.NewClient(credentialpb.NewCredentialServiceClient(environmentConn), logger)
+	selectHandlers.RegisterBkRepoReadOnly(rootMux, bkrepoReadOnly, credentials)
+	files := &instanceFileHandler{
+		targets: componentpb.NewComponentServiceClient(environmentConn),
+		audit:   auditpb.NewAuditServiceClient(auditConn),
+		run:     newSandboxFileRunner(cfg.SandboxFiles, logger.Underlying()),
+		logger:  logger.Underlying(),
+	}
+	files.register(rootMux)
 	rootMux.Handle("/", mux)
 
 	// Build middleware chain: CORS → Auth → handler
@@ -251,10 +300,11 @@ func main() {
 	// Create HTTP server
 	httpAddr := cfg.GetHTTPAddress()
 	server := &http.Server{
-		Addr:         httpAddr,
-		Handler:      handler,
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		Addr:        httpAddr,
+		Handler:     handler,
+		ReadTimeout: 30 * time.Second,
+		// 须长于前端创建空间 110s 超时，避免 HTTP 层先断开导致浏览器 (canceled)。
+		WriteTimeout: 120 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 

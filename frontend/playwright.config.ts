@@ -12,6 +12,8 @@ export default defineConfig({
   globalSetup: './e2e/global-setup.ts',
   use: {
     baseURL: 'http://localhost:3000',
+    // 界面语言由 navigator.language 决定，用例断言中文文案，必须固定为中文
+    locale: 'zh-CN',
     screenshot: 'only-on-failure',
     trace: 'on-first-retry',
   },

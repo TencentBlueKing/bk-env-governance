@@ -4,9 +4,10 @@
  *
  * Source: member.proto
  * Package: member
- * Generated: 2026-05-15T04:08:49.245Z
+ * Generated: 2026-09-18T02:32:10.133Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   AddMemberRequest,
@@ -44,14 +45,15 @@ import type {
  * HTTP: POST /api/v1/spaces/{spaceId}/members
  *
  * @param request - 请求参数 (AddMemberRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<AddMemberResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function AddMember(request: AddMemberRequest): Promise<AddMemberResponse> {
+export async function AddMember(request: AddMemberRequest, options?: AxiosRequestConfig): Promise<AddMemberResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/members`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<AddMemberResponse>(url, body);
+  const response = await httpClient.post<AddMemberResponse>(url, body, options);
   return response.data;
 }
 
@@ -61,14 +63,16 @@ export async function AddMember(request: AddMemberRequest): Promise<AddMemberRes
  * HTTP: DELETE /api/v1/spaces/{spaceId}/members/{userId}
  *
  * @param request - 请求参数 (RemoveMemberRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RemoveMember(request: RemoveMemberRequest): Promise<void> {
+export async function RemoveMember(request: RemoveMemberRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/members/${request.userId}`;
 
   const { spaceId, userId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -81,14 +85,16 @@ export async function RemoveMember(request: RemoveMemberRequest): Promise<void> 
  * HTTP: GET /api/v1/spaces/{spaceId}/members/{userId}
  *
  * @param request - 请求参数 (GetMemberRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetMemberResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetMember(request: GetMemberRequest): Promise<GetMemberResponse> {
+export async function GetMember(request: GetMemberRequest, options?: AxiosRequestConfig): Promise<GetMemberResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/members/${request.userId}`;
 
   const { spaceId, userId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -102,14 +108,18 @@ export async function GetMember(request: GetMemberRequest): Promise<GetMemberRes
  * HTTP: PUT /api/v1/spaces/{spaceId}/members/{userId}
  *
  * @param request - 请求参数 (UpdateMemberRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateMemberResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateMember(request: UpdateMemberRequest): Promise<UpdateMemberResponse> {
+export async function UpdateMember(
+  request: UpdateMemberRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateMemberResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/members/${request.userId}`;
 
   const { spaceId, userId, ...body } = request;
-  const response = await httpClient.put<UpdateMemberResponse>(url, body);
+  const response = await httpClient.put<UpdateMemberResponse>(url, body, options);
   return response.data;
 }
 
@@ -119,14 +129,19 @@ export async function UpdateMember(request: UpdateMemberRequest): Promise<Update
  * HTTP: GET /api/v1/spaces/{spaceId}/members
  *
  * @param request - 请求参数 (ListMembersRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListMembersResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListMembers(request: ListMembersRequest): Promise<ListMembersResponse> {
+export async function ListMembers(
+  request: ListMembersRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListMembersResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/members`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -140,14 +155,18 @@ export async function ListMembers(request: ListMembersRequest): Promise<ListMemb
  * HTTP: POST /api/v1/spaces/{spaceId}/members/batch
  *
  * @param request - 请求参数 (BatchAddMembersRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchAddMembersResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function BatchAddMembers(request: BatchAddMembersRequest): Promise<BatchAddMembersResponse> {
+export async function BatchAddMembers(
+  request: BatchAddMembersRequest,
+  options?: AxiosRequestConfig,
+): Promise<BatchAddMembersResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/members/batch`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<BatchAddMembersResponse>(url, body);
+  const response = await httpClient.post<BatchAddMembersResponse>(url, body, options);
   return response.data;
 }
 
@@ -157,14 +176,19 @@ export async function BatchAddMembers(request: BatchAddMembersRequest): Promise<
  * HTTP: DELETE /api/v1/spaces/{spaceId}/members/batch
  *
  * @param request - 请求参数 (BatchRemoveMembersRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchRemoveMembersResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function BatchRemoveMembers(request: BatchRemoveMembersRequest): Promise<BatchRemoveMembersResponse> {
+export async function BatchRemoveMembers(
+  request: BatchRemoveMembersRequest,
+  options?: AxiosRequestConfig,
+): Promise<BatchRemoveMembersResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/members/batch`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -178,13 +202,15 @@ export async function BatchRemoveMembers(request: BatchRemoveMembersRequest): Pr
  * HTTP: GET /api/v1/roles
  *
  * @param request - 请求参数 (ListRolesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListRolesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListRoles(request: ListRolesRequest): Promise<ListRolesResponse> {
+export async function ListRoles(request: ListRolesRequest, options?: AxiosRequestConfig): Promise<ListRolesResponse> {
   const url = '/api/v1/roles';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -198,14 +224,16 @@ export async function ListRoles(request: ListRolesRequest): Promise<ListRolesRes
  * HTTP: GET /api/v1/roles/{roleCode}
  *
  * @param request - 请求参数 (GetRoleRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetRoleResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetRole(request: GetRoleRequest): Promise<GetRoleResponse> {
+export async function GetRole(request: GetRoleRequest, options?: AxiosRequestConfig): Promise<GetRoleResponse> {
   const url = `/api/v1/roles/${request.roleCode}`;
 
   const { roleCode, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -219,14 +247,18 @@ export async function GetRole(request: GetRoleRequest): Promise<GetRoleResponse>
  * HTTP: POST /api/v1/spaces/{spaceId}/permissions/check
  *
  * @param request - 请求参数 (CheckPermissionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CheckPermissionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CheckPermission(request: CheckPermissionRequest): Promise<CheckPermissionResponse> {
+export async function CheckPermission(
+  request: CheckPermissionRequest,
+  options?: AxiosRequestConfig,
+): Promise<CheckPermissionResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/permissions/check`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<CheckPermissionResponse>(url, body);
+  const response = await httpClient.post<CheckPermissionResponse>(url, body, options);
   return response.data;
 }
 
@@ -236,16 +268,18 @@ export async function CheckPermission(request: CheckPermissionRequest): Promise<
  * HTTP: POST /api/v1/spaces/{spaceId}/permissions/batch-check
  *
  * @param request - 请求参数 (BatchCheckPermissionsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchCheckPermissionsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function BatchCheckPermissions(
   request: BatchCheckPermissionsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<BatchCheckPermissionsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/permissions/batch-check`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<BatchCheckPermissionsResponse>(url, body);
+  const response = await httpClient.post<BatchCheckPermissionsResponse>(url, body, options);
   return response.data;
 }
 
@@ -255,14 +289,19 @@ export async function BatchCheckPermissions(
  * HTTP: GET /api/v1/spaces/{spaceId}/users/{userId}/permissions
  *
  * @param request - 请求参数 (GetUserPermissionsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetUserPermissionsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetUserPermissions(request: GetUserPermissionsRequest): Promise<GetUserPermissionsResponse> {
+export async function GetUserPermissions(
+  request: GetUserPermissionsRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetUserPermissionsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/users/${request.userId}/permissions`;
 
   const { spaceId, userId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -276,14 +315,19 @@ export async function GetUserPermissions(request: GetUserPermissionsRequest): Pr
  * HTTP: GET /api/v1/users/{userId}/spaces
  *
  * @param request - 请求参数 (ListUserSpacesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListUserSpacesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListUserSpaces(request: ListUserSpacesRequest): Promise<ListUserSpacesResponse> {
+export async function ListUserSpaces(
+  request: ListUserSpacesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListUserSpacesResponse> {
   const url = `/api/v1/users/${request.userId}/spaces`;
 
   const { userId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -297,16 +341,19 @@ export async function ListUserSpaces(request: ListUserSpacesRequest): Promise<Li
  * HTTP: GET /api/v1/spaces/{spaceId}/users/{userId}/environments
  *
  * @param request - 请求参数 (ListUserEnvironmentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListUserEnvironmentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ListUserEnvironments(
   request: ListUserEnvironmentsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ListUserEnvironmentsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/users/${request.userId}/environments`;
 
   const { spaceId, userId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 

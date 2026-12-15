@@ -54,6 +54,7 @@
   import { useI18n } from 'vue-i18n';
 
   import { useDagEditor } from '../composables/context';
+  import { hasServerId } from '../composables/helpers';
   import { useDagEdges } from '../composables/useDagEdges';
   import { useDagNodes } from '../composables/useDagNodes';
 
@@ -112,8 +113,15 @@
     }
     const graph = ctx.graph.value;
     if (!graph) return;
+    // 将已落库的存量组件移入回收站（与单节点删除及 Undo/Redo 保持一致），避免清空后无法恢复
+    const existingIds = new Set(ctx.recycledNodes.value.map(node => node.id));
+    const serverNodesToRecycle = ctx.nodes.value.filter(node => hasServerId(node) && !existingIds.has(node.id));
+    if (serverNodesToRecycle.length > 0) {
+      ctx.recycledNodes.value = [...ctx.recycledNodes.value, ...serverNodesToRecycle];
+    }
     graph.clearCells();
     ctx.nodes.value = [];
+    ctx.allNodes.value = [...ctx.recycledNodes.value];
     ctx.edges.value = [];
     ctx.selectedNodeId.value = null;
     ctx.selectedEdgeId.value = null;

@@ -10,6 +10,7 @@ import (
 
 	"go-micro.dev/v5/registry"
 	"go-micro.dev/v5/registry/etcd"
+	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"github.com/Tencent/bk-env-governance/pkg/config"
 	"github.com/Tencent/bk-env-governance/pkg/log"
@@ -25,11 +26,28 @@ func NewRegistry(cfg *config.RegistryConfig, logger log.Logger) (registry.Regist
 	}
 }
 
-// newEtcdRegistry creates a new etcd registry
-func newEtcdRegistry(cfg *config.EtcdConfig, logger log.Logger) (registry.Registry, error) {
-	// go-micro 的 etcd registry 内部用 net.SplitHostPort/JoinHostPort 处理地址，
-	// 当 endpoint 含 http:// 协议头时会因 host 中带冒号而被 JoinHostPort 错误地加方括号，
-	// 导致 etcd v3 client 解析失败。这里统一剥离协议头，只保留 host:port。
+// NewEtcdClient 按注册中心的 etcd 配置创建 etcd v3 客户端，供分布式锁等能力复用同一套 etcd。
+func NewEtcdClient(cfg *config.EtcdConfig) (*clientv3.Client, error) {
+	clientCfg := clientv3.Config{
+		Endpoints:   etcdAddrs(cfg),
+		DialTimeout: cfg.DialTimeout,
+		Username:    cfg.Username,
+		Password:    cfg.Password,
+	}
+	if cfg.ClientTLS.CAFile != "" || cfg.ClientTLS.CertFile != "" {
+		tlsConfig, err := newTLSConfig(&cfg.ClientTLS)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create TLS config: %w", err)
+		}
+		clientCfg.TLS = tlsConfig
+	}
+	return clientv3.New(clientCfg)
+}
+
+// etcdAddrs 剥离 endpoint 的协议头，只保留 host:port。
+// go-micro 的 etcd registry 内部用 net.SplitHostPort/JoinHostPort 处理地址，
+// 当 endpoint 含 http:// 协议头时会因 host 中带冒号而被 JoinHostPort 错误地加方括号，导致 etcd v3 client 解析失败。
+func etcdAddrs(cfg *config.EtcdConfig) []string {
 	addrs := make([]string, 0, len(cfg.Endpoints))
 	for _, ep := range cfg.Endpoints {
 		ep = strings.TrimPrefix(ep, "http://")
@@ -38,6 +56,12 @@ func newEtcdRegistry(cfg *config.EtcdConfig, logger log.Logger) (registry.Regist
 			addrs = append(addrs, ep)
 		}
 	}
+	return addrs
+}
+
+// newEtcdRegistry creates a new etcd registry
+func newEtcdRegistry(cfg *config.EtcdConfig, logger log.Logger) (registry.Registry, error) {
+	addrs := etcdAddrs(cfg)
 
 	opts := []registry.Option{
 		registry.Addrs(addrs...),

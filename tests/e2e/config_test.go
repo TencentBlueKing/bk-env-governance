@@ -1,10 +1,86 @@
-// Package e2e provides package functionality.
 package e2e
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/middleware"
+	"github.com/stretchr/testify/require"
 )
+
+func TestE2ETokenConfigurationAutomaticMode(t *testing.T) {
+	cfg, err := loadConfigWithEnv(func(string) string { return "" })
+
+	require.NoError(t, err)
+	require.Empty(t, cfg.BaseURL)
+	require.NotEmpty(t, cfg.Token)
+	require.NotEmpty(t, cfg.ViewerToken)
+	require.NotEqual(t, cfg.Token, cfg.ViewerToken)
+
+	adminClaims, err := middleware.ValidateToken(E2EJWTConfig(), cfg.Token)
+	require.NoError(t, err)
+	require.Equal(t, E2EAdminUserID, adminClaims.Subject)
+	viewerClaims, err := middleware.ValidateToken(E2EJWTConfig(), cfg.ViewerToken)
+	require.NoError(t, err)
+	require.Equal(t, E2EViewerUserID, viewerClaims.Subject)
+}
+
+func TestReadonlyExternalRequiresAllGates(t *testing.T) {
+	values := map[string]string{
+		"E2E_REPORT_PROFILE": "production-readonly",
+	}
+	_, err := loadConfigWithEnv(func(key string) string { return values[key] })
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "E2E_BASE_URL")
+	require.Contains(t, err.Error(), "COMPONENT_READONLY_DSN")
+
+	values = map[string]string{
+		"E2E_BASE_URL":           "https://gateway.example.test",
+		"E2E_TOKEN":              "admin-token",
+		"E2E_VIEWER_TOKEN":       "viewer-token",
+		"COMPONENT_READONLY_DSN": "user:pass@tcp(127.0.0.1:3306)/frozen",
+		"E2E_REPORT_PROFILE":     "production-readonly",
+	}
+	cfg, err := loadConfigWithEnv(func(key string) string { return values[key] })
+	require.NoError(t, err)
+	require.True(t, cfg.ReadonlyExternal)
+	require.Equal(t, values["COMPONENT_READONLY_DSN"], cfg.ReadonlyDSN)
+	require.Equal(t, values["E2E_BASE_URL"], cfg.BaseURL)
+}
+
+func TestE2ETokenConfigurationExternalModeRequiresBothTokens(t *testing.T) {
+	values := map[string]string{
+		"E2E_BASE_URL": "https://gateway.example.test",
+		"E2E_TOKEN":    "admin-token",
+	}
+	_, err := loadConfigWithEnv(func(key string) string { return values[key] })
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "E2E_VIEWER_TOKEN")
+
+	values["E2E_TOKEN"] = ""
+	values["E2E_VIEWER_TOKEN"] = "viewer-token"
+	_, err = loadConfigWithEnv(func(key string) string { return values[key] })
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "E2E_TOKEN")
+
+	values["E2E_TOKEN"] = "admin-token"
+	cfg, err := loadConfigWithEnv(func(key string) string { return values[key] })
+	require.NoError(t, err)
+	require.Equal(t, "admin-token", cfg.Token)
+	require.Equal(t, "viewer-token", cfg.ViewerToken)
+}
+
+func TestE2EJWTConfigIsFixedAndGatewayCompatible(t *testing.T) {
+	jwtCfg := E2EJWTConfig()
+	require.Equal(t, config.JWTConfig{
+		Enabled:       true,
+		SecretKey:     "bk-env-governance-e2e-only-fixed-jwt-secret",
+		Issuer:        "bk-env-governance-e2e",
+		AccessExpiry:  e2eJWTAccessExpiry,
+		RefreshExpiry: e2eJWTRefreshExpiry,
+	}, jwtCfg)
+}
 
 func TestDefaultConfigPaths_DoesNotReferenceE2ETestYAML(t *testing.T) {
 	paths := defaultConfigPaths()

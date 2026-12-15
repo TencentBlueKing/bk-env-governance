@@ -3,6 +3,11 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -12,6 +17,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Tencent/bk-env-governance/internal/apiclient"
 )
 
 // findSubcommand walks a Cobra command tree to find the final command for a
@@ -163,7 +170,9 @@ func TestVerbFirstRouting_CustomCommandsRetainResourceFirst(t *testing.T) {
 		{[]string{"env", "destroy"}, "destroy"},
 		{[]string{"env", "archive"}, "archive"},
 		{[]string{"env", "export"}, "export"},
-		{[]string{"env", "import"}, "import"},
+		// component deploy (custom action)
+		{[]string{"component", "deploy"}, "deploy"},
+		{[]string{"component", "action"}, "action"},
 	}
 
 	for _, tt := range tests {
@@ -193,6 +202,7 @@ func TestVerbFirstRouting_OldCommandsDoNotExist(t *testing.T) {
 		{[]string{"environments"}, "environments"},
 		{[]string{"create-env"}, "create-env"},
 		{[]string{"delete-env"}, "delete-env"},
+		{[]string{"env", "import"}, "import"},
 	}
 
 	for _, tt := range oldCommands {
@@ -243,6 +253,7 @@ func TestVerbHelp_IncludesInlineAliases(t *testing.T) {
 				"members (aliases: member)",
 				"tasks (aliases: task)",
 				"plugins (aliases: plugin)",
+				"configsets (aliases: configset, cs)",
 			},
 		},
 		{
@@ -286,6 +297,7 @@ func TestVerbHelp_IncludesInlineAliases(t *testing.T) {
 				"member (aliases: members)",
 				"task (aliases: tasks)",
 				"plugin (aliases: plugins)",
+				"configset (aliases: configsets, cs)",
 			},
 		},
 	}
@@ -390,4 +402,166 @@ func TestRootCommandMetadata_UsesSpaceIDs(t *testing.T) {
 	assert.Equal(t, "set-space <id>", setSpaceCmd.Use)
 	assert.Contains(t, setSpaceCmd.Long, "default space ID")
 	assert.Contains(t, setSpaceCmd.Example, "bkenv config set-space space-abc123")
+}
+
+func TestAPIErrorRedaction(t *testing.T) {
+	err := &apiclient.APIError{
+		StatusCode: 400,
+		Code:       "INVALID_ARGUMENT",
+		Message:    `hook failed token=api-token-canary authorization=Bearer api-bearer-canary`,
+		Details: []apiclient.ErrorDetail{
+			{Code: "DETAIL", Message: "password=api-password-canary"},
+		},
+	}
+	text := err.Error()
+	require.NotContains(t, text, "api-token-canary")
+	require.NotContains(t, text, "api-bearer-canary")
+	require.NotContains(t, text, "api-password-canary")
+	require.Contains(t, text, "******")
+}
+
+func TestFormatCLIErrorPreservesPrintableUnicode(t *testing.T) {
+	err := fmt.Errorf(
+		"applying environment: API error [400] INVALID_ARGUMENT: " +
+			"apply validation: [ENV-CVS-CFG-INVALID] 组件 [udns_domain](udns_domain): base_domain: 缺少必填字段",
+	)
+
+	got := formatCLIError(err)
+
+	require.Contains(t, got, "组件")
+	require.Contains(t, got, "缺少必填字段")
+	require.NotContains(t, got, `\u7ec4`)
+	require.NotContains(t, got, `\u7f3a`)
+}
+
+func TestFormatCLIErrorStillEscapesTerminalControlCharacters(t *testing.T) {
+	err := fmt.Errorf("public template sys\x1b[31m/mysql\nref\u202e not found")
+
+	got := formatCLIError(err)
+
+	require.NotContains(t, got, "\x1b")
+	require.NotContains(t, got, "\u202e")
+	require.NotContains(t, got, "\nref")
+	require.Contains(t, got, `\x1b`)
+	require.Contains(t, got, `\u202e`)
+}
+
+func TestCLINoPersistentLogsAndSafeDiagnostics(t *testing.T) {
+	home := t.TempDir()
+	workdir := t.TempDir()
+	t.Setenv("HOME", home)
+	require.NoError(t, os.Chdir(workdir))
+
+	snapshot := func(root string) map[string]struct{} {
+		out := map[string]struct{}{}
+		_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, path)
+			out[rel] = struct{}{}
+			return nil
+		})
+		return out
+	}
+	beforeHome := snapshot(home)
+	beforeWork := snapshot(workdir)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"instance":{"componentId":"cmp-1"},"operator":"keep-operator"}}`))
+			return
+		}
+		if strings.Contains(r.URL.Path, "/components/") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"instance":{"componentId":"cmp-1","hooks":[{"name":"h","inputConfig":{"operator":"diag-hook-op","token":"diag-token"}}],"operator":"keep-operator"}}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"code":"UNAUTHENTICATED","message":"token=diag-auth-token authorization=Bearer diag-bearer"}}`))
+	}))
+	defer server.Close()
+
+	// describe
+	_, stderr, err := executeForTest([]string{
+		"describe", "component", "cmp-1",
+		"--server", server.URL,
+		"--space", "space-1",
+		"--token", "diag-cli-token",
+	})
+	require.NoError(t, err)
+	require.NotContains(t, stderr, "diag-hook-op")
+	require.NotContains(t, stderr, "diag-token")
+	require.NotContains(t, stderr, "diag-cli-token")
+
+	// update summary path
+	updFile := filepath.Join(workdir, "upd.yaml")
+	require.NoError(t, os.WriteFile(updFile, []byte("displayName: x\n"), 0o600))
+	stdout, stderr, err := executeForTest([]string{
+		"update", "component", "cmp-1",
+		"--server", server.URL,
+		"--space", "space-1",
+		"--token", "diag-cli-token",
+		"-f", updFile,
+	})
+	require.NoError(t, err)
+	require.NotContains(t, stdout+stderr, "diag-op-canary")
+	_ = stdout
+
+	// APIError path via get spaces hitting unauthorized handler
+	_, stderr, err = executeForTest([]string{
+		"get", "spaces",
+		"--server", server.URL,
+		"--token", "diag-cli-token",
+	})
+	require.Error(t, err)
+	require.NotContains(t, stderr, "diag-auth-token")
+	require.NotContains(t, stderr, "diag-bearer")
+	require.NotContains(t, stderr, "diag-cli-token")
+
+	afterHome := snapshot(home)
+	afterWork := snapshot(workdir)
+	for p := range afterHome {
+		if _, ok := beforeHome[p]; !ok {
+			// config may be created under HOME/.bkenv — allow only if not log/cache
+			require.NotContains(t, strings.ToLower(p), "log")
+			require.NotContains(t, strings.ToLower(p), "cache")
+			require.NotContains(t, strings.ToLower(p), ".debug")
+		}
+	}
+	for p := range afterWork {
+		if _, ok := beforeWork[p]; !ok {
+			// upd.yaml was created by test intentionally
+			if strings.HasSuffix(p, "upd.yaml") {
+				continue
+			}
+			require.NotContains(t, strings.ToLower(p), "log")
+			require.NotContains(t, strings.ToLower(p), "cache")
+		}
+	}
+
+	// write security evidence at module root
+	evidence := map[string]any{
+		"homeNewFiles":     diffKeys(beforeHome, afterHome),
+		"workdirNewFiles":  diffKeys(beforeWork, afterWork),
+		"stderrHasSecrets": false,
+	}
+	raw, _ := json.MarshalIndent(evidence, "", "  ")
+	_, thisFile, _, _ := runtime.Caller(0)
+	modRoot := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "../../.."))
+	dir := filepath.Join(modRoot, "build/evidence/security")
+	_ = os.MkdirAll(dir, 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "cli-no-local-files.json"), raw, 0o644)
+}
+
+func diffKeys(before, after map[string]struct{}) []string {
+	var out []string
+	for p := range after {
+		if _, ok := before[p]; !ok {
+			out = append(out, p)
+		}
+	}
+	return out
 }

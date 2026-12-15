@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package usertoken;
+
+option go_package = "github.com/Tencent/bk-env-governance/api/proto/usertoken;usertoken";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+// UserTokenService 平台托管的用户 access_token，仅供集群内服务调用。
+// 不声明 google.api.http：不生成 REST 路由，不注册到 gateway，不生成 CLI / 前端客户端。
+// 与其他内部 gRPC 接口一样经 AuthWrapper，不额外校验服务间密钥；错误码须用 pkg/server.GRPCCode 解析（go-micro 会包成 Unknown）。
+service UserTokenService {
+  // 取用户的有效 access_token；没有有效令牌返回 NotFound
+  rpc GetUserAccessToken(GetUserAccessTokenRequest) returns (GetUserAccessTokenResponse);
+
+  // 作废用户令牌：调用方确认令牌已被下游拒绝时使用
+  rpc InvalidateUserAccessToken(InvalidateUserAccessTokenRequest) returns (google.protobuf.Empty);
+}
+
+// 取用户令牌请求
+message GetUserAccessTokenRequest {
+  string username = 1;  // 用户名（必填）
+}
+
+// 取用户令牌响应
+message GetUserAccessTokenResponse {
+  string accessToken = 1;                  // 解密后的 access_token
+  google.protobuf.Timestamp expiresAt = 2;  // 过期时间
+}
+
+// 作废用户令牌请求
+message InvalidateUserAccessTokenRequest {
+  string username = 1;  // 用户名（必填）
+}

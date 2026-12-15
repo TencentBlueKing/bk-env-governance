@@ -4,6 +4,7 @@ package audithelper
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -117,7 +118,7 @@ func TestBuildRecordRequest_OptionsToProto(t *testing.T) {
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
 		"x-user-id", "u",
 		"x-user-display-name", "显示",
-		"x-real-ip", "127.0.0.10",
+		"x-real-ip", "10.0.0.1",
 		"user-agent", "test-agent",
 	))
 	req, err := buildRecordRequest(ctx, RecordOptions{
@@ -153,8 +154,23 @@ func TestBuildRecordRequest_OptionsToProto(t *testing.T) {
 	require.NotNil(t, op)
 	assert.Equal(t, "u", op.GetUserId())
 	assert.Equal(t, "显示", op.GetDisplayName())
-	assert.Equal(t, "127.0.0.10", op.GetIpAddress())
+	assert.Equal(t, "10.0.0.1", op.GetIpAddress())
 	assert.Equal(t, "test-agent", op.GetUserAgent())
+}
+
+func TestBuildRecordRequest_ForwardedUserAgentAndDuration(t *testing.T) {
+	startMS := time.Now().Add(-50 * time.Millisecond).UnixMilli()
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+		"grpcgateway-user-agent", "Mozilla/5.0 Chrome/120.0",
+		"user-agent", "grpc-go/1.80.0",
+		"x-request-start-ms", strconv.FormatInt(startMS, 10),
+	))
+	req, err := buildRecordRequest(ctx, RecordOptions{
+		SpaceID: "sp", Category: "environment", Action: "create", Result: "success",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "Mozilla/5.0 Chrome/120.0", req.GetOperator().GetUserAgent())
+	assert.GreaterOrEqual(t, req.GetDurationMs(), int32(40))
 }
 
 func TestExtractOperator_FromIncomingMetadata(t *testing.T) {

@@ -213,13 +213,6 @@ paths:
             type: string
           description: 实例类型过滤。
           example: managed
-        - name: shared_only
-          in: query
-          required: false
-          schema:
-            type: boolean
-          description: 是否仅返回共享组件。
-          example: false
         - name: keyword
           in: query
           required: false

@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # Build stage
-FROM golang:1.25-alpine AS builder
+# 编译器固定运行在构建机架构上，由 Go 交叉编译到 TARGETARCH：
+# QEMU 模拟下运行 Go 工具链会 segfault，无法跨架构构建。
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS builder
 
 RUN apk add --no-cache ca-certificates tzdata git
 

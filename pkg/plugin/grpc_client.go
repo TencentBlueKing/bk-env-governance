@@ -75,6 +75,21 @@ func NewGRPCClient(config *GRPCClientConfig, logger *zap.Logger) (*GRPCClient, e
 	}, nil
 }
 
+// NewGRPCClientFromConn 复用已建立的 plugin-server 连接创建客户端；连接生命周期由调用方管理。
+func NewGRPCClientFromConn(conn *grpc.ClientConn, timeout time.Duration, logger *zap.Logger) *GRPCClient {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	if timeout <= 0 {
+		timeout = DefaultGRPCClientConfig().Timeout
+	}
+	return &GRPCClient{
+		client:  pb.NewPluginManagerServiceClient(conn),
+		logger:  logger,
+		timeout: timeout,
+	}
+}
+
 // ExecuteComponent 执行组件操作（创建、更新、删除等）
 func (c *GRPCClient) ExecuteComponent(
 	ctx context.Context,

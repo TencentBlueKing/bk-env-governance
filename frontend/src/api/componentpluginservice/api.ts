@@ -4,10 +4,11 @@
  *
  * Source: plugin.proto
  * Package: plugin
- * Generated: 2026-05-15T04:08:49.246Z
+ * Generated: 2026-09-18T02:32:10.134Z
  */
 
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type { CreateComponentRequest, CreateComponentResponse, UpdateComponentRequest, UpdateComponentResponse, DeleteComponentRequest, DeleteComponentResponse, HealthCheckComponentRequest, HealthCheckComponentResponse, GetComponentRequest, GetComponentResponse, ListComponentsRequest, ListComponentsResponse, ActionRequest, ActionResponse, QueryComponentStatusRequest, QueryComponentStatusResponse, google.protobuf.Empty, PingResponse, PluginInfo } from './types';
 
@@ -19,15 +20,17 @@ import type { CreateComponentRequest, CreateComponentResponse, UpdateComponentRe
  * HTTP: POST /Create
  *
  * @param request - 请求参数 (CreateComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateComponentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function Create(
-  request: CreateComponentRequest
+  request: CreateComponentRequest,
+  options?: AxiosRequestConfig
 ): Promise<CreateComponentResponse> {
   const url = '/Create';
 
-  const response = await httpClient.post<CreateComponentResponse>(url, request);
+  const response = await httpClient.post<CreateComponentResponse>(url, request, options);
   return response.data;
 }
 
@@ -37,15 +40,17 @@ export async function Create(
  * HTTP: PUT /Update
  *
  * @param request - 请求参数 (UpdateComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateComponentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function Update(
-  request: UpdateComponentRequest
+  request: UpdateComponentRequest,
+  options?: AxiosRequestConfig
 ): Promise<UpdateComponentResponse> {
   const url = '/Update';
 
-  const response = await httpClient.put<UpdateComponentResponse>(url, request);
+  const response = await httpClient.put<UpdateComponentResponse>(url, request, options);
   return response.data;
 }
 
@@ -55,15 +60,18 @@ export async function Update(
  * HTTP: DELETE /Delete
  *
  * @param request - 请求参数 (DeleteComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DeleteComponentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function Delete(
-  request: DeleteComponentRequest
+  request: DeleteComponentRequest,
+  options?: AxiosRequestConfig
 ): Promise<DeleteComponentResponse> {
   const url = '/Delete';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -77,15 +85,17 @@ export async function Delete(
  * HTTP: POST /HealthCheck
  *
  * @param request - 请求参数 (HealthCheckComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<HealthCheckComponentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function HealthCheck(
-  request: HealthCheckComponentRequest
+  request: HealthCheckComponentRequest,
+  options?: AxiosRequestConfig
 ): Promise<HealthCheckComponentResponse> {
   const url = '/HealthCheck';
 
-  const response = await httpClient.post<HealthCheckComponentResponse>(url, request);
+  const response = await httpClient.post<HealthCheckComponentResponse>(url, request, options);
   return response.data;
 }
 
@@ -95,15 +105,18 @@ export async function HealthCheck(
  * HTTP: GET /Get
  *
  * @param request - 请求参数 (GetComponentRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetComponentResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function Get(
-  request: GetComponentRequest
+  request: GetComponentRequest,
+  options?: AxiosRequestConfig
 ): Promise<GetComponentResponse> {
   const url = '/Get';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -117,15 +130,18 @@ export async function Get(
  * HTTP: GET /List
  *
  * @param request - 请求参数 (ListComponentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListComponentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function List(
-  request: ListComponentsRequest
+  request: ListComponentsRequest,
+  options?: AxiosRequestConfig
 ): Promise<ListComponentsResponse> {
   const url = '/List';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -139,15 +155,17 @@ export async function List(
  * HTTP: POST /ExecuteAction
  *
  * @param request - 请求参数 (ActionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ActionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ExecuteAction(
-  request: ActionRequest
+  request: ActionRequest,
+  options?: AxiosRequestConfig
 ): Promise<ActionResponse> {
   const url = '/ExecuteAction';
 
-  const response = await httpClient.post<ActionResponse>(url, request);
+  const response = await httpClient.post<ActionResponse>(url, request, options);
   return response.data;
 }
 
@@ -158,15 +176,17 @@ export async function ExecuteAction(
  * HTTP: POST /QueryComponentStatus
  *
  * @param request - 请求参数 (QueryComponentStatusRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<QueryComponentStatusResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function QueryComponentStatus(
-  request: QueryComponentStatusRequest
+  request: QueryComponentStatusRequest,
+  options?: AxiosRequestConfig
 ): Promise<QueryComponentStatusResponse> {
   const url = '/QueryComponentStatus';
 
-  const response = await httpClient.post<QueryComponentStatusResponse>(url, request);
+  const response = await httpClient.post<QueryComponentStatusResponse>(url, request, options);
   return response.data;
 }
 
@@ -176,15 +196,17 @@ export async function QueryComponentStatus(
  * HTTP: POST /Ping
  *
  * @param request - 请求参数 (google.protobuf.Empty)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<PingResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function Ping(
-  request: google.protobuf.Empty
+  request: google.protobuf.Empty,
+  options?: AxiosRequestConfig
 ): Promise<PingResponse> {
   const url = '/Ping';
 
-  const response = await httpClient.post<PingResponse>(url, request);
+  const response = await httpClient.post<PingResponse>(url, request, options);
   return response.data;
 }
 
@@ -194,15 +216,18 @@ export async function Ping(
  * HTTP: GET /GetPluginInfo
  *
  * @param request - 请求参数 (google.protobuf.Empty)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<PluginInfo>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetPluginInfo(
-  request: google.protobuf.Empty
+  request: google.protobuf.Empty,
+  options?: AxiosRequestConfig
 ): Promise<PluginInfo> {
   const url = '/GetPluginInfo';
 
   const config = {
+    ...options,
     params: request,
   };
 

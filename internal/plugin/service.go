@@ -3,6 +3,7 @@ package plugin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -10,7 +11,9 @@ import (
 	"time"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
+	hookexecutor "github.com/Tencent/bk-env-governance/internal/hook/executor"
 	"github.com/Tencent/bk-env-governance/pkg/jsonschema"
+	"github.com/Tencent/bk-env-governance/pkg/store/hookexecution"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	pluginstore "github.com/Tencent/bk-env-governance/pkg/store/plugin"
 	"go.uber.org/zap"
@@ -24,6 +27,8 @@ type Service struct {
 	instanceStore pluginstore.PluginInstanceStore
 	callLogStore  pluginstore.PluginCallLogStore
 	logger        *zap.Logger
+	hookExecutor  *hookexecutor.HookExecutor
+	hookLogStore  hookexecution.Store
 
 	// 负载均衡器
 	loadBalancer LoadBalancer
@@ -34,6 +39,8 @@ type Service struct {
 	// Prometheus 指标
 	metrics *Metrics
 }
+
+const lifecycleHookPluginService = "lifecycle-hook"
 
 // NewService 创建一个新的插件服务（空壳实现，向后兼容）。
 func NewService() *Service {
@@ -67,6 +74,12 @@ func NewServiceWithStores(
 // SetMetrics 设置 Prometheus 指标实例
 func (s *Service) SetMetrics(m *Metrics) {
 	s.metrics = m
+}
+
+// SetHookRuntime configures the built-in lifecycle hook execution runtime.
+func (s *Service) SetHookRuntime(exec *hookexecutor.HookExecutor, logStore hookexecution.Store) {
+	s.hookExecutor = exec
+	s.hookLogStore = logStore
 }
 
 // hasStores 检查是否配置了 Store
@@ -993,6 +1006,10 @@ func (s *Service) ExecuteAction(
 	ctx context.Context,
 	req *pb.ExecuteActionRequest,
 ) (*pb.ExecuteActionResponse, error) {
+	if req.PluginService == lifecycleHookPluginService {
+		return s.executeLifecycleHook(ctx, req)
+	}
+
 	if !s.hasStores() {
 		return &pb.ExecuteActionResponse{Success: true}, nil
 	}
@@ -1223,6 +1240,140 @@ func (s *Service) ExecuteAction(
 	}
 
 	return resp, nil
+}
+
+// hookOutputMapToProtoStruct 将 Hook 执行器返回的 map 转为 protobuf Struct，供 gRPC 回传与任务步骤 outputResult。
+// 若 structpb 无法编码（如非有限数值），则回退为单字段 JSON 字符串，避免静默丢失输出。
+func hookOutputMapToProtoStruct(output map[string]any, logger *zap.Logger) *structpb.Struct {
+	if len(output) == 0 {
+		return nil
+	}
+	converted, convErr := structpb.NewStruct(output)
+	if convErr == nil {
+		return converted
+	}
+	if logger != nil {
+		logger.Warn("hook output structpb conversion failed, using JSON string fallback", zap.Error(convErr))
+	}
+	b, err := json.Marshal(output)
+	if err != nil {
+		if logger != nil {
+			logger.Warn("hook output json.Marshal failed", zap.Error(err))
+		}
+		return nil
+	}
+	fallback := map[string]any{"hook_output_json": string(b)}
+	fbStruct, fbErr := structpb.NewStruct(fallback)
+	if fbErr != nil && logger != nil {
+		logger.Warn("hook output JSON fallback structpb failed", zap.Error(fbErr))
+	}
+	return fbStruct
+}
+
+func (s *Service) executeLifecycleHook(
+	ctx context.Context,
+	req *pb.ExecuteActionRequest,
+) (*pb.ExecuteActionResponse, error) {
+	if s.hookExecutor == nil {
+		return nil, NewPluginError(ErrCodeValidation, "lifecycle hook executor not configured").ToGRPCError()
+	}
+
+	config := map[string]any{}
+	if req.Config != nil {
+		config = req.Config.AsMap()
+	}
+	input, _ := config["input"].(map[string]any)
+	if input == nil {
+		input = config
+	}
+	hookCtxMap, _ := config["context"].(map[string]any)
+
+	hookName := stringFromMap(hookCtxMap, "name")
+	hookEvent := stringFromMap(hookCtxMap, "hookEvent")
+	templateRef := stringFromMap(hookCtxMap, "templateRef")
+	stepKey := stringFromMap(hookCtxMap, "stepKey")
+	componentName := stringFromMap(hookCtxMap, "componentName")
+	required := boolFromMap(hookCtxMap, "required")
+	operator := stringFromMap(hookCtxMap, "operator")
+	environmentID := uint64FromMap(hookCtxMap, "environmentId")
+
+	hctx := hookexecutor.HookCtx{
+		Ctx:            ctx,
+		ComponentID:    req.ComponentId,
+		ComponentName:  componentName,
+		ComponentType:  req.ComponentType,
+		EnvironmentID:  environmentID,
+		HookName:       hookName,
+		HookEvent:      hookEvent,
+		TemplateRef:    templateRef,
+		Required:       required,
+		Operator:       operator,
+		TaskID:         req.TaskId,
+		StepKey:        stepKey,
+		LogStore:       s.hookLogStore,
+		IdempotentSkip: boolFromMap(hookCtxMap, "idempotentSkip"),
+	}
+
+	start := time.Now()
+	output, err := s.hookExecutor.Execute(hctx, input)
+	duration := int32(time.Since(start).Milliseconds())
+	if err != nil {
+		return &pb.ExecuteActionResponse{
+			Success:      false,
+			ErrorCode:    ErrCodePluginCallFailed,
+			ErrorMessage: err.Error(),
+			DurationMs:   duration,
+		}, nil
+	}
+
+	outputStruct := hookOutputMapToProtoStruct(output, s.logger)
+	return &pb.ExecuteActionResponse{
+		Success:    true,
+		Output:     outputStruct,
+		DurationMs: duration,
+		InstanceId: lifecycleHookPluginService,
+	}, nil
+}
+
+func stringFromMap(m map[string]any, key string) string {
+	if m == nil {
+		return ""
+	}
+	if v, ok := m[key].(string); ok {
+		return v
+	}
+	return ""
+}
+
+func boolFromMap(m map[string]any, key string) bool {
+	if m == nil {
+		return false
+	}
+	if v, ok := m[key].(bool); ok {
+		return v
+	}
+	return false
+}
+
+func uint64FromMap(m map[string]any, key string) uint64 {
+	if m == nil {
+		return 0
+	}
+	switch v := m[key].(type) {
+	case float64:
+		return uint64(v)
+	case int:
+		return uint64(v)
+	case int64:
+		return uint64(v)
+	case uint64:
+		return v
+	case string:
+		parsed, _ := strconv.ParseUint(v, 10, 64)
+		return parsed
+	default:
+		return 0
+	}
 }
 
 // ExecuteCustomAction executes a custom plugin action.

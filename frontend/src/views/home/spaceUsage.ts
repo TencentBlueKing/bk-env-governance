@@ -1,3 +1,12 @@
+export interface SpaceMetric {
+  count: number;
+  label: '环境' | '组件';
+  limit: number;
+  percent: number;
+  tone: SpaceMetricTone;
+}
+export type SpaceMetricTone = 'danger' | 'normal' | 'warning' | 'zero';
+
 /*
  * Tencent is pleased to support the open source community by making
  * 蓝鲸智云PaaS平台 (BlueKing PaaS) available.
@@ -23,26 +32,53 @@
  * CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
-type SpaceLike = {
-  quota?: {
-    max_environments?: number;
-    maxEnvironments?: number;
-  };
-  statistics?: {
-    environment_count?: number;
-    environmentCount?: number;
-  };
+type Counts = {
+  component_count?: number;
+  componentCount?: number;
+  environment_count?: number;
+  environmentCount?: number;
 };
 
-const DEFAULT_MAX_ENVIRONMENTS = 10;
+type Limits = {
+  max_components?: number;
+  max_environments?: number;
+  maxComponents?: number;
+  maxEnvironments?: number;
+};
 
-export function getSpaceUsagePercent(space: SpaceLike): number {
-  const envCount = space.statistics?.environment_count ?? space.statistics?.environmentCount ?? 0;
-  const maxEnvs = space.quota?.max_environments ?? space.quota?.maxEnvironments ?? DEFAULT_MAX_ENVIRONMENTS;
+const WARNING_RATIO = 0.8;
 
-  if (maxEnvs <= 0) {
-    return 0;
+export function spaceMetrics(space: { quota?: Limits; statistics?: Counts }): SpaceMetric[] {
+  const { quota, statistics } = space;
+  return [
+    buildMetric(
+      '环境',
+      statistics?.environmentCount ?? statistics?.environment_count ?? 0,
+      quota?.maxEnvironments ?? quota?.max_environments ?? 0,
+    ),
+    buildMetric(
+      '组件',
+      statistics?.componentCount ?? statistics?.component_count ?? 0,
+      quota?.maxComponents ?? quota?.max_components ?? 0,
+    ),
+  ];
+}
+
+function buildMetric(label: SpaceMetric['label'], count: number, limit: number): SpaceMetric {
+  return {
+    label,
+    count,
+    limit,
+    percent: limit > 0 ? Math.round((count / limit) * 100) : 0,
+    tone: resolveMetricTone(count, limit),
+  };
+}
+
+function resolveMetricTone(count: number, limit: number): SpaceMetricTone {
+  if (limit > 0) {
+    const ratio = count / limit;
+    if (ratio >= 1) return 'danger';
+    if (ratio >= WARNING_RATIO) return 'warning';
   }
-
-  return Math.min(Math.round((envCount / maxEnvs) * 100), 100);
+  return count === 0 ? 'zero' : 'normal';
 }

@@ -23,14 +23,16 @@
  * CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
-import type { BusinessInfo } from '@/api/pluginservice/types';
+import type { BkccBusiness } from '@/api/spaceservice/types';
 
 export interface BusinessOption {
   label: string;
   value: number;
 }
 
-type BusinessLike = BusinessInfo & {
+type BusinessLike = BkccBusiness & {
+  bk_biz_id?: number | string;
+  bk_biz_name?: string;
   bkBizId?: number | string;
   bkBizName?: string;
 };

@@ -12,9 +12,10 @@ var HelmReleaseTemplateMeta = plugin.ComponentTemplateMeta{
 	DisplayName: "Helm Release",
 	Description: "通过 BCS Helm Manager 管理 Helm Release，支持 Chart 安装、升级、" +
 		"卸载和状态查询。Create 和 Update 统一调用 helm upgrade --install 语义。",
-	Version:       "v1.0.2",
+	Version:       "v1.0.3",
 	Category:      plugin.CategoryApplication,
 	ComponentType: types.ComponentTypeHelmRelease,
+	Layer:         "application",
 	Tags:          []string{"helm", "helm-release", "kubernetes", "application", "chart"},
 }
 

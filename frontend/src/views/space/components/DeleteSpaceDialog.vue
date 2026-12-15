@@ -9,26 +9,25 @@
         {{ t('您正在删除空间') }} <strong>{{ space?.name }}</strong>
       </p>
       <p class="m-0 text-xs text-text-light">
-        {{ t('此操作将删除空间内所有环境、组件和配置数据，且无法恢复！') }}
+        {{ t('删除空间前请先清空空间内的环境、组件及其他成员；删除后空间配置将无法恢复！') }}
       </p>
     </div>
     <div class="mb-5 rounded-sm border border-warning bg-[#FFF3E1] px-4 py-3">
-      <p class="m-0 mb-2 text-sm text-content">{{ t('删除后以下内容将被清除：') }}</p>
+      <p class="m-0 mb-2 text-sm text-content">{{ t('删除前置条件与影响范围：') }}</p>
       <ul class="m-0 pl-5">
-        <li class="mb-1 text-xs text-text-light">{{ t('所有环境及其配置') }}</li>
-        <li class="mb-1 text-xs text-text-light">{{ t('所有组件实例') }}</li>
-        <li class="mb-1 text-xs text-text-light">{{ t('所有环境变量和密钥') }}</li>
-        <li class="mb-1 text-xs text-text-light">{{ t('所有操作日志') }}</li>
+        <li class="mb-1 text-xs text-text-light">{{ t('空间内已无活跃环境与组件实例') }}</li>
+        <li class="mb-1 text-xs text-text-light">{{ t('已移除除创建者外的其他空间成员') }}</li>
+        <li class="mb-1 text-xs text-text-light">{{ t('空间元数据、关联项目绑定与配置集将一并失效') }}</li>
       </ul>
     </div>
     <div class="mb-5">
       <label class="mb-2 block text-sm">{{ t('确认删除') }}</label>
       <p class="mb-2 text-xs text-text-light">
-        {{ t('请输入空间 ID') }} <strong>{{ space?.name }}</strong> {{ t('以确认删除') }}
+        {{ t('请输入空间标识') }} <strong>{{ space?.name }}</strong> {{ t('以确认删除') }}
       </p>
       <bk-input
         v-model="confirmName"
-        :placeholder="t('请输入空间 ID')"
+        :placeholder="t('请输入空间标识')"
         type="text"
       />
     </div>

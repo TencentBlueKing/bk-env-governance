@@ -13,6 +13,7 @@ import (
 	_ "github.com/Tencent/bk-env-governance/tests/e2e/specs/member"      // Register member specs.
 	_ "github.com/Tencent/bk-env-governance/tests/e2e/specs/mysql"       // Register mysql specs.
 	_ "github.com/Tencent/bk-env-governance/tests/e2e/specs/plugin"      // Register plugin specs.
+	_ "github.com/Tencent/bk-env-governance/tests/e2e/specs/saas"        // Register saas-server smoke specs.
 	_ "github.com/Tencent/bk-env-governance/tests/e2e/specs/scenario"    // Register scenario specs.
 	_ "github.com/Tencent/bk-env-governance/tests/e2e/specs/security"    // Register security specs.
 	_ "github.com/Tencent/bk-env-governance/tests/e2e/specs/space"       // Register space specs.

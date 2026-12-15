@@ -28,6 +28,12 @@ type Service struct {
 	environmentStore   environmentstore.EnvironmentStore
 	componentStore     componentstore.ComponentInstanceStore
 	auditHelper        *audithelper.Helper
+	iamSyncer          IAMSyncer
+}
+
+// IAMSyncer 空间 IAM 授权的幂等入口。由 pkg/iamsync 实现，避免 member 依赖 space。
+type IAMSyncer interface {
+	EnsureSpaceIAM(ctx context.Context, space *model.Space)
 }
 
 // ServiceOption configures the Service.
@@ -87,6 +93,13 @@ func WithGlobalAdminChecker(c auth.GlobalAdminChecker) ServiceOption {
 func WithAuditHelper(h *audithelper.Helper) ServiceOption {
 	return func(s *Service) {
 		s.auditHelper = h
+	}
+}
+
+// WithIAMSyncer 注入空间 IAM 同步；必须注入，未注入在空间管理员变更时 panic。
+func WithIAMSyncer(syncer IAMSyncer) ServiceOption {
+	return func(s *Service) {
+		s.iamSyncer = syncer
 	}
 }
 
@@ -189,6 +202,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (_ *p
 	}
 
 	afterSnap = memberAuditSnapshot(memberModel)
+	s.syncSpaceIAM(ctx, spaceModel.SpaceID, req.Role)
 	return &pb.AddMemberResponse{
 		Member: convertMemberModelToProto(memberModel),
 	}, nil
@@ -291,6 +305,7 @@ func (s *Service) RemoveMember(ctx context.Context, req *pb.RemoveMemberRequest)
 	if err := s.spaceStore.IncrementMemberCountBySpaceID(ctx, req.SpaceId, -1); err != nil {
 		return fmt.Errorf("%w: 更新成员统计失败", ErrInternal)
 	}
+	s.syncSpaceIAM(ctx, spaceModel.SpaceID, memberModel.RoleCode)
 	return nil
 }
 
@@ -394,6 +409,7 @@ func (s *Service) UpdateMember(
 	)
 	auditOpts = &upgraded
 	beforeSnap = memberAuditSnapshot(memberModel)
+	oldRole := memberModel.RoleCode
 
 	if !isSelfUpdate && memberModel.RoleCode == RoleSpaceAdmin {
 		opMember, err := s.memberStore.GetBySpaceAndUser(ctx, spaceModel.SpaceID, operatorID)
@@ -447,6 +463,9 @@ func (s *Service) UpdateMember(
 	}
 
 	afterSnap = memberAuditSnapshot(memberModel)
+	if oldRole == RoleSpaceAdmin || memberModel.RoleCode == RoleSpaceAdmin {
+		s.syncSpaceIAM(ctx, spaceModel.SpaceID, RoleSpaceAdmin)
+	}
 	return &pb.UpdateMemberResponse{
 		Member: convertMemberModelToProto(memberModel),
 	}, nil
@@ -1067,6 +1086,17 @@ func (s *Service) countSpaceAdmins(ctx context.Context, spaceID string) (int64, 
 		return 0, fmt.Errorf("%w: 统计管理员失败", ErrInternal)
 	}
 	return total, nil
+}
+
+func (s *Service) syncSpaceIAM(ctx context.Context, spaceID, role string) {
+	if role != RoleSpaceAdmin || s.spaceStore == nil {
+		return
+	}
+	space, err := s.spaceStore.GetBySpaceID(ctx, spaceID)
+	if err != nil || space == nil {
+		return
+	}
+	s.iamSyncer.EnsureSpaceIAM(ctx, space)
 }
 
 func (s *Service) listMembersBySpaceAll(

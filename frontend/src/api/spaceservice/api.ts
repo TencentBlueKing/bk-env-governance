@@ -4,9 +4,10 @@
  *
  * Source: space.proto
  * Package: space
- * Generated: 2026-05-15T04:08:49.246Z
+ * Generated: 2026-11-23T06:53:31.600Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   CreateSpaceRequest,
@@ -28,6 +29,18 @@ import type {
   GetSpaceStatisticsResponse,
   CheckSpaceQuotaRequest,
   CheckSpaceQuotaResponse,
+  ListAuthorizedBcsProjectsRequest,
+  ListAuthorizedBcsProjectsResponse,
+  SearchBkccBusinessesRequest,
+  SearchBkccBusinessesResponse,
+  GetSpaceNumberingRequest,
+  GetSpaceNumberingResponse,
+  UpdateSpaceNumberingRequest,
+  UpdateSpaceNumberingResponse,
+  CreateSpaceNumberRangeRequest,
+  CreateSpaceNumberRangeResponse,
+  UpdateSpaceNumberRangeRequest,
+  UpdateSpaceNumberRangeResponse,
 } from './types';
 
 /**
@@ -36,13 +49,17 @@ import type {
  * HTTP: POST /api/v1/spaces
  *
  * @param request - 请求参数 (CreateSpaceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CreateSpaceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CreateSpace(request: CreateSpaceRequest): Promise<CreateSpaceResponse> {
+export async function CreateSpace(
+  request: CreateSpaceRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateSpaceResponse> {
   const url = '/api/v1/spaces';
 
-  const response = await httpClient.post<CreateSpaceResponse>(url, request);
+  const response = await httpClient.post<CreateSpaceResponse>(url, request, options);
   return response.data;
 }
 
@@ -52,14 +69,16 @@ export async function CreateSpace(request: CreateSpaceRequest): Promise<CreateSp
  * HTTP: GET /api/v1/spaces/{spaceId}
  *
  * @param request - 请求参数 (GetSpaceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetSpaceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetSpace(request: GetSpaceRequest): Promise<GetSpaceResponse> {
+export async function GetSpace(request: GetSpaceRequest, options?: AxiosRequestConfig): Promise<GetSpaceResponse> {
   const url = `/api/v1/spaces/${request.spaceId}`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -73,14 +92,18 @@ export async function GetSpace(request: GetSpaceRequest): Promise<GetSpaceRespon
  * HTTP: PUT /api/v1/spaces/{spaceId}
  *
  * @param request - 请求参数 (UpdateSpaceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateSpaceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateSpace(request: UpdateSpaceRequest): Promise<UpdateSpaceResponse> {
+export async function UpdateSpace(
+  request: UpdateSpaceRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateSpaceResponse> {
   const url = `/api/v1/spaces/${request.spaceId}`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.put<UpdateSpaceResponse>(url, body);
+  const response = await httpClient.put<UpdateSpaceResponse>(url, body, options);
   return response.data;
 }
 
@@ -90,14 +113,16 @@ export async function UpdateSpace(request: UpdateSpaceRequest): Promise<UpdateSp
  * HTTP: DELETE /api/v1/spaces/{spaceId}
  *
  * @param request - 请求参数 (DeleteSpaceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DeleteSpace(request: DeleteSpaceRequest): Promise<void> {
+export async function DeleteSpace(request: DeleteSpaceRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -110,13 +135,18 @@ export async function DeleteSpace(request: DeleteSpaceRequest): Promise<void> {
  * HTTP: GET /api/v1/spaces
  *
  * @param request - 请求参数 (ListSpacesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ListSpacesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ListSpaces(request: ListSpacesRequest): Promise<ListSpacesResponse> {
+export async function ListSpaces(
+  request: ListSpacesRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListSpacesResponse> {
   const url = '/api/v1/spaces';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -130,14 +160,18 @@ export async function ListSpaces(request: ListSpacesRequest): Promise<ListSpaces
  * HTTP: POST /api/v1/spaces/{spaceId}/enable
  *
  * @param request - 请求参数 (EnableSpaceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<EnableSpaceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function EnableSpace(request: EnableSpaceRequest): Promise<EnableSpaceResponse> {
+export async function EnableSpace(
+  request: EnableSpaceRequest,
+  options?: AxiosRequestConfig,
+): Promise<EnableSpaceResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/enable`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<EnableSpaceResponse>(url, body);
+  const response = await httpClient.post<EnableSpaceResponse>(url, body, options);
   return response.data;
 }
 
@@ -147,14 +181,18 @@ export async function EnableSpace(request: EnableSpaceRequest): Promise<EnableSp
  * HTTP: POST /api/v1/spaces/{spaceId}/disable
  *
  * @param request - 请求参数 (DisableSpaceRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DisableSpaceResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function DisableSpace(request: DisableSpaceRequest): Promise<DisableSpaceResponse> {
+export async function DisableSpace(
+  request: DisableSpaceRequest,
+  options?: AxiosRequestConfig,
+): Promise<DisableSpaceResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/disable`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<DisableSpaceResponse>(url, body);
+  const response = await httpClient.post<DisableSpaceResponse>(url, body, options);
   return response.data;
 }
 
@@ -164,14 +202,18 @@ export async function DisableSpace(request: DisableSpaceRequest): Promise<Disabl
  * HTTP: PUT /api/v1/spaces/{spaceId}/quota
  *
  * @param request - 请求参数 (UpdateSpaceQuotaRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<UpdateSpaceQuotaResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateSpaceQuota(request: UpdateSpaceQuotaRequest): Promise<UpdateSpaceQuotaResponse> {
+export async function UpdateSpaceQuota(
+  request: UpdateSpaceQuotaRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateSpaceQuotaResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/quota`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.put<UpdateSpaceQuotaResponse>(url, body);
+  const response = await httpClient.put<UpdateSpaceQuotaResponse>(url, body, options);
   return response.data;
 }
 
@@ -181,14 +223,19 @@ export async function UpdateSpaceQuota(request: UpdateSpaceQuotaRequest): Promis
  * HTTP: GET /api/v1/spaces/{spaceId}/statistics
  *
  * @param request - 请求参数 (GetSpaceStatisticsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetSpaceStatisticsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetSpaceStatistics(request: GetSpaceStatisticsRequest): Promise<GetSpaceStatisticsResponse> {
+export async function GetSpaceStatistics(
+  request: GetSpaceStatisticsRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetSpaceStatisticsResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/statistics`;
 
   const { spaceId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -202,14 +249,157 @@ export async function GetSpaceStatistics(request: GetSpaceStatisticsRequest): Pr
  * HTTP: POST /api/v1/spaces/{spaceId}/quota/check
  *
  * @param request - 请求参数 (CheckSpaceQuotaRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<CheckSpaceQuotaResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function CheckSpaceQuota(request: CheckSpaceQuotaRequest): Promise<CheckSpaceQuotaResponse> {
+export async function CheckSpaceQuota(
+  request: CheckSpaceQuotaRequest,
+  options?: AxiosRequestConfig,
+): Promise<CheckSpaceQuotaResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/quota/check`;
 
   const { spaceId, ...body } = request;
-  const response = await httpClient.post<CheckSpaceQuotaResponse>(url, body);
+  const response = await httpClient.post<CheckSpaceQuotaResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目（创建空间 / 补绑用，不依赖 spaceId）
+ *
+ * HTTP: GET /api/v1/extapi/bcs/authorized-projects
+ *
+ * @param request - 请求参数 (ListAuthorizedBcsProjectsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<ListAuthorizedBcsProjectsResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function ListAuthorizedBcsProjects(
+  request: ListAuthorizedBcsProjectsRequest,
+  options?: AxiosRequestConfig,
+): Promise<ListAuthorizedBcsProjectsResponse> {
+  const url = '/api/v1/extapi/bcs/authorized-projects';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<ListAuthorizedBcsProjectsResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 搜索当前用户有权限的蓝鲸 CC 业务（创建空间选业务用，不依赖 spaceId）
+ *
+ * HTTP: GET /api/v1/extapi/bkcc/businesses
+ *
+ * @param request - 请求参数 (SearchBkccBusinessesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<SearchBkccBusinessesResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function SearchBkccBusinesses(
+  request: SearchBkccBusinessesRequest,
+  options?: AxiosRequestConfig,
+): Promise<SearchBkccBusinessesResponse> {
+  const url = '/api/v1/extapi/bkcc/businesses';
+
+  const config = {
+    ...options,
+    params: request,
+  };
+
+  const response = await httpClient.get<SearchBkccBusinessesResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 查询空间环境编号配置、号段列表与容量汇总（空间成员可读）
+ *
+ * HTTP: GET /api/v1/spaces/{spaceId}/numbering
+ *
+ * @param request - 请求参数 (GetSpaceNumberingRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<GetSpaceNumberingResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function GetSpaceNumbering(
+  request: GetSpaceNumberingRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetSpaceNumberingResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/numbering`;
+
+  const { spaceId, ...params } = request;
+  const config = {
+    ...options,
+    params,
+  };
+
+  const response = await httpClient.get<GetSpaceNumberingResponse>(url, config);
+  return response.data;
+}
+
+/**
+ * 更新空间环境编号开关、单环境上限与外部系统范围说明（仅平台管理员）
+ *
+ * HTTP: PUT /api/v1/spaces/{spaceId}/numbering
+ *
+ * @param request - 请求参数 (UpdateSpaceNumberingRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<UpdateSpaceNumberingResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function UpdateSpaceNumbering(
+  request: UpdateSpaceNumberingRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateSpaceNumberingResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/numbering`;
+
+  const { spaceId, ...body } = request;
+  const response = await httpClient.put<UpdateSpaceNumberingResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * 在空间下追加新的专用环境号段（仅平台管理员）
+ *
+ * HTTP: POST /api/v1/spaces/{spaceId}/numbering/ranges
+ *
+ * @param request - 请求参数 (CreateSpaceNumberRangeRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<CreateSpaceNumberRangeResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function CreateSpaceNumberRange(
+  request: CreateSpaceNumberRangeRequest,
+  options?: AxiosRequestConfig,
+): Promise<CreateSpaceNumberRangeResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/numbering/ranges`;
+
+  const { spaceId, ...body } = request;
+  const response = await httpClient.post<CreateSpaceNumberRangeResponse>(url, body, options);
+  return response.data;
+}
+
+/**
+ * 暂停或恢复空间下的指定号段（仅平台管理员）
+ *
+ * HTTP: PATCH /api/v1/spaces/{spaceId}/numbering/ranges/{rangeId}
+ *
+ * @param request - 请求参数 (UpdateSpaceNumberRangeRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
+ * @returns Promise<UpdateSpaceNumberRangeResponse>
+ * @throws {Error} 当请求失败时抛出错误
+ */
+export async function UpdateSpaceNumberRange(
+  request: UpdateSpaceNumberRangeRequest,
+  options?: AxiosRequestConfig,
+): Promise<UpdateSpaceNumberRangeResponse> {
+  const url = `/api/v1/spaces/${request.spaceId}/numbering/ranges/${request.rangeId}`;
+
+  const { spaceId, rangeId, ...body } = request;
+  const response = await httpClient.patch<UpdateSpaceNumberRangeResponse>(url, body, options);
   return response.data;
 }
 
@@ -227,6 +417,12 @@ export const spaceserviceApi = {
   UpdateSpaceQuota,
   GetSpaceStatistics,
   CheckSpaceQuota,
+  ListAuthorizedBcsProjects,
+  SearchBkccBusinesses,
+  GetSpaceNumbering,
+  UpdateSpaceNumbering,
+  CreateSpaceNumberRange,
+  UpdateSpaceNumberRange,
 };
 
 export default spaceserviceApi;

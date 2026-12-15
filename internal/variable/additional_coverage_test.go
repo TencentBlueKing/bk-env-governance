@@ -184,6 +184,7 @@ func (d *decryptAlwaysFails) Decrypt(string, string) (string, error) {
 }
 func (d *decryptAlwaysFails) GetCurrentKeyID() string    { return d.ok.GetCurrentKeyID() }
 func (d *decryptAlwaysFails) RotateKey() (string, error) { return d.ok.RotateKey() }
+func (d *decryptAlwaysFails) Algorithm() string          { return d.ok.Algorithm() }
 
 type encryptAlwaysFails struct{}
 
@@ -193,6 +194,7 @@ func (encryptAlwaysFails) Encrypt(string) (string, string, error) {
 func (encryptAlwaysFails) Decrypt(string, string) (string, error) { return "", errors.New("no") }
 func (encryptAlwaysFails) GetCurrentKeyID() string                { return "k" }
 func (encryptAlwaysFails) RotateKey() (string, error)             { return "k", nil }
+func (encryptAlwaysFails) Algorithm() string                      { return "simple" }
 
 func TestResolver_GetValue_DecryptFails_ReturnsMasked(t *testing.T) {
 	t.Parallel()

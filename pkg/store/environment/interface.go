@@ -9,10 +9,12 @@ import (
 
 // ListOptions contains options for list queries.
 type ListOptions struct {
-	Page     int
-	PageSize int
-	Filters  map[string]interface{}
-	OrderBy  string
+	Page         int
+	PageSize     int
+	Filters      map[string]interface{}
+	OrderBy      string
+	Keyword      string
+	ManifestOnly bool
 }
 
 // GetOffset calculates the offset for pagination.
@@ -81,6 +83,29 @@ type EnvironmentStore interface {
 
 	// UpdateDeployedBy updates the last deployed by user.
 	UpdateDeployedBy(ctx context.Context, id uint64, deployedBy string) error
+
+	// AcquireActiveTask 原子抢占环境的活跃任务锁：仅当环境当前状态等于 expectedStatus 且 active_tasks 为空时，
+	// 更新 status 为 runningStatus 并将 task 写入 active_tasks，返回是否抢占成功。
+	AcquireActiveTask(
+		ctx context.Context,
+		envID string,
+		expectedStatus string,
+		runningStatus string,
+		task model.ActiveTask,
+	) (bool, error)
+
+	// ReleaseActiveTask 精确释放由 taskID 持有的环境活跃任务锁，并将状态回滚为 fallbackStatus。
+	ReleaseActiveTask(ctx context.Context, envID string, taskID string, fallbackStatus string) error
+
+	// TransitionActiveTask 在状态和锁持有者仍匹配时，原子替换状态和锁。expected 为 nil 表示当前没有活跃任务。
+	TransitionActiveTask(ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask,
+		nextStatus string, next model.ActiveTaskSlice) (bool, error)
+
+	// DeleteWithActiveTask 仅当状态和锁持有者仍匹配时软删除环境。
+	DeleteWithActiveTask(ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask) (bool, error)
+
+	// UpdateArchiveStatus 仅在无活跃任务且状态未变时更新归档状态与元数据。
+	UpdateArchiveStatus(ctx context.Context, env *model.Environment, expectedStatus string) (bool, error)
 }
 
 // EnvironmentTemplateStore defines the interface for environment template storage operations.

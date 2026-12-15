@@ -36,7 +36,8 @@ type CredentialService interface {
 	CreateCredential(ctx context.Context, in *CreateCredentialRequest, opts ...client.CallOption) (*CreateCredentialResponse, error)
 	// 获取凭证详情（不含敏感数据）
 	GetCredential(ctx context.Context, in *GetCredentialRequest, opts ...client.CallOption) (*GetCredentialResponse, error)
-	// 获取凭证数据（含敏感数据，需特殊权限）
+	// 获取凭证数据（含明文敏感数据）。
+	// 仅供内部服务（插件部署、表单下拉）调用，不暴露 HTTP 路由，避免用户经网关读回明文。
 	GetCredentialData(ctx context.Context, in *GetCredentialDataRequest, opts ...client.CallOption) (*GetCredentialDataResponse, error)
 	// 更新凭证
 	UpdateCredential(ctx context.Context, in *UpdateCredentialRequest, opts ...client.CallOption) (*UpdateCredentialResponse, error)
@@ -269,7 +270,8 @@ type CredentialServiceHandler interface {
 	CreateCredential(context.Context, *CreateCredentialRequest, *CreateCredentialResponse) error
 	// 获取凭证详情（不含敏感数据）
 	GetCredential(context.Context, *GetCredentialRequest, *GetCredentialResponse) error
-	// 获取凭证数据（含敏感数据，需特殊权限）
+	// 获取凭证数据（含明文敏感数据）。
+	// 仅供内部服务（插件部署、表单下拉）调用，不暴露 HTTP 路由，避免用户经网关读回明文。
 	GetCredentialData(context.Context, *GetCredentialDataRequest, *GetCredentialDataResponse) error
 	// 更新凭证
 	UpdateCredential(context.Context, *UpdateCredentialRequest, *UpdateCredentialResponse) error

@@ -570,6 +570,25 @@ func TestService_ListAuditLogs_OrderSortAndErrors(t *testing.T) {
 	assert.Error(t, err) // invalid JSON for struct
 }
 
+func TestService_ListAuditLogs_Keyword(t *testing.T) {
+	t.Parallel()
+
+	ctx := testIncomingCtxWithUser("u1")
+	logStore := new(MockAuditLogStore)
+	svc := auditTestSvc(logStore)
+
+	logStore.On("List", mock.Anything, mock.MatchedBy(func(o *audit.AuditLogListOptions) bool {
+		return o.SpaceID == "1" && o.Keyword == "sandbox-01" && o.Category == ""
+	})).Return([]*model.AuditLog{}, int64(0), nil)
+
+	_, err := svc.ListAuditLogs(ctx, &pb.ListAuditLogsRequest{
+		SpaceId: "1",
+		Keyword: "  sandbox-01  ",
+	})
+	assert.NoError(t, err)
+	logStore.AssertExpectations(t)
+}
+
 func TestService_GetAuditLog_Errors(t *testing.T) {
 	t.Parallel()
 

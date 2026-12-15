@@ -123,7 +123,12 @@ func (v *ReferenceValidator) validateConfigSyntaxRecursive(value any, path strin
 // ValidateReferences 校验配置中的变量引用是否都在声明的依赖中
 // config: 输入配置（可能包含 {{ .mysql.host }} 这样的引用）
 // declaredRefs: 在 dependencies 中声明的 ref 列表
-func (v *ReferenceValidator) ValidateReferences(config map[string]any, declaredRefs []string) *ValidationResult {
+// nodeID: 可选，当前组件名/标识，用于错误信息定位
+func (v *ReferenceValidator) ValidateReferences(
+	config map[string]any,
+	declaredRefs []string,
+	nodeID ...string,
+) *ValidationResult {
 	result := NewValidationResult()
 
 	// 1. 先校验语法
@@ -145,7 +150,7 @@ func (v *ReferenceValidator) ValidateReferences(config map[string]any, declaredR
 	// 4. 检查是否有未声明的引用
 	var missingRefs []string
 	for _, ref := range usedRefs {
-		// 跳过内置变量（如 env, space）
+		// 跳过内置变量（如 env, space, self）
 		if isBuiltinRef(ref) {
 			continue
 		}
@@ -155,7 +160,11 @@ func (v *ReferenceValidator) ValidateReferences(config map[string]any, declaredR
 	}
 
 	if len(missingRefs) > 0 {
-		result.AddError(NewRefNodeNotFoundError(missingRefs))
+		nid := ""
+		if len(nodeID) > 0 {
+			nid = nodeID[0]
+		}
+		result.AddError(NewRefNodeNotFoundError(nid, missingRefs))
 	}
 
 	return result
@@ -164,9 +173,11 @@ func (v *ReferenceValidator) ValidateReferences(config map[string]any, declaredR
 // ValidateReferencesWithDeps 校验配置中的变量引用是否都在依赖列表中声明
 // config: 输入配置
 // dependencies: 依赖列表
+// nodeID: 可选，当前组件名/标识，用于错误信息定位
 func (v *ReferenceValidator) ValidateReferencesWithDeps(
 	config map[string]any,
 	dependencies []Dependency,
+	nodeID ...string,
 ) *ValidationResult {
 	declaredRefs := make([]string, 0, len(dependencies))
 	for _, dep := range dependencies {
@@ -174,15 +185,17 @@ func (v *ReferenceValidator) ValidateReferencesWithDeps(
 			declaredRefs = append(declaredRefs, ref)
 		}
 	}
-	return v.ValidateReferences(config, declaredRefs)
+	return v.ValidateReferences(config, declaredRefs, nodeID...)
 }
 
-// isBuiltinRef 检查是否为内置引用变量
-// 内置变量不需要在 dependencies 中声明
+// isBuiltinRef 检查是否为内置引用变量。
+// 内置变量不需要在 dependencies 中声明。
+// 注意：`.self.*` 语法不受支持，宿主组件自引用应使用 {{ .宿主组件名.字段 }} 形式。
 func isBuiltinRef(ref string) bool {
 	builtins := map[string]bool{
-		"env":   true, // 环境变量
-		"space": true, // 空间变量
+		"env":                true, // 环境变量
+		"space":              true, // 空间变量
+		ReservedEnvNamespace: true, // 环境内置只读属性（.__env 基础元数据与编号）
 	}
 	return builtins[ref]
 }

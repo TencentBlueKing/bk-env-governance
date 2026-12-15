@@ -5,6 +5,8 @@ import (
 	"context"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
+	hookexecutor "github.com/Tencent/bk-env-governance/internal/hook/executor"
+	"github.com/Tencent/bk-env-governance/pkg/store/hookexecution"
 	pluginstore "github.com/Tencent/bk-env-governance/pkg/store/plugin"
 	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -61,6 +63,11 @@ func NewHandlerWithStores(
 func (h *Handler) SetMetrics(m *Metrics) {
 	h.metrics = m
 	h.svc.SetMetrics(m)
+}
+
+// SetHookRuntime configures lifecycle hook execution dependencies.
+func (h *Handler) SetHookRuntime(exec *hookexecutor.HookExecutor, logStore hookexecution.Store) {
+	h.svc.SetHookRuntime(exec, logStore)
 }
 
 // UpdatePluginMetrics updates plugin-related Prometheus metrics.

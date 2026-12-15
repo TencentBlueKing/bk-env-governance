@@ -29,6 +29,7 @@ func EnvironmentToProto(m *model.Environment) *pb.Environment {
 		TemplateId:      m.TemplateID,
 		TemplateVersion: m.TemplateVersion,
 		SourceEnvId:     m.SourceEnvID,
+		BcsProjectCode:  m.BcsProjectCode,
 		Config:          EnvironmentConfigToProto(&m.Config),
 		Statistics:      EnvironmentStatisticsToProto(&m.Statistics),
 		Metadata:        EnvironmentMetadataToProto(m),

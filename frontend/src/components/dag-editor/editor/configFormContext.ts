@@ -26,7 +26,12 @@
 import type { SuggestionItem } from '../composables/useUpstreamHints';
 
 export interface SchemaFormContext {
+  bcsProjectCode?: string;
   bkBizId?: number;
+  /** 同画布可作为部署载体的候选组件列表（供 carrier.name 下拉联动） */
+  carrierOptions?: SelectOptionItem[];
+  /** 当前表单已添加的部署脚本名列表（供 deploy.sequences.* 下拉联动） */
+  deployScriptOptions?: SelectOptionItem[];
   environmentId: string;
   spaceId: string;
   /** 提示选项模板字符串，如 "${label} = ${desc}" */
@@ -35,8 +40,16 @@ export interface SchemaFormContext {
   upstreamSuggestions?: SuggestionItem[];
 }
 
+export interface SelectOptionItem {
+  label: string;
+  value: string;
+}
+
 export function buildSchemaFormContext(input: {
+  bcsProjectCode?: string;
   bkBizId?: null | number;
+  carrierOptions?: SelectOptionItem[];
+  deployScriptOptions?: SelectOptionItem[];
   environmentId?: string;
   spaceId?: string;
   suggestionTemplate?: string;
@@ -45,10 +58,16 @@ export function buildSchemaFormContext(input: {
   const context: SchemaFormContext = {
     environmentId: input.environmentId || '',
     spaceId: input.spaceId || '',
+    carrierOptions: input.carrierOptions || [],
+    deployScriptOptions: input.deployScriptOptions || [],
   };
 
   if (typeof input.bkBizId === 'number' && Number.isFinite(input.bkBizId)) {
     context.bkBizId = input.bkBizId;
+  }
+
+  if (input.bcsProjectCode) {
+    context.bcsProjectCode = input.bcsProjectCode;
   }
 
   if (input.upstreamSuggestions && input.upstreamSuggestions.length > 0) {

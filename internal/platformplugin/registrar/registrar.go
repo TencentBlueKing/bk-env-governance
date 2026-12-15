@@ -22,7 +22,7 @@ import (
 
 // Config 注册器配置
 type Config struct {
-	// Address component-service 的 gRPC 地址
+	// Address environment-server 的 gRPC 地址，用于 dial ComponentService 客户端。
 	Address string
 	// SystemSpaceID 系统级公共空间 ID
 	SystemSpaceID string
@@ -412,18 +412,33 @@ func (r *Registrar) buildRegisterRequest(tmpl plugin.TemplateDefinition) (*compo
 		return nil, fmt.Errorf("failed to convert instance_types: %w", err)
 	}
 
+	subResourceTypes, err := toSubResourceTypesProto(tmpl.SubResourceTypes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert sub_resource_types: %w", err)
+	}
+
+	policyContracts, err := toPolicyContractsProto(tmpl.PolicyContracts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert policy_contracts: %w", err)
+	}
+
 	return &componentpb.RegisterTemplateRequest{
-		Name:          tmpl.Name,
-		DisplayName:   tmpl.DisplayName,
-		Description:   tmpl.Description,
-		Version:       tmpl.Version,
-		Category:      tmpl.Category,
-		Provider:      tmpl.Provider,
-		ComponentType: tmpl.ComponentType,
-		Icon:          tmpl.Icon,
-		Tags:          tmpl.Tags,
-		Metadata:      metadata,
-		InstanceTypes: instanceTypes,
+		Name:             tmpl.Name,
+		DisplayName:      tmpl.DisplayName,
+		Description:      tmpl.Description,
+		Version:          tmpl.Version,
+		Category:         tmpl.Category,
+		Provider:         tmpl.Provider,
+		ComponentType:    tmpl.ComponentType,
+		Layer:            tmpl.Layer,
+		Application:      tmpl.Application,
+		Icon:             tmpl.Icon,
+		Tags:             tmpl.Tags,
+		Metadata:         metadata,
+		InstanceTypes:    instanceTypes,
+		SubResourceTypes: subResourceTypes,
+		PolicyContracts:  policyContracts,
+		Status:           tmpl.Status,
 	}, nil
 }
 
@@ -479,6 +494,13 @@ func toInstanceTypesProto(
 			Title:       def.Title,
 			Description: def.Description,
 		}
+		if def.SpecSchema != nil {
+			specSchema, convErr := toStructpb(def.SpecSchema)
+			if convErr != nil {
+				return nil, fmt.Errorf("failed to convert spec_schema: %w", convErr)
+			}
+			pbDef.SpecSchema = specSchema
+		}
 		if def.Lifecycle != nil {
 			lc, convErr := toInstanceLifecycleProto(def.Lifecycle)
 			if convErr != nil {
@@ -487,6 +509,71 @@ func toInstanceTypesProto(
 			pbDef.Lifecycle = lc
 		}
 		result[string(key)] = pbDef
+	}
+	return result, nil
+}
+
+// toSubResourceTypesProto 将 SubResourceTypes 定义转换为 protobuf 定义；未声明时返回 nil。
+func toSubResourceTypesProto(
+	subTypes []*plugin.SubResourceTypeDefinition,
+) ([]*componentpb.SubResourceTypeDefinition, error) {
+	if len(subTypes) == 0 {
+		return nil, nil
+	}
+	result := make([]*componentpb.SubResourceTypeDefinition, 0, len(subTypes))
+	for _, def := range subTypes {
+		if def == nil {
+			continue
+		}
+		specSchema, err := toStructpb(def.SpecSchema)
+		if err != nil {
+			return nil, fmt.Errorf("failed to convert sub_resource_type %q spec_schema: %w", def.Name, err)
+		}
+		result = append(result, &componentpb.SubResourceTypeDefinition{
+			Name:        def.Name,
+			Title:       def.Title,
+			ParentTypes: def.ParentTypes,
+			SpecSchema:  specSchema,
+		})
+	}
+	if len(result) == 0 {
+		return nil, nil
+	}
+	return result, nil
+}
+
+// toPolicyContractsProto 将 PolicyContracts 定义转换为 protobuf 定义；未声明时返回 nil。
+func toPolicyContractsProto(
+	contracts []*plugin.PolicyContractDefinition,
+) ([]*componentpb.PolicyContractDefinition, error) {
+	if len(contracts) == 0 {
+		return nil, nil
+	}
+	result := make([]*componentpb.PolicyContractDefinition, 0, len(contracts))
+	for _, c := range contracts {
+		if c == nil {
+			continue
+		}
+		itemSchema, err := toStructpb(c.ItemSchema)
+		if err != nil {
+			return nil, fmt.Errorf("failed to convert policy_contract %q item_schema: %w", c.Field, err)
+		}
+		outputSchema, err := toStructpb(c.OutputSchema)
+		if err != nil {
+			return nil, fmt.Errorf("failed to convert policy_contract %q output_schema: %w", c.Field, err)
+		}
+		result = append(result, &componentpb.PolicyContractDefinition{
+			Field:            c.Field,
+			Title:            c.Title,
+			ItemSchema:       itemSchema,
+			UniqueBy:         c.UniqueBy,
+			KeyFormat:        c.KeyFormat,
+			SubResourceTypes: c.SubResourceTypes,
+			OutputSchema:     outputSchema,
+		})
+	}
+	if len(result) == 0 {
+		return nil, nil
 	}
 	return result, nil
 }
@@ -511,6 +598,27 @@ func toInstanceLifecycleProto(lc *plugin.UnifiedLifecycle) (*componentpb.Instanc
 			return nil, err
 		}
 		*f.dst = converted
+	}
+	for _, ca := range lc.CustomActions {
+		if ca == nil {
+			continue
+		}
+		inputSchema, err := toStructpb(ca.InputSchema)
+		if err != nil {
+			return nil, fmt.Errorf("failed to convert custom action %s input_schema: %w", ca.Name, err)
+		}
+		outputSchema, err := toStructpb(ca.OutputSchema)
+		if err != nil {
+			return nil, fmt.Errorf("failed to convert custom action %s output_schema: %w", ca.Name, err)
+		}
+		pb.CustomActions = append(pb.CustomActions, &componentpb.CustomAction{
+			Name:             ca.Name,
+			Description:      ca.Description,
+			InputSchema:      inputSchema,
+			OutputSchema:     outputSchema,
+			ApplicableStatus: ca.ApplicableStatus,
+			TimeoutSeconds:   ca.TimeoutSeconds,
+		})
 	}
 	return pb, nil
 }

@@ -1,51 +1,106 @@
 <template>
   <div
-    class="component-node relative rounded-lg border bg-white flex items-center px-3 pl-3.5 box-border gap-2"
-    :class="isSelected ? 'border-2 border-primary' : 'border-border'"
-    :style="{ width: `${NODE_WIDTH}px`, height: `${NODE_HEIGHT}px` }"
+    class="component-node relative flex flex-col rounded-[4px] border bg-white box-border overflow-hidden transition-all"
+    :class="[
+      isSelected ? 'is-selected border-primary shadow-[0_0_0_1px_#3A84FF]' : 'border-border hover:border-[#C4C6CC]',
+    ]"
+    :style="nodeBoxStyle"
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"
   >
-    <div class="size-8 rounded-[6px] bg-[#f0f5ff] text-primary flex-center [&_svg]:size-[18px] shrink-0">
-      <component :is="resolveIcon(nodeData.type)" />
-    </div>
-    <div class="flex flex-col flex-1 min-w-0">
-      <span class="mr-[16px] color-[#313238] text-[14px] font-weight-600 leading-[18px] truncate capitalize">{{
-        nodeData.displayName
-      }}</span>
-      <span class="color-[#979BA5] text-[10px] truncate leading-[18px]">{{ templateLabel }}</span>
-      <span class="inline-flex items-center gap-[4px] h-[18px]">
-        <XCircle
-          v-if="isAbnormalStatus"
-          class="size-3 text-[#ea3636] inline-flex"
-        />
-        <Settings
-          v-if="hasConfigIssue"
-          class="size-3 text-[#ea3636] inline-flex"
-        />
-        <RefreshCw
-          v-if="hasConfigUpdates"
-          class="size-3 text-[#ea3636] inline-flex"
-        />
-        <AlertTriangle
-          v-if="hasMissingDeps"
-          class="size-3 text-[#ea3636] inline-flex"
-        />
+    <!-- 三层架构色边条：资源青 / 组件蓝 / 应用紫 -->
+    <span
+      class="node-layer-bar"
+      :style="{ backgroundColor: layerMeta.color }"
+    />
+    <div class="relative flex flex-1 min-h-0 items-center px-3 gap-2.5">
+      <div
+        class="size-8 rounded-[4px] flex-center [&_svg]:size-[18px] shrink-0"
+        :style="{ backgroundColor: layerMeta.background, color: layerMeta.color }"
+      >
+        <component :is="resolveIcon(nodeData.type)" />
+      </div>
+      <div class="flex flex-col flex-1 min-w-0 gap-0.5">
+        <span class="mr-[16px] color-[#313238] text-[14px] font-weight-600 leading-[18px] truncate">{{
+          nodeData.displayName
+        }}</span>
+        <span class="color-[#979BA5] text-[12px] truncate leading-[16px]">{{ templateLabel }}</span>
+        <span
+          v-if="hasPolicies || hasExternalDeps || isDeprecated"
+          class="node-meta-badges"
+        >
+          <span
+            v-if="hasPolicies"
+            class="node-meta-badge"
+            :title="t('包含 YAML 策略配置，画布保存时自动保留')"
+          >
+            {{ t('策略') }}
+          </span>
+          <span
+            v-if="hasExternalDeps"
+            class="node-meta-badge"
+            :title="t('依赖空间公共组件，画布保存时自动保留')"
+          >
+            {{ t('外部依赖') }}
+          </span>
+          <span
+            v-if="isDeprecated"
+            class="node-meta-badge is-deprecated"
+            :title="t('存量实例仍可查看、修改与删除')"
+          >
+            {{ t('已停止新建') }}
+          </span>
+        </span>
+        <span class="inline-flex items-center gap-[4px] h-[16px]">
+          <XCircle
+            v-if="isAbnormalStatus"
+            class="size-3 text-[#ea3636] inline-flex"
+          />
+          <Settings
+            v-if="hasConfigIssue"
+            class="size-3 text-[#ea3636] inline-flex"
+          />
+          <RefreshCw
+            v-if="hasConfigUpdates"
+            class="size-3 text-[#ea3636] inline-flex"
+          />
+          <AlertTriangle
+            v-if="hasMissingDeps"
+            class="size-3 text-[#ea3636] inline-flex"
+          />
+        </span>
+      </div>
+      <span
+        v-if="updatedAtLabel"
+        class="absolute right-[8px] bottom-[4px] text-[10px] leading-none color-[#C4C6CC]"
+      >
+        {{ updatedAtLabel }}
+      </span>
+      <span
+        v-if="!isReadonly"
+        class="absolute right-[6px] top-[6px] flex items-center justify-center cursor-pointer rotate-90 hover:bg-[#f0f5ff] rounded-full p-1"
+        @click.stop="handleMoreClick"
+      >
+        <MoreHorizontal class="size-4 text-[#979BA5]" />
       </span>
     </div>
-    <span
-      v-if="updatedAtLabel"
-      class="absolute right-[8px] bottom-[4px] text-[10px] leading-none color-[#C4C6CC]"
+    <div
+      v-if="hookBadge.severity !== 'none'"
+      class="dag-node-hook-footer shrink-0 border-t border-border bg-[#fafbfd] px-2 py-0.5 flex items-center gap-1 cursor-default select-none"
+      :title="hookBadge.message"
+      @click.stop
     >
-      {{ updatedAtLabel }}
-    </span>
-    <span
-      v-if="!isReadonly"
-      class="absolute right-[6px] top-[6px] flex items-center justify-center cursor-pointer rotate-90 hover:bg-[#f0f5ff] rounded-full p-1"
-      @click.stop="handleMoreClick"
-    >
-      <MoreHorizontal class="size-4 text-[#979BA5]" />
-    </span>
+      <span
+        v-if="hookBadge.severity === 'red' && normalizedStatus === 'deleted_with_hook_failure'"
+        class="text-[10px] shrink-0"
+        >⚠</span
+      >
+      <span
+        class="text-[10px] leading-tight truncate"
+        :class="hookFooterTextClass"
+        >{{ hookCountLabel }}</span
+      >
+    </div>
     <!-- 节点tooltip -->
     <div
       v-show="showTooltip"
@@ -138,8 +193,10 @@
   import { useI18n } from 'vue-i18n';
 
   import { hasConfigDifference, NODE_HEIGHT, NODE_WIDTH } from './composables/helpers';
+  import { summarizeHookBadge } from './editor/lifecycleHook';
   import InfoItem from '@/components/common/InfoItem.vue';
   import { resolveStatusText } from '@/components/common/status';
+  import { COMPONENT_LAYERS, resolveComponentLayer } from '@/constants/componentLayers';
   import { formatTimeAgo } from '@/utils/time';
 
   import type { DagNode } from './types';
@@ -174,6 +231,14 @@
     return (cell.value?.getData() ?? {}) as DagNode;
   });
 
+  const nodeBoxStyle = computed(() => {
+    void dataVersion.value;
+    const sz = cell.value?.getSize();
+    const w = typeof sz?.width === 'number' ? sz.width : NODE_WIDTH;
+    const h = typeof sz?.height === 'number' ? sz.height : NODE_HEIGHT;
+    return { width: `${w}px`, height: `${h}px` };
+  });
+
   const handleDataChange = () => {
     dataVersion.value += 1;
   };
@@ -194,6 +259,18 @@
   });
 
   const isReadonly = computed(() => Boolean(nodeData.value.metadata?._readonly));
+
+  const layerMeta = computed(() => COMPONENT_LAYERS[resolveComponentLayer(nodeData.value.templateData?.layer)]);
+  const hasPolicies = computed(() => {
+    const policies =
+      nodeData.value.metadata?.policies ?? (nodeData.value.config as Record<string, unknown> | undefined)?.policies;
+    return !!policies && typeof policies === 'object' && Object.keys(policies as object).length > 0;
+  });
+  const hasExternalDeps = computed(() => {
+    const deps = nodeData.value.metadata?.externalDependencies;
+    return Array.isArray(deps) && deps.length > 0;
+  });
+  const isDeprecated = computed(() => nodeData.value.templateData?.status === 'deprecated');
 
   const HEALTHY_STATUSES = new Set(['running', 'deployed']);
 
@@ -250,6 +327,22 @@
   const hasAnyIssue = computed(
     () => isAbnormalStatus.value || hasConfigIssue.value || hasConfigUpdates.value || hasMissingDeps.value,
   );
+
+  // Hook 汇总（底部文案条）
+  const hookBadge = computed(() => {
+    const hooks = nodeData.value.metadata?.hooks || [];
+    return summarizeHookBadge(hooks, undefined, normalizedStatus.value);
+  });
+
+  const hookCountLabel = computed(() => t('Hook 数量：{n}', { n: hookBadge.value.count }));
+
+  const hookFooterTextClass = computed(() => {
+    const s = hookBadge.value.severity;
+    if (s === 'red') return 'text-[#ea3636] font-semibold';
+    if (s === 'yellow') return 'text-[#d97900] font-semibold';
+    if (s === 'blue') return 'text-[#3a84ff] font-semibold';
+    return 'text-[#63656e] font-medium';
+  });
 
   const openNodeConfig = () => {
     const nodeId = nodeData.value.id;
@@ -367,5 +460,36 @@
     left: 0;
     width: 100%;
     height: 16px;
+  }
+
+  .node-layer-bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    width: 3px;
+  }
+
+  .node-meta-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .node-meta-badge {
+    padding: 0 4px;
+    border-radius: 2px;
+    background: #f0f1f5;
+    color: #979ba5;
+    font-size: 10px;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+
+  .node-meta-badge.is-deprecated {
+    background: #fef0f0;
+    color: #ea3636;
   }
 </style>

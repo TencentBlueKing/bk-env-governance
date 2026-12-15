@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -23,6 +24,9 @@ const (
 	ExecutionContextDisplayName = "operator_display_name"
 	// ExecutionContextLastEditedBy 是异步任务链路中透传组件最后编辑人的上下文键。
 	ExecutionContextLastEditedBy = "last_edited_by"
+
+	// SystemOperator 系统操作人
+	SystemOperator = "system"
 )
 
 // UserInfo holds user identity extracted from gRPC metadata.
@@ -34,21 +38,23 @@ type UserInfo struct {
 
 // GetUserInfo extracts full user info from gRPC incoming metadata.
 func GetUserInfo(ctx context.Context) UserInfo {
-	info := UserInfo{}
+	return UserInfo{
+		UserID:      metadataValue(ctx, metadataKeyUserID),
+		Username:    metadataValue(ctx, metadataKeyUsername),
+		DisplayName: metadataValue(ctx, metadataKeyDisplayName),
+	}
+}
+
+func metadataValue(ctx context.Context, key string) string {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
-		return info
+		return ""
 	}
-	if values := md.Get(metadataKeyUserID); len(values) > 0 {
-		info.UserID = values[0]
+	values := md.Get(key)
+	if len(values) == 0 {
+		return ""
 	}
-	if values := md.Get(metadataKeyUsername); len(values) > 0 {
-		info.Username = values[0]
-	}
-	if values := md.Get(metadataKeyDisplayName); len(values) > 0 {
-		info.DisplayName = values[0]
-	}
-	return info
+	return values[0]
 }
 
 // WithUserInfo merges user info into incoming gRPC metadata so downstream code
@@ -122,7 +128,7 @@ func GetUsername(ctx context.Context) string {
 
 // GetOperator returns a human-readable operator identifier suitable for
 // CreatedBy / UpdatedBy / ChangedBy audit fields.
-// Priority: Username > UserID > "system".
+// Priority: Username > UserID > SystemOperator.
 func GetOperator(ctx context.Context) string {
 	info := GetUserInfo(ctx)
 	if info.Username != "" {
@@ -131,5 +137,24 @@ func GetOperator(ctx context.Context) string {
 	if info.UserID != "" {
 		return info.UserID
 	}
-	return "system"
+	return SystemOperator
+}
+
+// ForwardUserIdentity 在内部 gRPC 请求中保留已认证的操作人，并保留其他出站元数据。
+func ForwardUserIdentity(ctx context.Context, method string, req, reply any, conn *grpc.ClientConn,
+	invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+	return invoke(ForwardUserInfoToOutgoing(ctx), method, req, reply, conn, opts...)
+}
+
+// ForwardUserInfoToOutgoing 将入站请求中的身份写入下游请求。
+func ForwardUserInfoToOutgoing(ctx context.Context) context.Context {
+	incoming, _ := metadata.FromIncomingContext(ctx)
+	outgoing, _ := metadata.FromOutgoingContext(ctx)
+	md := outgoing.Copy()
+	for _, key := range []string{metadataKeyUserID, metadataKeyUsername, metadataKeyDisplayName} {
+		if values := incoming.Get(key); len(values) > 0 {
+			md.Set(key, values[0])
+		}
+	}
+	return metadata.NewOutgoingContext(ctx, md)
 }

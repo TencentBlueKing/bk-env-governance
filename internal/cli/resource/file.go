@@ -13,16 +13,24 @@ import (
 
 // allowedWithFile lists flags that are always permitted alongside -f.
 // These control routing or output, not the resource body itself.
+//
+// WARNING（中文）：该白名单是全局的，仅按 flag 名匹配，不区分命令；而 -f 分支下
+// ReadFileOrFlags 不会调用 flagCollector，因此某个真正参与请求体构造、且恰好与
+// 白名单同名的 flag 会被静默丢弃，而不是报出 "cannot use --x with -f flag"。
+// 任何命令若定义了与本白名单同名的路由 flag（如 --space-scoped），MUST 在 -f 分支
+// 后自行显式读取该 flag（参考 components create 对 --env 的处理），不得依赖
+// flagCollector 收集。
 var allowedWithFile = map[string]struct{}{
-	"space":   {},
-	"env":     {},
-	"output":  {},
-	"token":   {},
-	"server":  {},
-	"columns": {},
-	"force":   {},
-	"file":    {},
-	"config":  {},
+	"space":        {},
+	"env":          {},
+	"space-scoped": {},
+	"output":       {},
+	"token":        {},
+	"server":       {},
+	"columns":      {},
+	"force":        {},
+	"file":         {},
+	"config":       {},
 }
 
 // ReadFile reads a resource definition from a YAML file or stdin.
@@ -61,7 +69,7 @@ func ReadFile(path string) (map[string]interface{}, error) {
 }
 
 // ValidateNoFieldFlags checks that no field-level flags were set when -f is used.
-// Path flags (--space, --env, --output, --token, --server, --columns, --force)
+// Path flags (--space, --env, --space-scoped, --output, --token, --server, --columns, --force)
 // are allowed alongside -f. Returns an error if any field flag conflicts with -f.
 func ValidateNoFieldFlags(cmd *cobra.Command) error {
 	if !HasFileFlag(cmd) {

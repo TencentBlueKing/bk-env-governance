@@ -29,9 +29,9 @@ func NewHandler(hcmClient hcm.Client, logger *zap.Logger) *Handler {
 	}
 }
 
-// ListRegions 查询云区域列表
+// ListRegions 查询云区域列表（支持按 vendor 过滤，默认使用配置 vendor）
 func (h *Handler) ListRegions(ctx context.Context, req *pb.ListRegionsRequest, rsp *pb.ListRegionsResponse) error {
-	regions, err := h.hcmClient.ListRegions(ctx)
+	regions, err := h.hcmClient.ListRegions(ctx, req.Vendor)
 	if err != nil {
 		h.logger.Error("failed to list regions", zap.Error(err))
 		return status.Errorf(codes.Internal, "failed to list regions: %v", err)
@@ -146,4 +146,61 @@ func (h *Handler) ListZones(ctx context.Context, req *pb.ListZonesRequest, rsp *
 	rsp.Total = int32(len(rsp.Zones))
 
 	return nil
+}
+
+// ListAccounts 查询业务下可用云账号列表。
+// 返回资源账号（type=resource）且归属当前业务（bk_biz_id 匹配）的账号；
+// 若请求指定 vendor，则按 vendor 过滤（由调用方按组件类型决定，如 COS 传 tcloud）。
+func (h *Handler) ListAccounts(ctx context.Context, req *pb.ListAccountsRequest, rsp *pb.ListAccountsResponse) error {
+	if req.BkBizId == 0 {
+		return status.Error(codes.InvalidArgument, "bk_biz_id is required")
+	}
+
+	accounts, err := h.hcmClient.ListAccounts(ctx, &hcm.ListAccountsReq{
+		BkBizID:     req.BkBizId,
+		AccountType: "resource",
+	})
+	if err != nil {
+		h.logger.Error("failed to list accounts", zap.Error(err), zap.Int64("bk_biz_id", req.BkBizId))
+		return status.Errorf(codes.Internal, "failed to list accounts: %v", err)
+	}
+
+	rsp.Accounts = make([]*pb.CloudAccount, 0, len(accounts))
+	for _, a := range accounts {
+		// 仅资源账号
+		if a.Type != "resource" {
+			continue
+		}
+		// HCM 已按 URL /bizs/{bk_biz_id} + IAM 做业务级过滤，返回的即当前业务可用账号。
+		// 业务关联体现在两个字段上：bk_biz_id 是账号主属业务，rel_usage_biz_id 是关联使用业务
+		// （例如业务 213 的资源账号 tcloud-hcm 其 bk_biz_id=2005000002、rel_usage_biz_id=213），
+		// 因此任一匹配即视为可用；共享账号的 bk_biz_id 为 -1（不绑定业务）也必须接受。
+		// 仅当两个业务字段都显式指向其它业务时才排除。
+		if !accountBelongsToBiz(a, req.BkBizId) {
+			continue
+		}
+		// 可选 vendor 过滤（由调用方指定）
+		if req.Vendor != "" && a.Vendor != req.Vendor {
+			continue
+		}
+		rsp.Accounts = append(rsp.Accounts, &pb.CloudAccount{
+			AccountId: a.ID,
+			Name:      a.Name,
+			Vendor:    a.Vendor,
+			Memo:      a.Memo,
+		})
+	}
+	rsp.Total = int32(len(rsp.Accounts))
+
+	return nil
+}
+
+// accountBelongsToBiz 判断账号是否属于目标业务：
+// 主属业务（bk_biz_id）或关联使用业务（rel_usage_biz_id）任一匹配即算属于，
+// 未绑定具体业务的共享账号（bk_biz_id <= 0 且无关联业务）同样视为可用。
+func accountBelongsToBiz(account hcm.AccountInfo, bkBizID int64) bool {
+	if account.BkBizID == bkBizID || account.RelUsageBizID == bkBizID {
+		return true
+	}
+	return account.BkBizID <= 0 && account.RelUsageBizID <= 0
 }

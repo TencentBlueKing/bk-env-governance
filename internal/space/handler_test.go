@@ -18,7 +18,7 @@ func TestHandler_CreateSpace_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	h := NewHandler(mockStore)
+	h := NewHandler(mockStore, WithHandlerMemberStore(&listByUserMemberStore{}))
 
 	req := &pb.CreateSpaceRequest{
 		Name:        "test-space",
@@ -26,6 +26,7 @@ func TestHandler_CreateSpace_Success(t *testing.T) {
 		Description: "Test description",
 		Owner:       "user-001",
 		BkBizId:     1,
+		Managers:    []string{"alice"},
 	}
 
 	mockStore.On("Exists", mock.Anything, "test-space").Return(false, nil)
@@ -47,7 +48,7 @@ func TestHandler_GetSpace_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	h := NewHandler(mockStore)
+	h := NewHandler(mockStore, WithHandlerSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.GetSpaceRequest{SpaceId: "space-test-123"}
 	expectedSpace := &model.Space{
@@ -92,7 +93,7 @@ func TestHandler_UpdateSpace_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	h := NewHandler(mockStore)
+	h := NewHandler(mockStore, WithHandlerSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.UpdateSpaceRequest{
 		SpaceId:     "space-test-123",
@@ -217,7 +218,7 @@ func TestHandler_EnableSpace_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	h := NewHandler(mockStore)
+	h := NewHandler(mockStore, WithHandlerSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.EnableSpaceRequest{SpaceId: "space-test-123"}
 	existingSpace := &model.Space{
@@ -243,7 +244,7 @@ func TestHandler_DisableSpace_Success(t *testing.T) {
 
 	mockStore := new(MockSpaceStore)
 	mockEnvStore := new(MockEnvironmentStore)
-	h := NewHandler(mockStore, WithHandlerEnvironmentStore(mockEnvStore))
+	h := NewHandler(mockStore, WithHandlerEnvironmentStore(mockEnvStore), WithHandlerSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.DisableSpaceRequest{
 		SpaceId: "space-test-123",
@@ -294,7 +295,7 @@ func TestHandler_UpdateSpaceQuota_Success(t *testing.T) {
 	t.Parallel()
 
 	mockStore := new(MockSpaceStore)
-	h := NewHandler(mockStore)
+	h := NewHandler(mockStore, WithHandlerSpaceBcsProjectStore(&stubSpaceBcsStore{}))
 
 	req := &pb.UpdateSpaceQuotaRequest{
 		SpaceId: "space-test-123",

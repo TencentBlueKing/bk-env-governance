@@ -77,3 +77,26 @@ func MustHaveCapability(cap *Capabilities, instanceType, action string, componen
 		panic(err)
 	}
 }
+
+// InstanceTypeOf 从 config 中提取 instance_type 字段（缺失或类型不符时返回空串）
+func InstanceTypeOf(config map[string]any) string {
+	if config == nil {
+		return ""
+	}
+	value, ok := config["instance_type"]
+	if !ok {
+		return ""
+	}
+	instanceType, _ := value.(string)
+	return instanceType
+}
+
+// IsImported 判断 config 是否声明为 imported 实例类型
+func IsImported(config map[string]any) bool {
+	return InstanceTypeOf(config) == string(types.InstanceTypeImported)
+}
+
+// IsReference 判断配置是否为环境引用实例（绑定空间级公共组件，不创建也不销毁共享资源）。
+func IsReference(config map[string]any) bool {
+	return InstanceTypeOf(config) == string(types.InstanceTypeReference)
+}

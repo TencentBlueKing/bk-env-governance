@@ -3,7 +3,6 @@ package setup
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -35,6 +34,45 @@ type MockHCmServer struct {
 	autoProgress    bool // 是否自动推进工单状态
 	progressDelay   time.Duration
 	dockerReachable bool
+
+	// COS 状态：key = cloud_name
+	cosBuckets              map[string]mockCOSBucket
+	lastCOSCreateAccountID  string
+	lastCOSCreateManager    string
+	lastCOSCreateBakManager string
+	lastCOSDeleteAccountID  string
+	lastCOSListAccountID    string
+
+	// CLB 状态：key = cloud_id（用于 CLB 导入纳管用例）
+	clbInstances      map[string]MockCLBInstance
+	lastCLBDeletedIDs []string
+	// 托管 CLB 创建申请：key = 申请单 ID，value = 交付的 CLB cloud_id
+	clbApplications map[string]string
+	// CLB 策略子资源状态（监听器 / 规则 / 目标组 / RS）
+	clbPolicy mockCLBPolicyState
+	// CVM 状态：key = cloud_id（用于 CVM 导入纳管用例）
+	cvmInstances map[string]MockCVMInstance
+}
+
+// mockCOSBucket 表示一个 mock COS Bucket。
+type mockCOSBucket struct {
+	CloudName string
+	Region    string
+	AccountID string
+}
+
+var currentMockHCm atomic.Pointer[MockHCmServer]
+
+// NewCurrentMockHCmServer 创建 Mock HCM 并登记为当前 E2E 轮次实例（本地进程模式由 StartServices 注入）。
+func NewCurrentMockHCmServer() *MockHCmServer {
+	m := NewMockHCmServer()
+	currentMockHCm.Store(m)
+	return m
+}
+
+// CurrentMockHCmServer 返回当前 E2E 轮次的 Mock HCM；外部环境或 Docker 模式下为 nil。
+func CurrentMockHCmServer() *MockHCmServer {
+	return currentMockHCm.Load()
 }
 
 // NewMockHCmServer 创建并启动一个 Mock HCM HTTP 服务器。
@@ -43,15 +81,42 @@ func NewMockHCmServer() *MockHCmServer {
 		orders:        make(map[string]*MockHCmOrder),
 		autoProgress:  true,
 		progressDelay: 100 * time.Millisecond,
+		cosBuckets:    make(map[string]mockCOSBucket),
+		clbInstances:  make(map[string]MockCLBInstance),
+		cvmInstances:  make(map[string]MockCVMInstance),
+
+		clbApplications: make(map[string]string),
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/woa/bizs/", m.handle)
 	mux.HandleFunc("/api/v1/cloud/applications", m.handleListApplications)
 	mux.HandleFunc("/api/v1/cloud/applications/", m.handleApplication)
+	// COS Bucket 接口（由 platform-plugin 的 cos 插件调用，platform-plugin 已重连线到本 mock）。
+	// 每个接口单独一条路由，避免用一个 dispatcher 内部分流造成误解。
+	// 注意：账号列表接口 /cloud/accounts/bizs/ 由 plugin-server 调用，其 HCM 未重连线到本 mock，
+	// 故本 E2E 不 mock 账号列表（COS 生命周期用例直接携带 account_id 创建组件，不走下拉）。
+	// 业务路径：未指定 account_id、回退默认账号（tcloud-ziyan）时使用
+	mux.HandleFunc("POST /api/v1/cloud/bizs/{bizID}/cos/buckets/create", m.handleCOSCreate)
+	// 无业务路径：自定义 account_id（公有云 tcloud）时使用
+	mux.HandleFunc("POST /api/v1/cloud/cos/buckets/create", m.handleCOSCreate)
+	mux.HandleFunc("POST /api/v1/cloud/bizs/{bizID}/cos/buckets/list", m.handleCOSList)
+	mux.HandleFunc("POST /api/v1/cloud/cos/buckets/list", m.handleCOSList)
+	mux.HandleFunc("DELETE /api/v1/cloud/bizs/{bizID}/cos/buckets/delete", m.handleCOSDelete)
+	mux.HandleFunc("DELETE /api/v1/cloud/cos/buckets/delete", m.handleCOSDelete)
+	// CLB 实例接口（用于 CLB 组件 imported 导入纳管 E2E）。
+	mux.HandleFunc("POST /api/v1/cloud/bizs/{bizID}/load_balancers/list", m.handleCLBList)
+	mux.HandleFunc("DELETE /api/v1/cloud/bizs/{bizID}/load_balancers/batch", m.handleCLBBatchDelete)
+	// CLB 策略子资源接口（用于 CLB 监听器与规则策略 E2E）。
+	m.registerCLBPolicyRoutes(mux)
+	// 托管 CLB 创建申请（用于空间级托管 CLB 部署 / 销毁 E2E）。
+	m.registerCLBManagedRoutes(mux)
+	// CVM 主机接口（get_biz_cvm / list_biz_cvm，用于 CVM 组件 imported 导入纳管 E2E）。
+	mux.HandleFunc("POST /api/v1/cloud/bizs/{bizID}/cvms/list", m.handleCVMList)
+	mux.HandleFunc("GET /api/v1/cloud/bizs/{bizID}/cvms/{cvmID}", m.handleCVMGet)
 
 	srv := httptest.NewUnstartedServer(mux)
-	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	ln, err := listenAllInterfaces()
 	if err == nil {
 		srv.Listener.Close()
 		srv.Listener = ln
@@ -64,9 +129,9 @@ func NewMockHCmServer() *MockHCmServer {
 	return m
 }
 
-// URL 返回 mock server 的 base URL
+// URL 返回可供本机 HTTP 客户端直连的 base URL。
 func (m *MockHCmServer) URL() string {
-	return m.Server.URL
+	return loopbackURL(m.Server.URL)
 }
 
 // DockerReachable 报告 server 是否绑定到 0.0.0.0 可供 Docker 访问
@@ -76,6 +141,7 @@ func (m *MockHCmServer) DockerReachable() bool {
 
 // Close 关闭 mock server
 func (m *MockHCmServer) Close() {
+	currentMockHCm.CompareAndSwap(m, nil)
 	m.Server.Close()
 }
 
@@ -107,6 +173,10 @@ func (m *MockHCmServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost && contains(path, "/task/create/recycle/order") {
 		m.handleCreateRecycle(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && contains(path, "/task/findmany/apply/device") {
+		m.handleFindManyDevice(w, r)
 		return
 	}
 	if r.Method == http.MethodPost && contains(path, "/task/findmany/apply") {
@@ -159,6 +229,9 @@ func (m *MockHCmServer) handleApplication(w http.ResponseWriter, r *http.Request
 	}
 	// last segment is the order ID
 	orderIDStr := parts[len(parts)-1]
+	if m.writeCLBApplication(w, orderIDStr) {
+		return
+	}
 	m.mu.RLock()
 	order, ok := m.orders[orderIDStr]
 	m.mu.RUnlock()
@@ -414,7 +487,7 @@ func (m *MockHCmServer) buildDeliveryDetail(order *MockHCmOrder) string {
 	if order.OrderType == "apply" && order.Status == "completed" {
 		detail := map[string]any{
 			"asset_ids": []string{"asset-mock-001", "asset-mock-002"},
-			"ips":       []string{"127.0.0.11", "127.0.0.12"},
+			"ips":       []string{"10.0.0.11", "10.0.0.12"},
 		}
 		b, _ := json.Marshal(detail)
 		return string(b)

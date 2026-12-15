@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 )
@@ -22,9 +24,36 @@ func NewMySQLEnvironmentStore(db *gorm.DB) EnvironmentStore {
 	return &mysqlEnvironmentStore{db: db}
 }
 
+// ErrDuplicateEnvironmentName 表示空间内已有同名且未删除的环境。
+var ErrDuplicateEnvironmentName = errors.New("environment name already exists in space")
+
+// LockSpaceForEnvironmentWrite 用空间行串行化同空间环境创建，保留软删后重用名称的语义。
+func LockSpaceForEnvironmentWrite(ctx context.Context, db *gorm.DB, spaceID string) error {
+	var space model.Space
+	return db.WithContext(ctx).Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("space_id = ?", spaceID).Take(&space).Error
+}
+
 // Create creates a new environment.
 func (s *mysqlEnvironmentStore) Create(ctx context.Context, env *model.Environment) error {
-	return s.db.WithContext(ctx).Create(env).Error
+	if s.db.Name() != "mysql" {
+		return s.db.WithContext(ctx).Create(env).Error
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := LockSpaceForEnvironmentWrite(ctx, tx, env.SpaceID); err != nil {
+			return err
+		}
+		var existing model.Environment
+		err := tx.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("space_id = ? AND name = ?", env.SpaceID, env.Name).Take(&existing).Error
+		if err == nil {
+			return ErrDuplicateEnvironmentName
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		return tx.Create(env).Error
+	})
 }
 
 // Get retrieves an environment by ID.
@@ -72,9 +101,13 @@ func (s *mysqlEnvironmentStore) GetBySpaceAndName(
 	return &env, nil
 }
 
-// Update updates an existing environment.
+// Update 只更新环境元数据，不能用旧快照覆盖任务锁、生命周期状态或部署计数。
 func (s *mysqlEnvironmentStore) Update(ctx context.Context, env *model.Environment) error {
-	return s.db.WithContext(ctx).Save(env).Error
+	return s.db.WithContext(ctx).Model(&model.Environment{}).Where("id = ?", env.ID).
+		Select("*").
+		Omit("id", "status", "active_tasks", "last_deployed_at", "last_deployed_by", "deploy_count",
+			"archived_at", "archived_by", "created_at", "deleted_at").
+		Updates(env).Error
 }
 
 // Delete soft-deletes an environment by ID.
@@ -136,6 +169,7 @@ func (s *mysqlEnvironmentStore) ListBySpace(
 func (s *mysqlEnvironmentStore) UpdateStatus(ctx context.Context, id uint64, status string) error {
 	return s.db.WithContext(ctx).Model(&model.Environment{}).
 		Where("id = ?", id).
+		Where(s.noActiveTaskCondition()).
 		Update("status", status).Error
 }
 
@@ -232,6 +266,105 @@ func (s *mysqlEnvironmentStore) UpdateDeployedBy(ctx context.Context, id uint64,
 		Update("last_deployed_by", deployedBy).Error
 }
 
+// AcquireActiveTask 原子抢占环境的活跃任务锁，并按调用意图累计部署次数。
+func (s *mysqlEnvironmentStore) AcquireActiveTask(
+	ctx context.Context,
+	envID string,
+	expectedStatus string,
+	runningStatus string,
+	task model.ActiveTask,
+) (bool, error) {
+	var tasks model.ActiveTaskSlice
+	if task.TaskID != "" {
+		tasks = model.ActiveTaskSlice{task}
+	}
+	updates := map[string]any{"status": runningStatus, "active_tasks": tasks, "updated_at": time.Now()}
+	if task.CountDeployment {
+		updates["deploy_count"] = gorm.Expr("COALESCE(deploy_count, 0) + 1")
+		updates["last_deployed_at"] = updates["updated_at"]
+		if task.AcquiredAt != nil {
+			updates["last_deployed_at"] = *task.AcquiredAt
+		}
+	}
+	res := s.activeTaskQuery(ctx, envID, expectedStatus, nil, true).Updates(updates)
+	return res.RowsAffected == 1, res.Error
+}
+
+func (s *mysqlEnvironmentStore) activeTaskQuery(
+	ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask, exactGeneration bool,
+) *gorm.DB {
+	q := s.db.WithContext(ctx).Model(&model.Environment{}).Where("environment_id = ?", envID)
+	if exactGeneration || expectedStatus != "" {
+		q = q.Where("status = ?", expectedStatus)
+	}
+	if expected == nil {
+		return q.Where(s.noActiveTaskCondition())
+	}
+	var acquiredAt string
+	if expected.AcquiredAt != nil {
+		acquiredAt = expected.AcquiredAt.Format(time.RFC3339Nano)
+	}
+	if s.db.Name() == "sqlite" {
+		cond := `SELECT 1 FROM json_each(NULLIF(active_tasks, '')) WHERE json_extract(value, '$.task_id') = ?`
+		if exactGeneration {
+			return q.Where("EXISTS ("+cond+" AND COALESCE(json_extract(value, '$.acquired_at'), '') = ?)",
+				expected.TaskID, acquiredAt)
+		}
+		return q.Where("EXISTS ("+cond+")", expected.TaskID)
+	}
+	if exactGeneration && expected.AcquiredAt != nil {
+		return q.Where("JSON_CONTAINS(active_tasks, JSON_OBJECT('task_id', ?, 'acquired_at', ?))",
+			expected.TaskID, acquiredAt)
+	}
+	q = q.Where("JSON_CONTAINS(active_tasks, JSON_OBJECT('task_id', ?))", expected.TaskID)
+	if exactGeneration {
+		q = q.Where("NOT JSON_CONTAINS_PATH(active_tasks, 'one', '$[*].acquired_at')")
+	}
+	return q
+}
+
+func (s *mysqlEnvironmentStore) noActiveTaskCondition() string {
+	if s.db.Name() == "sqlite" {
+		return "(active_tasks IS NULL OR CAST(active_tasks AS TEXT) IN ('', 'null', '[]'))"
+	}
+	return "(active_tasks IS NULL OR JSON_TYPE(active_tasks) = 'NULL' OR JSON_LENGTH(active_tasks) = 0)"
+}
+
+// ReleaseActiveTask 仅当 active_tasks 包含指定 taskID 时清空锁并回滚环境状态为 fallbackStatus。
+func (s *mysqlEnvironmentStore) ReleaseActiveTask(
+	ctx context.Context,
+	envID string,
+	taskID string,
+	fallbackStatus string,
+) error {
+	return s.activeTaskQuery(ctx, envID, "", &model.ActiveTask{TaskID: taskID}, false).
+		Updates(map[string]any{"status": fallbackStatus, "active_tasks": nil}).Error
+}
+
+func (s *mysqlEnvironmentStore) TransitionActiveTask(
+	ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask,
+	nextStatus string, next model.ActiveTaskSlice,
+) (bool, error) {
+	res := s.activeTaskQuery(ctx, envID, expectedStatus, expected, true).
+		Updates(map[string]any{"status": nextStatus, "active_tasks": next})
+	return res.RowsAffected == 1, res.Error
+}
+
+func (s *mysqlEnvironmentStore) DeleteWithActiveTask(
+	ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask,
+) (bool, error) {
+	res := s.activeTaskQuery(ctx, envID, expectedStatus, expected, true).Delete(&model.Environment{})
+	return res.RowsAffected == 1, res.Error
+}
+
+func (s *mysqlEnvironmentStore) UpdateArchiveStatus(
+	ctx context.Context, env *model.Environment, expectedStatus string,
+) (bool, error) {
+	res := s.activeTaskQuery(ctx, env.EnvironmentID, expectedStatus, nil, true).
+		Updates(map[string]any{"status": env.Status, "archived_at": env.ArchivedAt, "archived_by": env.ArchivedBy})
+	return res.RowsAffected == 1, res.Error
+}
+
 // mysqlEnvironmentTemplateStore implements EnvironmentTemplateStore using MySQL.
 type mysqlEnvironmentTemplateStore struct {
 	db *gorm.DB
@@ -278,7 +411,9 @@ func (s *mysqlEnvironmentTemplateStore) GetByTemplateID(
 
 // Update updates an existing template.
 func (s *mysqlEnvironmentTemplateStore) Update(ctx context.Context, template *model.EnvironmentTemplate) error {
-	return s.db.WithContext(ctx).Save(template).Error
+	return s.db.WithContext(ctx).Model(&model.EnvironmentTemplate{}).Where("id = ?", template.ID).
+		Select("name", "display_name", "description", "version", "status", "enabled", "manifest_yaml", "component_count",
+			"variables", "updated_by", "updated_at").Updates(template).Error
 }
 
 // Delete soft-deletes a template by ID.
@@ -299,6 +434,15 @@ func (s *mysqlEnvironmentTemplateStore) List(
 	var total int64
 
 	query := s.db.WithContext(ctx).Model(&model.EnvironmentTemplate{})
+	if opts.ManifestOnly {
+		query = query.Where("manifest_yaml <> ''")
+	}
+	if opts.Keyword != "" {
+		escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(opts.Keyword)
+		pattern := "%" + escaped + "%"
+		query = query.Where("(name LIKE ? ESCAPE '!' OR display_name LIKE ? ESCAPE '!' OR description LIKE ? ESCAPE '!')",
+			pattern, pattern, pattern)
+	}
 
 	for key, value := range opts.Filters {
 		query = query.Where(fmt.Sprintf("%s = ?", key), value)

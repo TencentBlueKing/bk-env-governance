@@ -80,7 +80,8 @@ func TestTemplate_ShouldHaveCorrectMetadata(t *testing.T) {
 	assert.Equal(t, "Etcd 集群", tmpl.DisplayName)
 	assert.Equal(t, string(types.ComponentTypeEtcd), tmpl.ComponentType)
 	assert.Equal(t, plugin.CategoryMiddleware, tmpl.Category)
-	assert.Equal(t, "v1.0.3", tmpl.Version)
+	assert.Equal(t, "v1.0.4", tmpl.Version)
+	assert.Equal(t, "component", tmpl.Layer)
 }
 
 func TestTemplate_ShouldHaveNoTypeDependencies(t *testing.T) {

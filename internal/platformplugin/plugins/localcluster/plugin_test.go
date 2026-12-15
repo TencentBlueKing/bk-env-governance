@@ -36,6 +36,8 @@ func TestTemplate(t *testing.T) {
 	assert.Equal(t, "cluster", tmpl.Name)
 	assert.Equal(t, "local", tmpl.Provider)
 	assert.Equal(t, "cluster", tmpl.ComponentType)
+	assert.Equal(t, "resource", tmpl.Layer)
+	assert.Equal(t, "v1.0.5", tmpl.Version)
 
 	// imported 实例类型
 	imported, ok := tmpl.InstanceTypes["imported"]

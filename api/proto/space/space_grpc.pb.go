@@ -20,16 +20,22 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SpaceService_CreateSpace_FullMethodName        = "/space.SpaceService/CreateSpace"
-	SpaceService_GetSpace_FullMethodName           = "/space.SpaceService/GetSpace"
-	SpaceService_UpdateSpace_FullMethodName        = "/space.SpaceService/UpdateSpace"
-	SpaceService_DeleteSpace_FullMethodName        = "/space.SpaceService/DeleteSpace"
-	SpaceService_ListSpaces_FullMethodName         = "/space.SpaceService/ListSpaces"
-	SpaceService_EnableSpace_FullMethodName        = "/space.SpaceService/EnableSpace"
-	SpaceService_DisableSpace_FullMethodName       = "/space.SpaceService/DisableSpace"
-	SpaceService_UpdateSpaceQuota_FullMethodName   = "/space.SpaceService/UpdateSpaceQuota"
-	SpaceService_GetSpaceStatistics_FullMethodName = "/space.SpaceService/GetSpaceStatistics"
-	SpaceService_CheckSpaceQuota_FullMethodName    = "/space.SpaceService/CheckSpaceQuota"
+	SpaceService_CreateSpace_FullMethodName               = "/space.SpaceService/CreateSpace"
+	SpaceService_GetSpace_FullMethodName                  = "/space.SpaceService/GetSpace"
+	SpaceService_UpdateSpace_FullMethodName               = "/space.SpaceService/UpdateSpace"
+	SpaceService_DeleteSpace_FullMethodName               = "/space.SpaceService/DeleteSpace"
+	SpaceService_ListSpaces_FullMethodName                = "/space.SpaceService/ListSpaces"
+	SpaceService_EnableSpace_FullMethodName               = "/space.SpaceService/EnableSpace"
+	SpaceService_DisableSpace_FullMethodName              = "/space.SpaceService/DisableSpace"
+	SpaceService_UpdateSpaceQuota_FullMethodName          = "/space.SpaceService/UpdateSpaceQuota"
+	SpaceService_GetSpaceStatistics_FullMethodName        = "/space.SpaceService/GetSpaceStatistics"
+	SpaceService_CheckSpaceQuota_FullMethodName           = "/space.SpaceService/CheckSpaceQuota"
+	SpaceService_ListAuthorizedBcsProjects_FullMethodName = "/space.SpaceService/ListAuthorizedBcsProjects"
+	SpaceService_SearchBkccBusinesses_FullMethodName      = "/space.SpaceService/SearchBkccBusinesses"
+	SpaceService_GetSpaceNumbering_FullMethodName         = "/space.SpaceService/GetSpaceNumbering"
+	SpaceService_UpdateSpaceNumbering_FullMethodName      = "/space.SpaceService/UpdateSpaceNumbering"
+	SpaceService_CreateSpaceNumberRange_FullMethodName    = "/space.SpaceService/CreateSpaceNumberRange"
+	SpaceService_UpdateSpaceNumberRange_FullMethodName    = "/space.SpaceService/UpdateSpaceNumberRange"
 )
 
 // SpaceServiceClient is the client API for SpaceService service.
@@ -58,6 +64,18 @@ type SpaceServiceClient interface {
 	GetSpaceStatistics(ctx context.Context, in *GetSpaceStatisticsRequest, opts ...grpc.CallOption) (*GetSpaceStatisticsResponse, error)
 	// 校验空间配额
 	CheckSpaceQuota(ctx context.Context, in *CheckSpaceQuotaRequest, opts ...grpc.CallOption) (*CheckSpaceQuotaResponse, error)
+	// 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目（创建空间 / 补绑用，不依赖 spaceId）
+	ListAuthorizedBcsProjects(ctx context.Context, in *ListAuthorizedBcsProjectsRequest, opts ...grpc.CallOption) (*ListAuthorizedBcsProjectsResponse, error)
+	// 搜索当前用户有权限的蓝鲸 CC 业务（创建空间选业务用，不依赖 spaceId）
+	SearchBkccBusinesses(ctx context.Context, in *SearchBkccBusinessesRequest, opts ...grpc.CallOption) (*SearchBkccBusinessesResponse, error)
+	// 查询空间环境编号配置、号段列表与容量汇总（空间成员可读）
+	GetSpaceNumbering(ctx context.Context, in *GetSpaceNumberingRequest, opts ...grpc.CallOption) (*GetSpaceNumberingResponse, error)
+	// 更新空间环境编号开关、单环境上限与外部系统范围说明（仅平台管理员）
+	UpdateSpaceNumbering(ctx context.Context, in *UpdateSpaceNumberingRequest, opts ...grpc.CallOption) (*UpdateSpaceNumberingResponse, error)
+	// 在空间下追加新的专用环境号段（仅平台管理员）
+	CreateSpaceNumberRange(ctx context.Context, in *CreateSpaceNumberRangeRequest, opts ...grpc.CallOption) (*CreateSpaceNumberRangeResponse, error)
+	// 暂停或恢复空间下的指定号段（仅平台管理员）
+	UpdateSpaceNumberRange(ctx context.Context, in *UpdateSpaceNumberRangeRequest, opts ...grpc.CallOption) (*UpdateSpaceNumberRangeResponse, error)
 }
 
 type spaceServiceClient struct {
@@ -168,6 +186,66 @@ func (c *spaceServiceClient) CheckSpaceQuota(ctx context.Context, in *CheckSpace
 	return out, nil
 }
 
+func (c *spaceServiceClient) ListAuthorizedBcsProjects(ctx context.Context, in *ListAuthorizedBcsProjectsRequest, opts ...grpc.CallOption) (*ListAuthorizedBcsProjectsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAuthorizedBcsProjectsResponse)
+	err := c.cc.Invoke(ctx, SpaceService_ListAuthorizedBcsProjects_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceServiceClient) SearchBkccBusinesses(ctx context.Context, in *SearchBkccBusinessesRequest, opts ...grpc.CallOption) (*SearchBkccBusinessesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchBkccBusinessesResponse)
+	err := c.cc.Invoke(ctx, SpaceService_SearchBkccBusinesses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceServiceClient) GetSpaceNumbering(ctx context.Context, in *GetSpaceNumberingRequest, opts ...grpc.CallOption) (*GetSpaceNumberingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSpaceNumberingResponse)
+	err := c.cc.Invoke(ctx, SpaceService_GetSpaceNumbering_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceServiceClient) UpdateSpaceNumbering(ctx context.Context, in *UpdateSpaceNumberingRequest, opts ...grpc.CallOption) (*UpdateSpaceNumberingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateSpaceNumberingResponse)
+	err := c.cc.Invoke(ctx, SpaceService_UpdateSpaceNumbering_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceServiceClient) CreateSpaceNumberRange(ctx context.Context, in *CreateSpaceNumberRangeRequest, opts ...grpc.CallOption) (*CreateSpaceNumberRangeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateSpaceNumberRangeResponse)
+	err := c.cc.Invoke(ctx, SpaceService_CreateSpaceNumberRange_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceServiceClient) UpdateSpaceNumberRange(ctx context.Context, in *UpdateSpaceNumberRangeRequest, opts ...grpc.CallOption) (*UpdateSpaceNumberRangeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateSpaceNumberRangeResponse)
+	err := c.cc.Invoke(ctx, SpaceService_UpdateSpaceNumberRange_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SpaceServiceServer is the server API for SpaceService service.
 // All implementations must embed UnimplementedSpaceServiceServer
 // for forward compatibility.
@@ -194,6 +272,18 @@ type SpaceServiceServer interface {
 	GetSpaceStatistics(context.Context, *GetSpaceStatisticsRequest) (*GetSpaceStatisticsResponse, error)
 	// 校验空间配额
 	CheckSpaceQuota(context.Context, *CheckSpaceQuotaRequest) (*CheckSpaceQuotaResponse, error)
+	// 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目（创建空间 / 补绑用，不依赖 spaceId）
+	ListAuthorizedBcsProjects(context.Context, *ListAuthorizedBcsProjectsRequest) (*ListAuthorizedBcsProjectsResponse, error)
+	// 搜索当前用户有权限的蓝鲸 CC 业务（创建空间选业务用，不依赖 spaceId）
+	SearchBkccBusinesses(context.Context, *SearchBkccBusinessesRequest) (*SearchBkccBusinessesResponse, error)
+	// 查询空间环境编号配置、号段列表与容量汇总（空间成员可读）
+	GetSpaceNumbering(context.Context, *GetSpaceNumberingRequest) (*GetSpaceNumberingResponse, error)
+	// 更新空间环境编号开关、单环境上限与外部系统范围说明（仅平台管理员）
+	UpdateSpaceNumbering(context.Context, *UpdateSpaceNumberingRequest) (*UpdateSpaceNumberingResponse, error)
+	// 在空间下追加新的专用环境号段（仅平台管理员）
+	CreateSpaceNumberRange(context.Context, *CreateSpaceNumberRangeRequest) (*CreateSpaceNumberRangeResponse, error)
+	// 暂停或恢复空间下的指定号段（仅平台管理员）
+	UpdateSpaceNumberRange(context.Context, *UpdateSpaceNumberRangeRequest) (*UpdateSpaceNumberRangeResponse, error)
 	mustEmbedUnimplementedSpaceServiceServer()
 }
 
@@ -233,6 +323,24 @@ func (UnimplementedSpaceServiceServer) GetSpaceStatistics(context.Context, *GetS
 }
 func (UnimplementedSpaceServiceServer) CheckSpaceQuota(context.Context, *CheckSpaceQuotaRequest) (*CheckSpaceQuotaResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckSpaceQuota not implemented")
+}
+func (UnimplementedSpaceServiceServer) ListAuthorizedBcsProjects(context.Context, *ListAuthorizedBcsProjectsRequest) (*ListAuthorizedBcsProjectsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAuthorizedBcsProjects not implemented")
+}
+func (UnimplementedSpaceServiceServer) SearchBkccBusinesses(context.Context, *SearchBkccBusinessesRequest) (*SearchBkccBusinessesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SearchBkccBusinesses not implemented")
+}
+func (UnimplementedSpaceServiceServer) GetSpaceNumbering(context.Context, *GetSpaceNumberingRequest) (*GetSpaceNumberingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSpaceNumbering not implemented")
+}
+func (UnimplementedSpaceServiceServer) UpdateSpaceNumbering(context.Context, *UpdateSpaceNumberingRequest) (*UpdateSpaceNumberingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateSpaceNumbering not implemented")
+}
+func (UnimplementedSpaceServiceServer) CreateSpaceNumberRange(context.Context, *CreateSpaceNumberRangeRequest) (*CreateSpaceNumberRangeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateSpaceNumberRange not implemented")
+}
+func (UnimplementedSpaceServiceServer) UpdateSpaceNumberRange(context.Context, *UpdateSpaceNumberRangeRequest) (*UpdateSpaceNumberRangeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateSpaceNumberRange not implemented")
 }
 func (UnimplementedSpaceServiceServer) mustEmbedUnimplementedSpaceServiceServer() {}
 func (UnimplementedSpaceServiceServer) testEmbeddedByValue()                      {}
@@ -435,6 +543,114 @@ func _SpaceService_CheckSpaceQuota_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SpaceService_ListAuthorizedBcsProjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAuthorizedBcsProjectsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SpaceServiceServer).ListAuthorizedBcsProjects(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SpaceService_ListAuthorizedBcsProjects_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SpaceServiceServer).ListAuthorizedBcsProjects(ctx, req.(*ListAuthorizedBcsProjectsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SpaceService_SearchBkccBusinesses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchBkccBusinessesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SpaceServiceServer).SearchBkccBusinesses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SpaceService_SearchBkccBusinesses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SpaceServiceServer).SearchBkccBusinesses(ctx, req.(*SearchBkccBusinessesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SpaceService_GetSpaceNumbering_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSpaceNumberingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SpaceServiceServer).GetSpaceNumbering(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SpaceService_GetSpaceNumbering_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SpaceServiceServer).GetSpaceNumbering(ctx, req.(*GetSpaceNumberingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SpaceService_UpdateSpaceNumbering_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateSpaceNumberingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SpaceServiceServer).UpdateSpaceNumbering(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SpaceService_UpdateSpaceNumbering_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SpaceServiceServer).UpdateSpaceNumbering(ctx, req.(*UpdateSpaceNumberingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SpaceService_CreateSpaceNumberRange_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSpaceNumberRangeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SpaceServiceServer).CreateSpaceNumberRange(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SpaceService_CreateSpaceNumberRange_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SpaceServiceServer).CreateSpaceNumberRange(ctx, req.(*CreateSpaceNumberRangeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SpaceService_UpdateSpaceNumberRange_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateSpaceNumberRangeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SpaceServiceServer).UpdateSpaceNumberRange(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SpaceService_UpdateSpaceNumberRange_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SpaceServiceServer).UpdateSpaceNumberRange(ctx, req.(*UpdateSpaceNumberRangeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SpaceService_ServiceDesc is the grpc.ServiceDesc for SpaceService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -481,6 +697,30 @@ var SpaceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckSpaceQuota",
 			Handler:    _SpaceService_CheckSpaceQuota_Handler,
+		},
+		{
+			MethodName: "ListAuthorizedBcsProjects",
+			Handler:    _SpaceService_ListAuthorizedBcsProjects_Handler,
+		},
+		{
+			MethodName: "SearchBkccBusinesses",
+			Handler:    _SpaceService_SearchBkccBusinesses_Handler,
+		},
+		{
+			MethodName: "GetSpaceNumbering",
+			Handler:    _SpaceService_GetSpaceNumbering_Handler,
+		},
+		{
+			MethodName: "UpdateSpaceNumbering",
+			Handler:    _SpaceService_UpdateSpaceNumbering_Handler,
+		},
+		{
+			MethodName: "CreateSpaceNumberRange",
+			Handler:    _SpaceService_CreateSpaceNumberRange_Handler,
+		},
+		{
+			MethodName: "UpdateSpaceNumberRange",
+			Handler:    _SpaceService_UpdateSpaceNumberRange_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

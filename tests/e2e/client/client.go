@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/Tencent/bk-env-governance/pkg/middleware"
 )
 
 const defaultTimeout = 15 * time.Second
@@ -18,8 +20,14 @@ type Client struct {
 	BaseURL    string
 	HTTPClient *http.Client
 	UserID     string
-	// BearerToken is sent as "Authorization: Bearer <token>" when non-empty (E2E security tests).
+	// BearerToken is sent as "Authorization: Bearer <token>" when non-empty.
+	// JWT 只证明平台身份，不携带蓝鲸用户态凭证。
 	BearerToken string
+	// PassthroughJSON 作为 X-Bkenvapi-Authorization 发送。
+	PassthroughJSON string
+	// BkUID / BkTicket 走 Cookie 登录；新建 BCS 等需要用户态网关凭证的用例用这条路径。
+	BkUID    string
+	BkTicket string
 
 	Space       *SpaceClient
 	Environment *EnvironmentClient
@@ -31,11 +39,14 @@ type Client struct {
 	Credential  *CredentialClient
 	Audit       *AuditClient
 	Plugin      *PluginClient
+	ConfigSet   *ConfigSetClient
+	SaaS        *SaaSClient
 }
 
 // Response represents an HTTP response with decoded JSON.
 type Response struct {
 	StatusCode int
+	Headers    http.Header
 	Body       []byte
 	JSON       map[string]interface{}
 }
@@ -59,6 +70,8 @@ func New(baseURL string) *Client {
 	c.Credential = &CredentialClient{client: c}
 	c.Audit = &AuditClient{client: c}
 	c.Plugin = &PluginClient{client: c}
+	c.ConfigSet = &ConfigSetClient{client: c}
+	c.SaaS = &SaaSClient{client: c}
 	return c
 }
 
@@ -67,6 +80,9 @@ func (c *Client) WithUser(userID string) *Client {
 	clone := *c
 	clone.UserID = userID
 	clone.BearerToken = c.BearerToken
+	clone.PassthroughJSON = c.PassthroughJSON
+	clone.BkUID = c.BkUID
+	clone.BkTicket = c.BkTicket
 	clone.Space = &SpaceClient{client: &clone}
 	clone.Environment = &EnvironmentClient{client: &clone}
 	clone.Component = &ComponentClient{client: &clone}
@@ -77,6 +93,8 @@ func (c *Client) WithUser(userID string) *Client {
 	clone.Credential = &CredentialClient{client: &clone}
 	clone.Audit = &AuditClient{client: &clone}
 	clone.Plugin = &PluginClient{client: &clone}
+	clone.ConfigSet = &ConfigSetClient{client: &clone}
+	clone.SaaS = &SaaSClient{client: &clone}
 	return &clone
 }
 
@@ -104,6 +122,15 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, body any) (*Re
 	if c.BearerToken != "" {
 		req.Header.Set("Authorization", "Bearer "+c.BearerToken)
 	}
+	if c.PassthroughJSON != "" {
+		req.Header.Set(middleware.HeaderBkenvAPIAuthorization, c.PassthroughJSON)
+	}
+	if c.BkUID != "" {
+		req.AddCookie(&http.Cookie{Name: "bk_uid", Value: c.BkUID})
+	}
+	if c.BkTicket != "" {
+		req.AddCookie(&http.Cookie{Name: "bk_ticket", Value: c.BkTicket})
+	}
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
@@ -118,6 +145,7 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, body any) (*Re
 
 	response := &Response{
 		StatusCode: resp.StatusCode,
+		Headers:    resp.Header.Clone(),
 		Body:       bodyBytes,
 	}
 

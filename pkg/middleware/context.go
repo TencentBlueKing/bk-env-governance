@@ -4,7 +4,7 @@ package middleware
 import (
 	"context"
 
-	"github.com/Tencent/bk-env-governance/pkg/component/bklogin"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bklogin"
 )
 
 type contextKey string

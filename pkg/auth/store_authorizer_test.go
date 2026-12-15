@@ -9,7 +9,58 @@ import (
 	memberstore "github.com/Tencent/bk-env-governance/pkg/store/member"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	spacestore "github.com/Tencent/bk-env-governance/pkg/store/space"
+	"github.com/stretchr/testify/require"
 )
+
+func TestDefaultPermissionsApplyEnvironmentUsesOnlySpaceEnvCreate(t *testing.T) {
+	t.Parallel()
+	permission, ok := DefaultPermissions()["EnvironmentService.ApplyEnvironment"]
+	require.True(t, ok)
+	require.Equal(t, PermEnvCreate, permission.Permission)
+	require.Equal(t, "space", permission.ResourceType)
+}
+
+func TestDefaultPermissionsListBcsProjectsUsesSpaceEnvCreate(t *testing.T) {
+	t.Parallel()
+	permission, ok := DefaultPermissions()["EnvironmentService.ListBcsProjects"]
+	require.True(t, ok)
+	require.Equal(t, PermEnvCreate, permission.Permission)
+	require.Equal(t, "space", permission.ResourceType)
+}
+
+func TestDefaultSkipMethodsIncludesListAuthorizedBcsProjects(t *testing.T) {
+	t.Parallel()
+	require.True(t, DefaultSkipMethods()["SpaceService.ListAuthorizedBcsProjects"])
+}
+
+func TestDefaultSkipMethodsIncludesSearchBkccBusinesses(t *testing.T) {
+	t.Parallel()
+	require.True(t, DefaultSkipMethods()["SpaceService.SearchBkccBusinesses"])
+}
+
+func TestDefaultPermissionsDestroyEnvironmentUsesSpaceEnvDelete(t *testing.T) {
+	t.Parallel()
+	permission, ok := DefaultPermissions()["EnvironmentService.DestroyEnvironment"]
+	require.True(t, ok)
+	require.Equal(t, PermEnvDelete, permission.Permission)
+	require.Equal(t, "space", permission.ResourceType)
+}
+
+func TestDefaultPermissionsExecuteActionUsesSpaceComponentOperate(t *testing.T) {
+	t.Parallel()
+	permission, ok := DefaultPermissions()["ComponentService.ExecuteAction"]
+	require.True(t, ok)
+	require.Equal(t, PermComponentOperate, permission.Permission)
+	require.Equal(t, "space", permission.ResourceType)
+}
+
+func TestDefaultPermissionsDeploySpaceScopedComponentUsesSpaceUpdate(t *testing.T) {
+	t.Parallel()
+	permission, ok := DefaultPermissions()["ComponentService.DeploySpaceScopedComponent"]
+	require.True(t, ok)
+	require.Equal(t, PermSpaceUpdate, permission.Permission)
+	require.Equal(t, "space", permission.ResourceType)
+}
 
 type stubMemberStore struct {
 	members map[string]*model.Member // key: "spaceID:userID"

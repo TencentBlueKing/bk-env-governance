@@ -23,6 +23,9 @@ type EnvironmentScoped interface {
 type MethodPermission struct {
 	Permission   string // required permission, e.g. "env:deploy"
 	ResourceType string // "space" or "environment"
+	// AllowServiceCall 放行无用户身份的内部服务调用；网关会拒绝未认证请求，
+	// 因此无身份请求只可能来自内网服务。带用户身份时仍按 Permission 校验。
+	AllowServiceCall bool
 }
 
 // AuthWrapper returns a go-micro HandlerWrapper that performs authorization
@@ -52,6 +55,9 @@ func AuthWrapper(
 
 			userID := GetUserID(ctx)
 			if userID == "" {
+				if perm.AllowServiceCall {
+					return next(ctx, req, rsp)
+				}
 				return status.Error(codes.Unauthenticated, ErrUnauthenticated.Error())
 			}
 

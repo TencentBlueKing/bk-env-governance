@@ -19,6 +19,7 @@ import (
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
 	platformplugin "github.com/Tencent/bk-env-governance/internal/platformplugin"
+	pluginconfig "github.com/Tencent/bk-env-governance/internal/platformplugin/config"
 	pluginregistry "github.com/Tencent/bk-env-governance/internal/platformplugin/plugin"
 	etcdplugin "github.com/Tencent/bk-env-governance/internal/platformplugin/plugins/etcd"
 )
@@ -45,8 +46,8 @@ func newEtcdHandlerWithFakeClient(t testctx.T, objs ...runtime.Object) (*platfor
 	factory := &fakeK8SClientFactory{client: client}
 	pluginregistry.Register(etcdplugin.New(factory, zap.NewNop()))
 
-	handler := platformplugin.NewHandler(&platformplugin.Config{
-		Plugin: platformplugin.PluginInfoConfig{
+	handler := platformplugin.NewHandler(&pluginconfig.Config{
+		Plugin: pluginconfig.PluginInfoConfig{
 			Name:    "platform-plugin",
 			Type:    "custom",
 			Version: "v1.0.0",

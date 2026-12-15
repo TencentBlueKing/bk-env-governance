@@ -4,6 +4,7 @@ package component_templates
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -134,4 +135,90 @@ func first(values []string) string {
 		return ""
 	}
 	return values[0]
+}
+
+func TestDescribeComponentTemplateHooks(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	requestCount := 0
+	var paths []string
+	var hookQuery map[string][]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "lifecycle-hook-templates") {
+			hookQuery = r.URL.Query()
+			_, _ = w.Write([]byte(`{"data":{"templates":[{"name":"http-hook","supportedEvents":["afterCreate"],"inputSchema":{"type":"object","properties":{"url":{"type":"string"}}}}]}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"template":{"templateId":"tpl-1","name":"mysql","componentType":"mysql","displayName":"MySQL"}}}`))
+	}))
+	defer server.Close()
+
+	cmd := newDescribeCmd()
+	testutil.AddGlobalFlags(cmd)
+	require.NoError(t, cmd.Flags().Set("server", server.URL))
+	require.NoError(t, cmd.Flags().Set("space", "space-1"))
+	stdout, _, err := testutil.ExecuteCommand(t, cmd, []string{"tpl-1"}, "")
+	require.NoError(t, err)
+	require.Equal(t, 2, requestCount)
+	require.Contains(t, paths[1], "/api/v1/spaces/space-1/lifecycle-hook-templates")
+	require.Equal(t, "mysql", first(hookQuery["componentType"]))
+	require.Contains(t, stdout, "Available Lifecycle Hook Templates")
+	require.Contains(t, stdout, "http-hook")
+	require.Contains(t, stdout, "inputSchema")
+
+	cmdJSON := newDescribeCmd()
+	testutil.AddGlobalFlags(cmdJSON)
+	require.NoError(t, cmdJSON.Flags().Set("server", server.URL))
+	require.NoError(t, cmdJSON.Flags().Set("space", "space-1"))
+	require.NoError(t, cmdJSON.Flags().Set("output", "json"))
+	stdout, _, err = testutil.ExecuteCommand(t, cmdJSON, []string{"tpl-1"}, "")
+	require.NoError(t, err)
+	require.Contains(t, stdout, "lifecycleHookTemplates")
+	require.Contains(t, stdout, "inputSchema")
+}
+
+func TestDescribeComponentTemplateHookFallback(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	// none
+	serverNone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "lifecycle-hook-templates") {
+			_, _ = w.Write([]byte(`{"data":{"templates":[]}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"template":{"templateId":"tpl-1","name":"mysql","componentType":"mysql"}}}`))
+	}))
+	defer serverNone.Close()
+	cmd := newDescribeCmd()
+	testutil.AddGlobalFlags(cmd)
+	require.NoError(t, cmd.Flags().Set("server", serverNone.URL))
+	require.NoError(t, cmd.Flags().Set("space", "space-1"))
+	stdout, _, err := testutil.ExecuteCommand(t, cmd, []string{"tpl-1"}, "")
+	require.NoError(t, err)
+	require.Contains(t, stdout, "<none>")
+
+	// unknown + warning
+	serverFail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "lifecycle-hook-templates") {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":{"code":"INTERNAL","message":"token=ct-fail-token-canary"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"template":{"templateId":"tpl-1","name":"mysql","componentType":"mysql","displayName":"MySQL"}}}`))
+	}))
+	defer serverFail.Close()
+	cmd2 := newDescribeCmd()
+	testutil.AddGlobalFlags(cmd2)
+	require.NoError(t, cmd2.Flags().Set("server", serverFail.URL))
+	require.NoError(t, cmd2.Flags().Set("space", "space-1"))
+	stdout, stderr, err := testutil.ExecuteCommand(t, cmd2, []string{"tpl-1"}, "")
+	require.NoError(t, err)
+	require.Contains(t, stdout, "<unknown>")
+	require.Contains(t, stdout, "MySQL")
+	require.Contains(t, stderr, "Warning:")
+	require.NotContains(t, stderr, "ct-fail-token-canary")
 }

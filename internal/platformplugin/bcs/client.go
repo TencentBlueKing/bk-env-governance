@@ -17,6 +17,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/Tencent/bk-env-governance/pkg/httplog"
 )
 
 // Client BCS API 客户端接口
@@ -201,10 +203,10 @@ func newClient(cfg *Config, logger *zap.Logger) *bcsClient {
 
 	return &bcsClient{
 		config: cfg,
-		httpClient: &http.Client{
+		httpClient: httplog.WrapHTTPClient(&http.Client{
 			Timeout:   cfg.Timeout,
 			Transport: transport,
-		},
+		}, "bcs", logger),
 		logger: logger,
 	}
 }

@@ -1,0 +1,133 @@
+openapi: 3.0.3
+info:
+  title: 沙箱实例文件
+  version: 1.0.0
+  description: 路径均相对于实例中的 /data/home/user00。上传和下载的文件最大为 32 MiB。
+x-parameters:
+  - &space {name: spaceId, in: path, required: true, schema: {type: string}}
+  - &env {name: environmentId, in: path, required: true, schema: {type: string}}
+  - &comp {name: componentId, in: path, required: true, schema: {type: string}}
+  - &instance {name: instanceId, in: path, required: true, schema: {type: string}}
+  - &path {name: path, in: query, required: true, schema: {type: string}}
+x-resource: &resource
+  isPublic: false
+  allowApplyPermission: false
+  matchSubpath: false
+  enableWebsocket: false
+  pluginConfigs: []
+  authConfig: {userVerifiedRequired: true, appVerifiedRequired: true, resourcePermissionRequired: true}
+paths:
+  /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/list:
+    get:
+      operationId: sandbox_files_list
+      description: 分页列出目录中的条目。省略路径时列出根目录。
+      parameters:
+        - *space
+        - *env
+        - *comp
+        - *instance
+        - {name: path, in: query, schema: {type: string}}
+        - {name: search, in: query, schema: {type: string, maxLength: 255}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: 目录条目和分页信息。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        size: {type: integer, format: int64}
+                        mtime: {type: integer, format: int64, description: Unix 时间戳（秒）}
+                        mode: {type: string, description: 四位八进制权限}
+                        type: {type: string, enum: [file, directory, symlink, other]}
+                  page: {type: integer}
+                  pageSize: {type: integer}
+                  total: {type: integer}
+      x-bk-apigateway-resource:
+        <<: *resource
+        backend: &backend
+          name: default
+          method: get
+          path: /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/list
+          matchSubpath: false
+          timeout: 120
+  /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/preview:
+    get:
+      operationId: sandbox_files_preview
+      description: 读取指定文件的前 256 KiB。
+      parameters: [*space, *env, *comp, *instance, *path]
+      responses:
+        '200': {description: 文本预览, content: {text/plain: {schema: {type: string}}}}
+      x-bk-apigateway-resource:
+        <<: *resource
+        backend:
+          <<: *backend
+          path: /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/preview
+  /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/download:
+    get:
+      operationId: sandbox_files_download
+      description: 下载指定的普通文件。
+      parameters: [*space, *env, *comp, *instance, *path]
+      responses:
+        '200': {description: 文件内容, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        '413': {description: 文件超过大小限制}
+      x-bk-apigateway-resource:
+        <<: *resource
+        backend:
+          <<: *backend
+          path: /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/download
+  /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/checksum:
+    get:
+      operationId: sandbox_files_checksum
+      description: 计算文件校验和。
+      parameters:
+        - *space
+        - *env
+        - *comp
+        - *instance
+        - *path
+        - {name: algorithm, in: query, schema: {type: string, enum: [md5, sha256], default: md5}}
+      responses:
+        '200':
+          description: 使用的算法及小写十六进制校验和。
+          content:
+            application/json:
+              schema: {type: object, properties: {algorithm: {type: string}, digest: {type: string}}}
+      x-bk-apigateway-resource:
+        <<: *resource
+        backend:
+          <<: *backend
+          path: /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/checksum
+  /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/upload:
+    put:
+      operationId: sandbox_files_upload
+      description: 上传文件到指定相对路径。使用分块传输时须传 size，同名文件默认拒绝覆盖。
+      parameters:
+        - *space
+        - *env
+        - *comp
+        - *instance
+        - *path
+        - {name: overwrite, in: query, schema: {type: boolean, default: false}}
+        - {name: size, in: query, description: 完整文件字节数。提供 Content-Length 时两者必须相同。, schema: {type: integer, format: int64, minimum: 0, maximum: 33554432}}
+      requestBody:
+        required: true
+        content: {application/octet-stream: {schema: {type: string, format: binary}}}
+      responses:
+        '204': {description: 上传完成}
+        '409': {description: 同名文件已存在}
+        '413': {description: 文件超过大小限制}
+      x-bk-apigateway-resource:
+        <<: *resource
+        backend:
+          <<: *backend
+          method: put
+          path: /api/v1/spaces/{spaceId}/environments/{environmentId}/components/{componentId}/instances/{instanceId}/files/upload

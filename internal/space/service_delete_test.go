@@ -81,6 +81,8 @@ func TestService_DeleteSpace_WithEnvironments_Rejects(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "dependencies")
+	assert.Contains(t, err.Error(), "2 个环境")
+	assert.NotContains(t, err.Error(), "成员")
 	mockStore.AssertNotCalled(t, "DeleteBySpaceID")
 	mockStore.AssertExpectations(t)
 }
@@ -116,7 +118,7 @@ func TestService_DeleteSpace_WithMembers_Rejects(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "dependencies")
-	assert.Contains(t, err.Error(), "members")
+	assert.Contains(t, err.Error(), "2 个成员")
 	mockStore.AssertNotCalled(t, "DeleteBySpaceID")
 	mockStore.AssertExpectations(t)
 }
@@ -294,7 +296,7 @@ func TestService_DeleteSpace_WithComponentsOnly_Rejects(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "dependencies")
-	assert.Contains(t, err.Error(), "components")
+	assert.Contains(t, err.Error(), "3 个组件")
 	mockStore.AssertNotCalled(t, "DeleteBySpaceID")
 	mockStore.AssertExpectations(t)
 }

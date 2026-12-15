@@ -25,6 +25,7 @@
  */
 import type { Component } from 'vue';
 
+import type { ComponentHookSpec } from '@/api/environmentservice/types';
 import type { Cell, Graph } from '@antv/x6';
 
 export type ComponentStatus =
@@ -49,15 +50,21 @@ export interface ComponentTemplate {
   defaultConfig: Record<string, unknown>;
   description: string;
   displayName: string;
+  /** 是否启用，停用模板不作为新建入口 */
+  enabled?: boolean;
   icon: string;
   id: string;
   inputs: InputField[];
   inputSchema: JSONSchema;
   instanceTypes?: InstanceTypeOption[];
+  /** 模板声明的展示层级，缺失时不按类别推断。 */
+  layer?: string;
   name: string;
   outputs: OutputField[];
   outputSchema?: JSONSchema;
   provider?: string;
+  /** 模板状态（published/deprecated），deprecated 不作为新建入口 */
+  status?: string;
   type: string;
 }
 
@@ -105,6 +112,8 @@ export interface DagEdge {
   id: string;
   lineStyle: 'dashed' | 'solid';
   mappings: OutputMapping[];
+  /** 只读拓扑的声明关系，不等同于必需 / 可选依赖。 */
+  relationType?: 'carrier' | 'reference';
   source: string;
   sourcePort?: string;
   target: string;
@@ -120,6 +129,7 @@ export interface DagEditorCache {
   formatVersion?: number;
   lastModified: number;
   nodes: DagNode[];
+  recycledNodes?: DagNode[];
   spaceId: string;
   version: number;
   viewport: ViewportState;
@@ -186,27 +196,48 @@ export interface DagNodeMetadata {
   componentTypeRaw?: string;
   configStatus?: { filled: number; hasSelectionGap?: boolean; total: number };
   createCommitted?: boolean;
+  /**
+   * 自定义属性键值对（undefined 表示「从未加载或从未编辑」，与空对象语义不同）。
+   * - undefined：节点未打开过属性区块，SaveCanvas 时省略该字段，不清空服务端已有属性
+   * - {}：用户主动清空了所有属性
+   */
+  customAttributes?: Record<string, string>;
   /** @deprecated 依赖提示监控文案已废弃，不再写入 */
   dependencyMonitorSignature?: string;
   /** @deprecated 依赖提示监控文案已废弃，不再写入 */
   dependencyMonitorText?: string;
   desired_config?: Record<string, unknown>;
   desiredConfig?: Record<string, unknown>;
+  /** 指向空间公共组件的外部依赖（画布不可表达，保存时原样回传） */
+  externalDependencies?: { componentId?: string; componentRef?: string; isRequired?: boolean }[];
   hasConfigUpdates?: boolean;
   hasPendingChanges?: boolean;
+  /** 生命周期 Hook 配置（本地草稿，随 SaveCanvas 提交） */
+  hooks?: ComponentHookSpec[];
+  /**
+   * 用户是否已在配置表单中确认过名称/显示名称。
+   * 首次从面板拖入时为 false，表单用建议值作 placeholder 而不预填。
+   */
+  identityConfirmed?: boolean;
   input_config?: Record<string, unknown>;
   inputConfig?: Record<string, unknown>;
   /** 组件实例名称（用于变量引用表达式，如 {{ .bkenv-test.host }}） */
   instanceName?: string;
   /** @deprecated 当前未写入，保留只读兼容 */
   missingDependencies?: string[];
+  /** 渲染使用的 X6 Shape，缺省时取 shapeRegistry 第一项 */
+  nodeShape?: string;
   outputValues?: Record<string, unknown>;
   pending_change_type?: string;
   pendingChangeType?: string;
+  /** 组件策略（后端从 inputConfig/desiredConfig 剥离后在顶层返回，编辑模式只读展示、保存时后端自动保留） */
+  policies?: Record<string, unknown>;
   serverId?: string;
   statusMessage?: string;
   template_display_name?: string;
   templateDisplayName?: string;
+  /** 只读拓扑中按模板聚合的分组卡片 / 展开框 */
+  topologyGroup?: TopologyGroupInfo;
   updatedAt?: string;
 }
 
@@ -313,6 +344,16 @@ export interface ShapeRegistryItem {
   shape: string;
   /** 节点默认宽度 */
   width?: number;
+}
+
+export interface TopologyGroupInfo {
+  changedCount: number;
+  count: number;
+  expanded: boolean;
+  failedCount: number;
+  id: string;
+  memberIds: string[];
+  statusCounts: Array<{ count: number; status: ComponentStatus }>;
 }
 
 export interface ViewportState {

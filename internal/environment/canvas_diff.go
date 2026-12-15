@@ -146,7 +146,30 @@ func computeFieldChanges(
 	configChanges := computeConfigChanges(inst.InputConfig, spec.InputConfig)
 	changes = append(changes, configChanges...)
 
+	// 3. 自定义属性：复用 hasChanges 的同一套三态判定，两处若各写一套会漂移成
+	// 「判为有变更却记不出变更内容」，误清空属性时审计里就只剩一条空的 UPDATE。
+	if customAttributesChanged(inst.CustomAttributes, spec) {
+		changes = append(changes, &FieldChange{
+			FieldPath:  "custom_attributes",
+			OldValue:   string(inst.CustomAttributes),
+			NewValue:   toJSONString(spec.GetCustomAttributes().AsMap()),
+			ChangeType: customAttributesChangeType(inst.CustomAttributes, spec),
+		})
+	}
+
 	return changes
+}
+
+// customAttributesChangeType 区分属性的新增/清空/修改，便于从日志一眼看出误清空。
+func customAttributesChangeType(instAttrs model.JSON, spec *pb.CanvasComponentSpec) ChangeType {
+	switch {
+	case isEmptyCustomAttributes(instAttrs):
+		return ChangeTypeAdded
+	case len(spec.GetCustomAttributes().GetFields()) == 0:
+		return ChangeTypeRemoved
+	default:
+		return ChangeTypeModified
+	}
 }
 
 // computeConfigChanges performs deep comparison of configuration changes.
@@ -407,6 +430,14 @@ func buildCreateFieldChanges(spec *pb.CanvasComponentSpec) []*FieldChange {
 		changes = append(changes, &FieldChange{
 			FieldPath:  "input_config",
 			NewValue:   configJSON,
+			ChangeType: ChangeTypeAdded,
+		})
+	}
+
+	if len(spec.GetCustomAttributes().GetFields()) > 0 {
+		changes = append(changes, &FieldChange{
+			FieldPath:  "custom_attributes",
+			NewValue:   toJSONString(spec.GetCustomAttributes().AsMap()),
 			ChangeType: ChangeTypeAdded,
 		})
 	}

@@ -42,6 +42,7 @@
             :auto-render="false"
             disable-interaction
             :edges="ctx.edges.value"
+            hide-ports
             :loading="taskLoading"
             :nodes="ctx.nodes.value"
             readonly
@@ -65,7 +66,9 @@
     <!-- 步骤详情 SideSlider -->
     <bk-sideslider
       :is-show="!!selectedStep"
+      :quick-close="true"
       :title="selectedStep?.name || t('步骤详情')"
+      :transfer="true"
       :width="640"
       @closed="selectedStep = null"
     >
@@ -73,6 +76,39 @@
         v-if="selectedStep"
         class="p-5 flex flex-col gap-5"
       >
+        <!-- Noop / IdempotentSkip 提示条 -->
+        <div
+          v-if="isNoopStep(selectedStep.inputParams)"
+          class="flex items-center gap-2 px-3 py-2 rounded-sm bg-[#F0F5FF] border border-[#A3C5FD] text-3 text-[#3A84FF]"
+        >
+          <span>ℹ</span>
+          <span>{{ t('此次部署仅 Hook 配置变更，宿主未实际更新') }}</span>
+        </div>
+        <div
+          v-if="isIdempotentSkipStep(selectedStep.inputParams)"
+          class="flex items-center gap-2 px-3 py-2 rounded-sm bg-[#F0F5FF] border border-[#A3C5FD] text-3 text-[#3A84FF]"
+        >
+          <span>ℹ</span>
+          <span>{{ t('此次重试跳过外部资源删除（上一轮已成功），仅重跑 afterDelete Hook') }}</span>
+        </div>
+        <div
+          v-if="
+            isHookStep(selectedStep.stepId || selectedStep.id) && isOptionalHookFailureOutput(selectedStep.outputResult)
+          "
+          class="flex flex-col gap-1 px-3 py-2 rounded-sm bg-[#FFF7E6] border border-[#FFD695] text-3 text-[#FF9C01]"
+        >
+          <div class="flex items-center gap-2">
+            <span>⚠</span>
+            <span>{{ t('optional_hook_failed_hint') }}</span>
+          </div>
+          <div
+            v-if="getOptionalHookFailureMessage(selectedStep.outputResult)"
+            class="pl-6 text-xs text-content break-all font-mono"
+          >
+            {{ getOptionalHookFailureMessage(selectedStep.outputResult) }}
+          </div>
+        </div>
+
         <!-- 基本信息 -->
         <section>
           <h4 class="text-3.5 font-500 text-title mb-3">{{ t('基本信息') }}</h4>
@@ -83,8 +119,8 @@
             </div>
             <div class="flex items-center justify-between text-3">
               <span class="text-text-light">{{ t('状态') }}</span>
-              <bk-tag :theme="getStepStatusTheme(selectedStep.status)">
-                {{ getStepStatusText(selectedStep.status) }}
+              <bk-tag :theme="getStepStatusTheme(selectedStepDisplayStatus)">
+                {{ getStepStatusText(selectedStepDisplayStatus) }}
               </bk-tag>
             </div>
             <div class="flex items-center justify-between text-3">
@@ -115,6 +151,87 @@
           </div>
         </section>
 
+        <!-- 执行进度（当插件输出包含 phase / message / task_url 时高亮透出） -->
+        <section
+          v-if="stepProgressInfo"
+          data-testid="step-progress-info"
+        >
+          <h4 class="text-3.5 font-500 text-title mb-3">{{ t('执行进度') }}</h4>
+          <div class="flex flex-col gap-2 rounded-sm border border-[#A3C5FD] bg-[#F0F5FF] p-3 text-3">
+            <div
+              v-if="stepProgressInfo.phase"
+              class="flex items-center justify-between gap-2"
+            >
+              <span class="text-text-light">{{ t('当前阶段') }}</span>
+              <bk-tag theme="info">{{ stepProgressInfo.phase }}</bk-tag>
+            </div>
+            <div
+              v-if="stepProgressInfo.message"
+              class="flex items-start justify-between gap-3"
+            >
+              <span class="shrink-0 text-text-light">{{ t('进度说明') }}</span>
+              <span class="text-right text-content break-all">{{ stepProgressInfo.message }}</span>
+            </div>
+            <div
+              v-if="stepProgressInfo.taskUrl"
+              class="flex items-center justify-between gap-2"
+            >
+              <span class="text-text-light">{{ t('外部任务') }}</span>
+              <a
+                class="text-xs text-[#3A84FF] no-underline hover:underline"
+                data-testid="step-progress-task-url"
+                :href="stepProgressInfo.taskUrl"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                {{ t('查看子任务详情') }}
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Hook 详情（仅 hook step 展示） -->
+        <section v-if="isHookStep(selectedStep.stepId)">
+          <h4 class="text-3.5 font-500 text-title mb-3">{{ t('Hook 详情') }}</h4>
+          <div class="flex flex-col gap-2">
+            <div
+              v-if="getHookParams(selectedStep.inputParams).hook_event"
+              class="flex items-center justify-between text-3"
+            >
+              <span class="text-text-light">{{ t('触发事件') }}</span>
+              <bk-tag theme="info">
+                {{
+                  HOOK_EVENT_LABELS[getHookParams(selectedStep.inputParams).hook_event ?? ''] ||
+                  getHookParams(selectedStep.inputParams).hook_event
+                }}
+              </bk-tag>
+            </div>
+            <div
+              v-if="getHookParams(selectedStep.inputParams).name"
+              class="flex items-center justify-between text-3"
+            >
+              <span class="text-text-light">Hook Name</span>
+              <span class="text-content font-mono text-xs">{{ getHookParams(selectedStep.inputParams).name }}</span>
+            </div>
+            <div
+              v-if="getHookParams(selectedStep.inputParams).template_ref"
+              class="flex items-center justify-between text-3"
+            >
+              <span class="text-text-light">{{ t('模板') }}</span>
+              <span class="text-content">{{ getHookParams(selectedStep.inputParams).template_ref }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- row_cleanup 简洁提示 -->
+        <section v-if="isRowCleanupStep(selectedStep.stepId)">
+          <div
+            class="flex items-center gap-2 px-3 py-2 rounded-sm bg-[#F5F7FA] border border-border text-3 text-text-light"
+          >
+            <span>{{ selectedStep.status === 'success' ? t('宿主记录已清理') : t('等待 afterDelete 重试') }}</span>
+          </div>
+        </section>
+
         <!-- 输入参数 -->
         <section v-if="selectedStep.inputParams.config && Object.keys(selectedStep.inputParams.config).length > 0">
           <h4 class="text-3.5 font-500 text-title mb-3">{{ t('输入参数') }}</h4>
@@ -122,6 +239,64 @@
             <pre class="text-3 text-content m-0 whitespace-pre-wrap break-all">{{
               formatJson(selectedStep.inputParams.config)
             }}</pre>
+          </div>
+        </section>
+
+        <!-- 脚本执行详情（存在 _step_result 时优先渲染） -->
+        <section
+          v-if="stepScriptResult"
+          data-testid="step-script-result"
+        >
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h4 class="text-3.5 font-500 text-title m-0">{{ t('脚本执行详情') }}</h4>
+            <a
+              v-if="isSafeHttpUrl(stepScriptResult.jobLink)"
+              class="text-xs text-[#3A84FF] no-underline hover:underline"
+              data-testid="step-script-job-link"
+              :href="stepScriptResult.jobLink"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {{ t('查看蓝鲸 JOB 作业') }}
+            </a>
+          </div>
+          <div class="mb-3 px-3 py-2 rounded-sm bg-[#F5F7FA] border border-border text-xs flex flex-wrap gap-4">
+            <span>
+              <span class="text-text-light">{{ t('配置集') }}:</span>
+              <span class="text-content ml-1">
+                {{ stepScriptResult.configset }}
+                <template v-if="stepScriptResult.configsetVersion">
+                  (v{{ stepScriptResult.configsetVersion }})
+                </template>
+              </span>
+            </span>
+            <span>
+              <span class="text-text-light">{{ t('脚本文件') }}:</span>
+              <span class="text-content ml-1 font-mono">{{ stepScriptResult.file }}</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-3">
+            <div
+              v-for="host in stepScriptResult.hosts"
+              :key="host.ip"
+              class="border border-border rounded-sm overflow-hidden"
+            >
+              <div class="flex items-center justify-between px-3 py-1.5 bg-[#FAFBFD] border-b border-border text-xs">
+                <span class="font-mono text-content">
+                  {{ host.ip }}<template v-if="host.name"> ({{ host.name }})</template>
+                </span>
+                <bk-tag
+                  v-if="host.exitCode !== undefined"
+                  :theme="host.exitCode === 0 ? 'success' : 'danger'"
+                >
+                  exit {{ host.exitCode }}
+                </bk-tag>
+              </div>
+              <pre
+                class="m-0 p-3 max-h-[220px] overflow-auto bg-bg text-xs font-mono text-content whitespace-pre-wrap break-all"
+                >{{ host.logTail || t('无输出') }}</pre
+              >
+            </div>
           </div>
         </section>
 
@@ -152,6 +327,17 @@
 
   import { useI18n } from 'vue-i18n';
 
+  import {
+    getEffectiveStepDisplayStatus,
+    getHookParams,
+    getOptionalHookFailureMessage,
+    HOOK_EVENT_LABELS,
+    isHookStep,
+    isIdempotentSkipStep,
+    isNoopStep,
+    isOptionalHookFailureOutput,
+    isRowCleanupStep,
+  } from '../stepUtils';
   import { mapStepsToDag } from '../taskStepAdapter';
   import AuditStepNode from './AuditStepNode.vue';
   import { GetTask } from '@/api/taskservice/api';
@@ -163,6 +349,7 @@
   import { usePolling } from '@/composables/usePolling';
   import { formatJson } from '@/utils/common';
   import { formatTime } from '@/utils/time';
+  import { isSafeHttpUrl, parseStepScriptResult } from '@/views/environment/components/customActions';
 
   import type { DagCanvasExposed, ShapeRegistryItem } from '@/components/dag-editor/types';
 
@@ -187,10 +374,63 @@
   const taskSteps = ref<TaskStep[]>([]);
   const selectedStep = ref<null | TaskStep>(null);
 
+  const selectedStepDisplayStatus = computed(() =>
+    selectedStep.value ? getEffectiveStepDisplayStatus(selectedStep.value) : '',
+  );
+  const stepScriptResult = computed(() =>
+    parseStepScriptResult(selectedStep.value?.outputResult as Record<string, unknown> | undefined),
+  );
+  const stepProgressInfo = computed(() => {
+    const raw = selectedStep.value?.outputResult as Record<string, unknown> | undefined;
+    if (!raw || typeof raw !== 'object') return null;
+    const nested = (raw.outputValues ?? raw.output_values) as Record<string, unknown> | undefined;
+    const source = nested && typeof nested === 'object' ? { ...nested, ...raw } : raw;
+    const statusObj =
+      source.status && typeof source.status === 'object' ? (source.status as Record<string, unknown>) : null;
+    const phase =
+      typeof statusObj?.phase === 'string' && statusObj.phase.trim()
+        ? statusObj.phase.trim()
+        : typeof source.phase === 'string'
+          ? source.phase.trim()
+          : '';
+    const message =
+      typeof statusObj?.message === 'string' && statusObj.message.trim()
+        ? statusObj.message.trim()
+        : typeof source.message === 'string'
+          ? source.message.trim()
+          : '';
+    let rawUrl =
+      typeof source.task_url === 'string'
+        ? source.task_url.trim()
+        : typeof source.taskUrl === 'string'
+          ? source.taskUrl.trim()
+          : '';
+    if (!rawUrl) {
+      const list = Array.isArray(source.hosts) ? source.hosts : Array.isArray(source.instances) ? source.instances : [];
+      for (const item of list) {
+        if (!item || typeof item !== 'object') continue;
+        const rec = item as Record<string, unknown>;
+        const candidate =
+          typeof rec.task_url === 'string'
+            ? rec.task_url.trim()
+            : typeof rec.taskUrl === 'string'
+              ? rec.taskUrl.trim()
+              : '';
+        if (candidate) {
+          rawUrl = candidate;
+          break;
+        }
+      }
+    }
+    const taskUrl = rawUrl && isSafeHttpUrl(rawUrl) ? rawUrl : '';
+    if (!phase && !message && !taskUrl) return null;
+    return { phase, message, taskUrl };
+  });
+
   // ─── Shape 注册 ───
 
   const stepShapeRegistry: ShapeRegistryItem[] = [
-    { shape: 'audit-step-node', component: AuditStepNode, width: 200, height: 70 },
+    { shape: 'audit-step-node', component: AuditStepNode, width: 200, height: 76 },
   ];
 
   // ─── DagEditorContext & useDagGraph ───
@@ -282,6 +522,14 @@
       const resp = await GetTask({ taskId: props.taskId, includeSteps: true });
       taskData.value = (resp.task ?? null) as null | Task;
       taskSteps.value = ((resp.steps ?? []) as TaskStep[]).sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+      if (selectedStep.value) {
+        const refreshed = taskSteps.value.find(
+          s => (s.stepId || s.id) === (selectedStep.value?.stepId || selectedStep.value?.id),
+        );
+        if (refreshed) selectedStep.value = refreshed;
+      } else if (taskSteps.value.length === 1) {
+        selectedStep.value = taskSteps.value[0];
+      }
       await updateDagData(options?.silent ?? false);
     } catch (e) {
       console.error('获取任务详情失败:', e);
@@ -335,6 +583,7 @@
   const getStepStatusTheme = (status?: string): string => {
     const map: Record<string, string> = {
       success: 'success',
+      warning: 'warning',
       failed: 'danger',
       running: 'warning',
       pending: 'warning',
@@ -346,6 +595,7 @@
   const getStepStatusText = (status?: string): string => {
     const map: Record<string, string> = {
       success: t('成功'),
+      warning: t('告警'),
       failed: t('失败'),
       running: t('执行中'),
       pending: t('排队中'),

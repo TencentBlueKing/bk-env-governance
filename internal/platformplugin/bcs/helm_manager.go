@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/Tencent/bk-env-governance/pkg/httplog"
 )
 
 // HelmManagerClient BCS Helm Manager 客户端接口
@@ -107,10 +109,10 @@ func NewHelmManagerClient(apiURL, token string, tlsConfig *tls.Config, logger *z
 	return &helmManagerClient{
 		apiURL: apiURL,
 		token:  token,
-		httpClient: &http.Client{
+		httpClient: httplog.WrapHTTPClient(&http.Client{
 			Timeout:   600 * time.Second,
 			Transport: transport,
-		},
+		}, "bcs-helm-manager", logger),
 		logger: logger,
 	}
 }

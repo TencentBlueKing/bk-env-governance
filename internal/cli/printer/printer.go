@@ -15,6 +15,8 @@ import (
 	"github.com/olekukonko/tablewriter/renderer"
 	"github.com/olekukonko/tablewriter/tw"
 	"gopkg.in/yaml.v3"
+
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 )
 
 // Output format constants used across the CLI.
@@ -42,25 +44,54 @@ type Printer interface {
 	PrintSingle(data interface{}, columns []Column) error
 }
 
+// Option 配置 Printer 的可选行为。零值语义为「全部输出一律脱敏」，
+// 即不传任何 Option 时行为与引入该机制之前完全一致。
+type Option func(*printerOptions)
+
+// printerOptions 汇总 Printer 的可选行为。字段一律非导出：
+// 包外只能经 New 传入 Option 设置，无法通过结构体字面量绕过默认值。
+type printerOptions struct {
+	// plaintextSensitiveValues 仅对 json / yaml 输出生效：跳过 redactForOutput。
+	plaintextSensitiveValues bool
+}
+
+// WithPlaintextSensitiveValues 显式声明本次输出直接打印敏感值原值。
+//
+// 该选项**仅对 json / yaml 输出生效**，且**仅供 `bkenv get env` 的聚合输出使用**
+// （story 137024826 §9 已裁定的脱敏例外）。其他命令**禁止**传入，
+// 也**禁止**扩大解释为「CLI 可以不脱敏」：
+// table / wide / jsonpath / describe 等路径在实现层面不接受该选项，一律仍按 pkg/redact 脱敏。
+func WithPlaintextSensitiveValues() Option {
+	return func(o *printerOptions) { o.plaintextSensitiveValues = true }
+}
+
 // New creates a Printer for the given format.
 // format: "table", "wide", "json", "yaml", "jsonpath=<expr>"
 // customColumns: comma-separated field names from --columns flag (empty = use default columns).
 // w: the writer to output to (typically cmd.OutOrStdout()).
-func New(format string, customColumns string, w io.Writer) Printer {
+// opts: optional behaviors; the zero value keeps every output path redacted.
+func New(format string, customColumns string, w io.Writer, opts ...Option) Printer {
 	if w == nil {
 		w = os.Stdout
 	}
+	// 默认零值即脱敏，只有显式传入的 Option 才可能改变该默认。
+	options := printerOptions{}
+	for _, opt := range opts {
+		opt(&options)
+	}
 	switch {
 	case format == FormatJSON:
-		return &JSONPrinter{Writer: w}
+		return &JSONPrinter{Writer: w, plaintextSensitiveValues: options.plaintextSensitiveValues}
 	case format == FormatYAML:
-		return &YAMLPrinter{Writer: w}
+		return &YAMLPrinter{Writer: w, plaintextSensitiveValues: options.plaintextSensitiveValues}
 	case strings.HasPrefix(format, FormatJSONPath+"="):
+		// jsonpath 不接受任何脱敏相关 Option，输出一律脱敏。
 		expr := strings.TrimPrefix(format, FormatJSONPath+"=")
 		return &JSONPathPrinter{Writer: w, Expression: expr}
 	case format == FormatWide:
 		// Wide format uses the same TablePrinter; callers append extra columns
 		// to the column slice before calling PrintList/PrintSingle.
+		// table / wide 不接受任何脱敏相关 Option，输出一律脱敏。
 		return &TablePrinter{Writer: w, CustomColumns: customColumns}
 	default:
 		return &TablePrinter{Writer: w, CustomColumns: customColumns}
@@ -110,31 +141,37 @@ func (p *TablePrinter) resolveColumns(defaults []Column) []Column {
 // JSONPrinter renders resources as indented JSON.
 type JSONPrinter struct {
 	Writer io.Writer
+	// plaintextSensitiveValues 非导出且零值为 false：直接构造的 JSONPrinter 仍脱敏，
+	// 只有 New 收到 WithPlaintextSensitiveValues() 时才置为 true。
+	plaintextSensitiveValues bool
 }
 
 // PrintList marshals data as indented JSON to the writer.
 func (p *JSONPrinter) PrintList(data interface{}, _ string, _ []Column) error {
-	return writeJSON(p.Writer, data)
+	return writeJSON(p.Writer, data, p.plaintextSensitiveValues)
 }
 
 // PrintSingle marshals data as indented JSON to the writer.
 func (p *JSONPrinter) PrintSingle(data interface{}, _ []Column) error {
-	return writeJSON(p.Writer, data)
+	return writeJSON(p.Writer, data, p.plaintextSensitiveValues)
 }
 
 // YAMLPrinter renders resources as YAML.
 type YAMLPrinter struct {
 	Writer io.Writer
+	// plaintextSensitiveValues 非导出且零值为 false：直接构造的 YAMLPrinter 仍脱敏，
+	// 只有 New 收到 WithPlaintextSensitiveValues() 时才置为 true。
+	plaintextSensitiveValues bool
 }
 
 // PrintList marshals data as YAML to the writer.
 func (p *YAMLPrinter) PrintList(data interface{}, _ string, _ []Column) error {
-	return writeYAML(p.Writer, data)
+	return writeYAML(p.Writer, data, p.plaintextSensitiveValues)
 }
 
 // PrintSingle marshals data as YAML to the writer.
 func (p *YAMLPrinter) PrintSingle(data interface{}, _ []Column) error {
-	return writeYAML(p.Writer, data)
+	return writeYAML(p.Writer, data, p.plaintextSensitiveValues)
 }
 
 // JSONPathPrinter renders resources using a simple JSONPath-like expression.
@@ -155,6 +192,7 @@ func (p *JSONPathPrinter) PrintSingle(data interface{}, _ []Column) error {
 }
 
 func (p *JSONPathPrinter) print(data interface{}) error {
+	data = redactForOutput(data)
 	// Simple implementation: strip leading "{" and "}" if present, then extract field.
 	expr := strings.TrimSpace(p.Expression)
 	expr = strings.TrimPrefix(expr, "{")
@@ -185,6 +223,7 @@ func PrintDescribe(w io.Writer, data interface{}, sections []DescribeSection) er
 	if w == nil {
 		w = os.Stdout
 	}
+	data = redactForOutput(data)
 
 	// Find the maximum label width across all sections for alignment.
 	maxLabelWidth := 0
@@ -236,6 +275,7 @@ func PrintDescribeMap(w io.Writer, title string, data interface{}, mapField stri
 	if w == nil {
 		w = os.Stdout
 	}
+	data = redactForOutput(data)
 
 	raw := extractField(data, mapField)
 	m, ok := toStringMap(raw)
@@ -352,6 +392,10 @@ func formatAge(timestamp string) string {
 func printTable(w io.Writer, items []interface{}, columns []Column) error {
 	if len(columns) == 0 {
 		return nil
+	}
+	redacted := redactForOutput(items)
+	if cast, ok := redacted.([]interface{}); ok {
+		items = cast
 	}
 
 	headers := make([]string, len(columns))
@@ -524,8 +568,24 @@ func fieldToHeader(field string) string {
 	return strings.ToUpper(b.String())
 }
 
+// redactForOutput returns a deep-copied redacted view for CLI rendering.
+func redactForOutput(data interface{}) interface{} {
+	if data == nil {
+		return nil
+	}
+	copied, err := redact.CopyAndRedact(data, redact.Options{Scope: redact.ScopeDefault})
+	if err != nil || copied == nil {
+		return data
+	}
+	return copied
+}
+
 // writeJSON marshals data as indented JSON and writes it to w.
-func writeJSON(w io.Writer, data interface{}) error {
+// 默认脱敏；仅当调用方经 WithPlaintextSensitiveValues() 显式声明时才跳过（story 137024826 §9）。
+func writeJSON(w io.Writer, data interface{}, plaintextSensitiveValues bool) error {
+	if !plaintextSensitiveValues {
+		data = redactForOutput(data)
+	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(data); err != nil {
@@ -535,7 +595,11 @@ func writeJSON(w io.Writer, data interface{}) error {
 }
 
 // writeYAML marshals data as YAML and writes it to w.
-func writeYAML(w io.Writer, data interface{}) error {
+// 默认脱敏；仅当调用方经 WithPlaintextSensitiveValues() 显式声明时才跳过（story 137024826 §9）。
+func writeYAML(w io.Writer, data interface{}, plaintextSensitiveValues bool) error {
+	if !plaintextSensitiveValues {
+		data = redactForOutput(data)
+	}
 	out, err := yaml.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("encoding YAML: %w", err)

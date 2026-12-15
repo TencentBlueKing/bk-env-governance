@@ -4,8 +4,10 @@ package environment
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/environment"
 	"github.com/Tencent/bk-env-governance/pkg/depgraph"
@@ -17,21 +19,31 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	grpcStatus "google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
+
+	hooktemplate "github.com/Tencent/bk-env-governance/internal/hook/template"
 )
+
+func TestCanvasRejectsLegacyHookID(t *testing.T) {
+	var hook pb.ComponentHookSpec
+	require.Error(t, protojson.Unmarshal([]byte(`{"hookId":"legacy"}`), &hook))
+}
 
 // ==================== Mock Stores ====================
 
 // mockSpaceStore implements space.SpaceStore for testing
 type mockSpaceStore struct {
-	spaces                     map[string]*model.Space
-	componentCountDeltaBySpace map[string]int
+	spaces                       map[string]*model.Space
+	componentCountDeltaBySpace   map[string]int
+	environmentCountDeltaBySpace map[string]int
 }
 
 func newMockSpaceStore() *mockSpaceStore {
 	return &mockSpaceStore{
-		spaces:                     make(map[string]*model.Space),
-		componentCountDeltaBySpace: make(map[string]int),
+		spaces:                       make(map[string]*model.Space),
+		componentCountDeltaBySpace:   make(map[string]int),
+		environmentCountDeltaBySpace: make(map[string]int),
 	}
 }
 
@@ -105,6 +117,7 @@ func (m *mockSpaceStore) UpdateStatisticsBySpaceID(
 	return nil
 }
 func (m *mockSpaceStore) IncrementEnvironmentCountBySpaceID(ctx context.Context, spaceID string, delta int) error {
+	m.environmentCountDeltaBySpace[spaceID] += delta
 	return nil
 }
 func (m *mockSpaceStore) IncrementComponentCountBySpaceID(ctx context.Context, spaceID string, delta int) error {
@@ -120,7 +133,10 @@ var _ space.SpaceStore = (*mockSpaceStore)(nil)
 
 // mockEnvStore implements envStore.EnvironmentStore for testing
 type mockEnvStore struct {
-	envs map[string]*model.Environment
+	envs            map[string]*model.Environment
+	acquireErr      error
+	releaseErr      error
+	forceAcquireRes *bool
 }
 
 func newMockEnvStore() *mockEnvStore {
@@ -145,6 +161,11 @@ func (m *mockEnvStore) GetByEnvironmentID(ctx context.Context, envID string) (*m
 	return nil, nil
 }
 func (m *mockEnvStore) GetBySpaceAndName(ctx context.Context, spaceID string, name string) (*model.Environment, error) {
+	for _, environment := range m.envs {
+		if environment != nil && environment.SpaceID == spaceID && strings.EqualFold(environment.Name, name) {
+			return environment, nil
+		}
+	}
 	return nil, nil
 }
 func (m *mockEnvStore) Update(ctx context.Context, env *model.Environment) error {
@@ -172,8 +193,16 @@ func (m *mockEnvStore) ListBySpace(
 ) ([]*model.Environment, int64, error) {
 	return nil, 0, nil
 }
-func (m *mockEnvStore) UpdateStatus(ctx context.Context, id uint64, status string) error { return nil }
-func (m *mockEnvStore) UpdateDeployInfo(ctx context.Context, id uint64) error            { return nil }
+func (m *mockEnvStore) UpdateStatus(ctx context.Context, id uint64, status string) error {
+	for _, environment := range m.envs {
+		if environment != nil && environment.ID == id {
+			environment.Status = status
+			break
+		}
+	}
+	return nil
+}
+func (m *mockEnvStore) UpdateDeployInfo(ctx context.Context, id uint64) error { return nil }
 func (m *mockEnvStore) UpdateComponentCount(ctx context.Context, id uint64, delta int) error {
 	return nil
 }
@@ -206,6 +235,110 @@ func (m *mockEnvStore) UpdateStatistics(ctx context.Context, id uint64, total, r
 }
 func (m *mockEnvStore) UpdateDeployedBy(ctx context.Context, id uint64, deployedBy string) error {
 	return nil
+}
+func (m *mockEnvStore) AcquireActiveTask(
+	ctx context.Context,
+	envID, expectedStatus, runningStatus string,
+	task model.ActiveTask,
+) (bool, error) {
+	if m.acquireErr != nil {
+		return false, m.acquireErr
+	}
+	if m.forceAcquireRes != nil {
+		return *m.forceAcquireRes, nil
+	}
+	env, ok := m.envs[envID]
+	if !ok || env == nil {
+		return false, nil
+	}
+	if env.Status != expectedStatus || len(env.ActiveTasks) > 0 {
+		return false, nil
+	}
+	env.Status = runningStatus
+	if task.TaskID != "" {
+		env.ActiveTasks = model.ActiveTaskSlice{task}
+	}
+	if task.CountDeployment {
+		env.LastDeployedAt = task.AcquiredAt
+		env.DeployCount++
+	}
+	return true, nil
+}
+func (m *mockEnvStore) ReleaseActiveTask(
+	ctx context.Context,
+	envID, taskID, fallbackStatus string,
+) error {
+	if m.releaseErr != nil {
+		return m.releaseErr
+	}
+	env, ok := m.envs[envID]
+	if !ok || env == nil {
+		return nil
+	}
+	matched := false
+	for _, t := range env.ActiveTasks {
+		if t.TaskID == taskID {
+			matched = true
+			break
+		}
+	}
+	if matched {
+		env.Status = fallbackStatus
+		env.ActiveTasks = nil
+	}
+	return nil
+}
+
+func (m *mockEnvStore) TransitionActiveTask(
+	ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask,
+	nextStatus string, next model.ActiveTaskSlice,
+) (bool, error) {
+	if m.releaseErr != nil {
+		return false, m.releaseErr
+	}
+	env := m.envs[envID]
+	if !matchesMockEnvironmentOwner(env, expectedStatus, expected) {
+		return false, nil
+	}
+	env.Status, env.ActiveTasks = nextStatus, next
+	return true, nil
+}
+
+func (m *mockEnvStore) DeleteWithActiveTask(
+	ctx context.Context, envID, expectedStatus string, expected *model.ActiveTask,
+) (bool, error) {
+	if !matchesMockEnvironmentOwner(m.envs[envID], expectedStatus, expected) {
+		return false, nil
+	}
+	delete(m.envs, envID)
+	return true, nil
+}
+
+func (m *mockEnvStore) UpdateArchiveStatus(
+	ctx context.Context, env *model.Environment, expectedStatus string,
+) (bool, error) {
+	stored := m.envs[env.EnvironmentID]
+	if !matchesMockEnvironmentOwner(stored, expectedStatus, nil) {
+		return false, nil
+	}
+	stored.Status, stored.ArchivedAt, stored.ArchivedBy = env.Status, env.ArchivedAt, env.ArchivedBy
+	return true, nil
+}
+
+func matchesMockEnvironmentOwner(env *model.Environment, status string, expected *model.ActiveTask) bool {
+	if env == nil || env.Status != status {
+		return false
+	}
+	if expected == nil {
+		return len(env.ActiveTasks) == 0
+	}
+	for _, owner := range env.ActiveTasks {
+		if owner.TaskID == expected.TaskID && (owner.AcquiredAt == nil && expected.AcquiredAt == nil ||
+			owner.AcquiredAt != nil && expected.AcquiredAt != nil && owner.AcquiredAt.Equal(*expected.AcquiredAt)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Ensure mockEnvStore implements envStore.EnvironmentStore
@@ -241,14 +374,66 @@ func (m *mockComponentInstanceStore) GetByComponentID(
 	return nil, nil
 }
 func (m *mockComponentInstanceStore) Update(ctx context.Context, instance *model.ComponentInstance) error {
+	if instance != nil {
+		m.instances[instance.ComponentID] = instance
+	}
 	return nil
 }
-func (m *mockComponentInstanceStore) Delete(ctx context.Context, id uint64) error { return nil }
+func (m *mockComponentInstanceStore) Delete(ctx context.Context, id uint64) error {
+	for componentID, instance := range m.instances {
+		if instance != nil && instance.ID == id {
+			delete(m.instances, componentID)
+			return nil
+		}
+	}
+	return nil
+}
+func (m *mockComponentInstanceStore) RestoreDeleted(
+	ctx context.Context,
+	instance *model.ComponentInstance,
+) error {
+	if instance != nil && instance.ComponentID != "" {
+		m.instances[instance.ComponentID] = instance
+	}
+	return nil
+}
 func (m *mockComponentInstanceStore) List(
 	ctx context.Context,
 	opts *componentStore.ListOptions,
 ) ([]*model.ComponentInstance, int64, error) {
-	return nil, 0, nil
+	if opts == nil || len(opts.Filters) == 0 {
+		return nil, 0, nil
+	}
+	var result []*model.ComponentInstance
+	for _, inst := range m.instances {
+		if mockInstanceMatches(inst, opts.Filters) {
+			result = append(result, inst)
+		}
+	}
+	return result, int64(len(result)), nil
+}
+
+// mockInstanceMatches 支持按 space_id / environment_id（nil 表示空间级）/ name 过滤。
+func mockInstanceMatches(inst *model.ComponentInstance, filters map[string]any) bool {
+	for key, value := range filters {
+		switch key {
+		case "space_id":
+			if inst.SpaceID != value {
+				return false
+			}
+		case "environment_id":
+			if value == nil && inst.EnvironmentID != nil {
+				return false
+			}
+		case "name":
+			if inst.Name != value {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 func (m *mockComponentInstanceStore) ListBySpace(
 	ctx context.Context,
@@ -270,13 +455,30 @@ func (m *mockComponentInstanceStore) ListByEnvironment(
 	}
 	return result, int64(len(result)), nil
 }
-func (m *mockComponentInstanceStore) ListSharedBySpace(
+func (m *mockComponentInstanceStore) ListSpaceScoped(
 	ctx context.Context,
 	spaceID string,
 	opts *componentStore.ListOptions,
 ) ([]*model.ComponentInstance, int64, error) {
 	return nil, 0, nil
 }
+func (m *mockComponentInstanceStore) ListByComponentIDs(
+	ctx context.Context,
+	componentIDs []string,
+) ([]*model.ComponentInstance, error) {
+	idSet := make(map[string]bool, len(componentIDs))
+	for _, id := range componentIDs {
+		idSet[id] = true
+	}
+	var result []*model.ComponentInstance
+	for _, inst := range m.instances {
+		if idSet[inst.ComponentID] {
+			result = append(result, inst)
+		}
+	}
+	return result, nil
+}
+
 func (m *mockComponentInstanceStore) UpdateStatus(ctx context.Context, id uint64, status string) error {
 	return nil
 }
@@ -303,13 +505,16 @@ func (m *mockComponentInstanceStore) UpdateMetadata(ctx context.Context, id uint
 func (m *mockComponentInstanceStore) UpdateDependencies(ctx context.Context, id uint64, dependencies model.JSON) error {
 	return nil
 }
-func (m *mockComponentInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *mockComponentInstanceStore) AddSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	return nil
 }
-func (m *mockComponentInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *mockComponentInstanceStore) RemoveSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	return nil
 }
 func (m *mockComponentInstanceStore) Exists(ctx context.Context, componentID string) (bool, error) {
+	return false, nil
+}
+func (m *mockComponentInstanceStore) ExistsSpaceScopedName(ctx context.Context, spaceID, name string) (bool, error) {
 	return false, nil
 }
 func (m *mockComponentInstanceStore) CountBySpace(ctx context.Context, spaceID string) (int64, error) {
@@ -437,6 +642,14 @@ func (m *mockComponentInstanceStore) ClearPendingChanges(
 }
 
 func (m *mockComponentInstanceStore) MarkForRemoval(ctx context.Context, id uint64, editedBy string) error {
+	for _, instance := range m.instances {
+		if instance != nil && instance.ID == id {
+			instance.HasPendingChanges = true
+			instance.PendingChangeType = model.PendingChangeTypeRemove
+			instance.LastEditedBy = editedBy
+			return nil
+		}
+	}
 	return nil
 }
 
@@ -489,6 +702,18 @@ func (m *mockComponentTemplateStore) GetByTemplateID(
 		return t, nil
 	}
 	return nil, nil
+}
+func (m *mockComponentTemplateStore) ListByTemplateIDs(
+	ctx context.Context,
+	templateIDs []string,
+) ([]*model.ComponentTemplate, error) {
+	var result []*model.ComponentTemplate
+	for _, id := range templateIDs {
+		if t, ok := m.templates[id]; ok {
+			result = append(result, t)
+		}
+	}
+	return result, nil
 }
 func (m *mockComponentTemplateStore) Update(ctx context.Context, template *model.ComponentTemplate) error {
 	return nil
@@ -560,6 +785,19 @@ func (m *mockComponentTemplateStore) GetByProviderAndComponentType(
 		return t, nil
 	}
 	return nil, nil
+}
+
+func (m *mockComponentTemplateStore) ListTemplateCandidates(
+	_ context.Context,
+	spaceID, provider, name string,
+) ([]*model.ComponentTemplate, error) {
+	var candidates []*model.ComponentTemplate
+	for _, template := range m.templates {
+		if template.SpaceID == spaceID && template.Provider == provider && template.Name == name {
+			candidates = append(candidates, template)
+		}
+	}
+	return candidates, nil
 }
 
 // Ensure mockComponentTemplateStore implements componentStore.ComponentTemplateStore
@@ -940,9 +1178,7 @@ func TestValidateCanvasDAG_NoCycle(t *testing.T) {
 		},
 	}
 
-	graph := buildCanvasGraph(specs, nil)
-	validator := depgraph.NewValidator()
-	result := validateCanvasDAG(graph, validator)
+	result := validateCanvasDAG(specs, nil)
 
 	if !result.IsValid {
 		t.Errorf("expected valid DAG, got errors: %v", result.Errors)
@@ -1007,7 +1243,7 @@ func TestCanvasSaveResultBuilder(t *testing.T) {
 	}
 }
 
-func TestSpecToModelDeps(t *testing.T) {
+func TestMarshalCanvasDependencies_新建实例解析引用(t *testing.T) {
 	refToID := map[string]string{
 		"mysql": "cmp-1",
 		"redis": "cmp-2",
@@ -1020,7 +1256,7 @@ func TestSpecToModelDeps(t *testing.T) {
 		},
 	}
 
-	depsBytes, err := specToModelDeps(spec, refToID)
+	depsBytes, err := marshalCanvasDependencies(spec, nil, refToID)
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
@@ -1055,7 +1291,443 @@ func createTestService(
 		WithComponentInstanceStore(componentInstanceStore),
 		WithComponentTemplateStore(componentTemplateStore),
 		WithDepValidator(depgraph.NewValidator()),
+		WithHookTemplateRegistry(testHookTemplateRegistry()),
 	)
+}
+
+func testHookTemplateRegistry() *hooktemplate.Registry {
+	registry := hooktemplate.NewRegistry()
+	if err := registry.Register(model.HookTemplate{
+		Name:        "http-hook",
+		DisplayName: "通用 HTTP 调用",
+		InputSchema: map[string]any{
+			"type":                 "object",
+			"required":             []any{"url"},
+			"additionalProperties": true,
+			"properties": map[string]any{
+				"url":    map[string]any{"type": "string"},
+				"method": map[string]any{"type": "string"},
+			},
+		},
+		SupportedEvents: []string{model.HookEventBeforeCreate, model.HookEventAfterCreate,
+			model.HookEventBeforeUpdate, model.HookEventAfterUpdate,
+			model.HookEventBeforeDelete, model.HookEventAfterDelete},
+		Implementation: "builtin-http",
+		Version:        "v1",
+	}); err != nil {
+		panic(err)
+	}
+	return registry
+}
+
+func setupSaveCanvasHookService(t *testing.T) (*Service, *mockComponentInstanceStore, string, string) {
+	t.Helper()
+
+	const spaceID = "space-hook-compat"
+	const envBusinessID = "env-hook-compat"
+	envDBID := uint64(601)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusUndeployed,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+		Category:      "db",
+		Version:       "1.0.0",
+	}
+
+	return createTestService(sp, en, compStore, tplStore), compStore, spaceID, envBusinessID
+}
+
+func TestSaveCanvas_OldPayloadWithoutHooksStillSaves(t *testing.T) {
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+	cfg, err := structpb.NewStruct(map[string]interface{}{"port": float64(3306)})
+	require.NoError(t, err)
+
+	resp, err := svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql",
+				ComponentRef: "mysql",
+				DisplayName:  "MySQL",
+				InputConfig:  cfg,
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	require.Len(t, compStore.instances, 1)
+	for _, inst := range compStore.instances {
+		require.NotEmpty(t, inst.DesiredConfig)
+		require.Empty(t, inst.InputConfig)
+		assert.JSONEq(t, `{"port":3306}`, string(inst.DesiredConfig))
+	}
+}
+
+func TestSaveCanvas_NewPayloadWithHooksWritesDesiredConfig(t *testing.T) {
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+	cfg, err := structpb.NewStruct(map[string]interface{}{"port": float64(3306)})
+	require.NoError(t, err)
+	hookInput, err := structpb.NewStruct(map[string]interface{}{
+		"url":    "https://example.com/callback",
+		"method": "POST",
+	})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql",
+				ComponentRef: "mysql",
+				DisplayName:  "MySQL",
+				InputConfig:  cfg,
+				Hooks: []*pb.ComponentHookSpec{
+					{
+						Name:           "hk-notify",
+						HookEvent:      model.HookEventAfterCreate,
+						OrderIndex:     0,
+						TemplateRef:    "http-hook",
+						DisplayName:    "notify",
+						InputConfig:    hookInput,
+						Required:       true,
+						TimeoutSeconds: 15,
+						RetryCount:     1,
+					},
+				},
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, compStore.instances, 1)
+	for _, inst := range compStore.instances {
+		require.Empty(t, inst.InputConfig)
+		assert.JSONEq(t, `{
+			"port": 3306,
+			"hooks": [{
+				"name": "hk-notify",
+				"hookEvent": "afterCreate",
+				"orderIndex": 0,
+				"templateRef": "http-hook",
+				"displayName": "notify",
+				"inputConfig": {
+					"url": "https://example.com/callback",
+					"method": "POST"
+				},
+				"required": true,
+				"timeoutSeconds": 15,
+				"retryCount": 1
+			}]
+		}`, string(inst.DesiredConfig))
+	}
+}
+
+func TestSaveCanvas_HookValidation(t *testing.T) {
+	events := []string{
+		model.HookEventBeforeCreate,
+		model.HookEventAfterCreate,
+		model.HookEventBeforeUpdate,
+		model.HookEventAfterUpdate,
+		model.HookEventBeforeDelete,
+		model.HookEventAfterDelete,
+	}
+	for _, event := range events {
+		t.Run("event_"+event, func(t *testing.T) {
+			svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+			// name 必须匹配 ^[a-z0-9][a-z0-9._-]{0,63}$，不得直接拼接 camelCase 事件名。
+			hookName := "hk-" + strings.ToLower(event)
+			_, err := svc.SaveCanvas(context.Background(), saveCanvasHookRequest(t, spaceID, envBusinessID, []*pb.ComponentHookSpec{
+				validHookSpec(t, hookName, event, 0),
+			}))
+			require.NoError(t, err)
+
+			for _, inst := range compStore.instances {
+				var cfg map[string]any
+				require.NoError(t, json.Unmarshal(inst.DesiredConfig, &cfg))
+				hooks, ok := cfg["hooks"].([]any)
+				require.True(t, ok)
+				require.Len(t, hooks, 1)
+				hook := hooks[0].(map[string]any)
+				require.NotEmpty(t, hook["name"])
+				require.Equal(t, event, hook["hookEvent"])
+			}
+		})
+	}
+
+	cases := []struct {
+		name    string
+		hooks   []*pb.ComponentHookSpec
+		wantErr string
+	}{
+		{
+			name:    "duplicate_order_index",
+			hooks:   []*pb.ComponentHookSpec{validHookSpec(t, "hk-1", model.HookEventAfterCreate, 0), validHookSpec(t, "hk-2", model.HookEventAfterCreate, 0)},
+			wantErr: "orderIndex",
+		},
+		{
+			name: "missing_template",
+			hooks: []*pb.ComponentHookSpec{func() *pb.ComponentHookSpec {
+				h := validHookSpec(t, "hk-1", model.HookEventAfterCreate, 0)
+				h.TemplateRef = "missing-hook"
+				return h
+			}()},
+			wantErr: "missing-hook",
+		},
+		{
+			name: "unsupported_event",
+			hooks: []*pb.ComponentHookSpec{func() *pb.ComponentHookSpec {
+				h := validHookSpec(t, "hk-1", "afterStart", 0)
+				return h
+			}()},
+			wantErr: "afterStart",
+		},
+		{
+			// `.self.*` 语法不受支持，应使用 {{ .组件名.字段 }} 形式
+			name:    "self_syntax_not_supported",
+			hooks:   []*pb.ComponentHookSpec{validHookSpecWithInput(t, "hk-1", model.HookEventBeforeCreate, 0, map[string]any{"url": "{{ .self.address }}"})},
+			wantErr: "未声明的依赖",
+		},
+		{
+			// beforeCreate 中不允许引用宿主组件自身输出（宿主尚未创建）
+			name:    "before_create_host_self_ref",
+			hooks:   []*pb.ComponentHookSpec{validHookSpecWithInput(t, "hk-1", model.HookEventBeforeCreate, 0, map[string]any{"url": "https://example.com", "headers": map[string]any{"x-id": "{{ .mysql.id }}"}})},
+			wantErr: "未声明的依赖",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+			_, err := svc.SaveCanvas(context.Background(), saveCanvasHookRequest(t, spaceID, envBusinessID, tc.hooks))
+			require.Error(t, err)
+			require.Contains(t, err.Error(), tc.wantErr)
+			require.Empty(t, compStore.instances)
+		})
+	}
+
+	t.Run("too_many_hooks_per_event", func(t *testing.T) {
+		hooks := make([]*pb.ComponentHookSpec, 0, 21)
+		for i := 0; i < 21; i++ {
+			hooks = append(hooks, validHookSpec(t, "hk-many-"+string(rune('a'+i)), model.HookEventAfterCreate, int32(i)))
+		}
+		svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+		_, err := svc.SaveCanvas(context.Background(), saveCanvasHookRequest(t, spaceID, envBusinessID, hooks))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "20")
+		require.Empty(t, compStore.instances)
+	})
+}
+
+// TestSaveCanvas_HookReferenceValidation 专项测试 hook inputConfig 的变量引用校验。
+// 覆盖设计文档 §3.2.2 中的引用规则：
+//   - 宿主组件自引用（非 beforeCreate）：{{ .组件名.字段 }} 合法
+//   - beforeCreate 中引用宿主自身：非法
+//   - .self.* 语法：不受支持，任何场景均报"未声明的依赖"
+//   - 上游依赖引用：需要在 dependencies 中声明
+func TestSaveCanvas_HookReferenceValidation(t *testing.T) {
+	t.Run("host_self_ref_allowed_in_afterCreate", func(t *testing.T) {
+		// afterCreate Hook 可以引用 {{ .mysql.host }}（宿主自引用）
+		svc, _, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+		_, err := svc.SaveCanvas(context.Background(), saveCanvasHookRequest(t, spaceID, envBusinessID, []*pb.ComponentHookSpec{
+			validHookSpecWithInput(t, "hk-1", model.HookEventAfterCreate, 0, map[string]any{
+				"url": "https://example.com",
+				"headers": map[string]any{
+					"x-host": "{{ .mysql.host }}",
+				},
+			}),
+		}))
+		require.NoError(t, err, "afterCreate Hook 引用宿主 {{ .mysql.host }} 应通过校验")
+	})
+
+	t.Run("host_self_ref_allowed_in_afterUpdate", func(t *testing.T) {
+		// afterUpdate / beforeDelete / afterDelete 均允许宿主自引用
+		for _, event := range []string{
+			model.HookEventAfterUpdate,
+			model.HookEventBeforeUpdate,
+			model.HookEventBeforeDelete,
+			model.HookEventAfterDelete,
+		} {
+			event := event
+			t.Run(event, func(t *testing.T) {
+				svc, _, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+				_, err := svc.SaveCanvas(context.Background(), saveCanvasHookRequest(t, spaceID, envBusinessID, []*pb.ComponentHookSpec{
+					validHookSpecWithInput(t, "hk-1", event, 0, map[string]any{
+						"url": "{{ .mysql.host }}",
+					}),
+				}))
+				require.NoError(t, err, "%s Hook 引用宿主 {{ .mysql.host }} 应通过校验", event)
+			})
+		}
+	})
+
+	t.Run("undeclared_upstream_ref_fails", func(t *testing.T) {
+		// Hook 引用未声明的上游组件应报错
+		svc, _, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+		_, err := svc.SaveCanvas(context.Background(), saveCanvasHookRequest(t, spaceID, envBusinessID, []*pb.ComponentHookSpec{
+			validHookSpecWithInput(t, "hk-1", model.HookEventAfterCreate, 0, map[string]any{
+				"url": "{{ .redis.host }}",
+			}),
+		}))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "未声明的依赖")
+	})
+
+	t.Run("builtin_env_ref_allowed_in_hook", func(t *testing.T) {
+		// 内置变量 env / space 在 Hook 里也应通过校验
+		svc, _, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+		_, err := svc.SaveCanvas(context.Background(), saveCanvasHookRequest(t, spaceID, envBusinessID, []*pb.ComponentHookSpec{
+			validHookSpecWithInput(t, "hk-1", model.HookEventAfterCreate, 0, map[string]any{
+				"url":  "https://example.com",
+				"body": map[string]any{"env": "{{ .env.name }}"},
+			}),
+		}))
+		require.NoError(t, err, "Hook 引用内置变量 {{ .env.name }} 应通过校验")
+	})
+}
+
+func TestSaveCanvas_HooksOnlyChangeMarksConfigUpdate(t *testing.T) {
+	const componentID = "cmp-hook-only"
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+	envID := uint64(601)
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 101},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       model.JSON(`{"port":3306}`),
+		HasPendingChanges: false,
+		Status:            model.StatusRunning,
+	}
+	cfg, err := structpb.NewStruct(map[string]any{"port": float64(3306)})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			ComponentId:  componentID,
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql",
+			ComponentRef: "mysql",
+			DisplayName:  "MySQL",
+			InputConfig:  cfg,
+			Hooks:        []*pb.ComponentHookSpec{validHookSpec(t, "hk-notify", model.HookEventAfterCreate, 0)},
+		}},
+	})
+
+	require.NoError(t, err)
+	updated := compStore.instances[componentID]
+	require.True(t, updated.HasPendingChanges)
+	require.Equal(t, model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
+	assert.JSONEq(t, `{"port":3306,"hooks":[{"name":"hk-notify","hookEvent":"afterCreate","orderIndex":0,"templateRef":"http-hook","inputConfig":{"url":"https://example.com/callback"},"required":true,"timeoutSeconds":15,"retryCount":1}]}`, string(updated.DesiredConfig))
+}
+
+func TestSaveCanvas_CommittedAllowsHooksOnlyChange(t *testing.T) {
+	const componentID = "cmp-committed-hook-only"
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+	envID := uint64(601)
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 102},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		Provider:          "system",
+		InstanceType:      "managed",
+		InputConfig:       model.JSON(`{"port":3306}`),
+		HasPendingChanges: false,
+		Metadata:          model.JSON(`{"retry_control":{"create_committed":true}}`),
+		Status:            model.StatusRunning,
+	}
+	cfg, err := structpb.NewStruct(map[string]any{"port": float64(3306)})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			ComponentId:  componentID,
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql",
+			ComponentRef: "mysql",
+			DisplayName:  "MySQL",
+			Provider:     "system",
+			InstanceType: "managed",
+			InputConfig:  cfg,
+			Hooks:        []*pb.ComponentHookSpec{validHookSpec(t, "hk-notify", model.HookEventAfterCreate, 0)},
+		}},
+	})
+
+	require.NoError(t, err)
+	updated := compStore.instances[componentID]
+	require.True(t, updated.HasPendingChanges)
+	require.Equal(t, model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
+	assert.JSONEq(t, `{"port":3306,"hooks":[{"name":"hk-notify","hookEvent":"afterCreate","orderIndex":0,"templateRef":"http-hook","inputConfig":{"url":"https://example.com/callback"},"required":true,"timeoutSeconds":15,"retryCount":1}]}`, string(updated.DesiredConfig))
+}
+
+func saveCanvasHookRequest(t *testing.T, spaceID, envBusinessID string, hooks []*pb.ComponentHookSpec) *pb.SaveCanvasRequest {
+	t.Helper()
+	cfg, err := structpb.NewStruct(map[string]interface{}{"port": float64(3306)})
+	require.NoError(t, err)
+	return &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql",
+			ComponentRef: "mysql",
+			DisplayName:  "MySQL",
+			InputConfig:  cfg,
+			Hooks:        hooks,
+		}},
+	}
+}
+
+func validHookSpec(t *testing.T, hookID, event string, orderIndex int32) *pb.ComponentHookSpec {
+	t.Helper()
+	return validHookSpecWithInput(t, hookID, event, orderIndex, map[string]any{"url": "https://example.com/callback"})
+}
+
+func validHookSpecWithInput(t *testing.T, hookID, event string, orderIndex int32, input map[string]any) *pb.ComponentHookSpec {
+	t.Helper()
+	hookInput, err := structpb.NewStruct(input)
+	require.NoError(t, err)
+	return &pb.ComponentHookSpec{
+		Name:           hookID,
+		HookEvent:      event,
+		OrderIndex:     orderIndex,
+		TemplateRef:    "http-hook",
+		InputConfig:    hookInput,
+		Required:       true,
+		TimeoutSeconds: 15,
+		RetryCount:     1,
+	}
 }
 
 // TestSaveCanvas_UpdateNeverDeployedInstance_KeepsPendingAdd 覆盖画布保存更新分支：InputConfig 为空时
@@ -1134,12 +1806,13 @@ func TestSaveCanvas_UpdateNeverDeployedInstance_KeepsPendingAdd(t *testing.T) {
 	updated := compStore.instances[componentID]
 	if updated == nil {
 		t.Fatal("instance missing after save")
-	}
-	if updated.PendingChangeType != model.PendingChangeTypeAdd {
-		t.Fatalf("PendingChangeType: want %q, got %q", model.PendingChangeTypeAdd, updated.PendingChangeType)
-	}
-	if !updated.HasPendingChanges {
-		t.Fatal("expected HasPendingChanges true")
+	} else {
+		if updated.PendingChangeType != model.PendingChangeTypeAdd {
+			t.Fatalf("PendingChangeType: want %q, got %q", model.PendingChangeTypeAdd, updated.PendingChangeType)
+		}
+		if !updated.HasPendingChanges {
+			t.Fatal("expected HasPendingChanges true")
+		}
 	}
 }
 
@@ -1218,15 +1891,16 @@ func TestSaveCanvas_RestorePendingRemoveComponent_ClearsPendingRemove(t *testing
 	updated := compStore.instances[componentID]
 	if updated == nil {
 		t.Fatal("instance missing after save")
-	}
-	if updated.HasPendingChanges {
-		t.Fatal("expected HasPendingChanges false after restore")
-	}
-	if updated.PendingChangeType != "" {
-		t.Fatalf("PendingChangeType: want empty, got %q", updated.PendingChangeType)
-	}
-	if len(updated.DesiredConfig) != 0 {
-		t.Fatalf("DesiredConfig: want empty, got %s", string(updated.DesiredConfig))
+	} else {
+		if updated.HasPendingChanges {
+			t.Fatal("expected HasPendingChanges false after restore")
+		}
+		if updated.PendingChangeType != "" {
+			t.Fatalf("PendingChangeType: want empty, got %q", updated.PendingChangeType)
+		}
+		if len(updated.DesiredConfig) != 0 {
+			t.Fatalf("DesiredConfig: want empty, got %s", string(updated.DesiredConfig))
+		}
 	}
 	if resp.HasPendingChanges {
 		t.Fatal("expected response HasPendingChanges false after restore")
@@ -1308,18 +1982,107 @@ func TestSaveCanvas_RestorePendingRemoveComponent_WithConfigChangeTurnsIntoConfi
 	updated := compStore.instances[componentID]
 	if updated == nil {
 		t.Fatal("instance missing after save")
-	}
-	if !updated.HasPendingChanges {
-		t.Fatal("expected HasPendingChanges true after restore with config change")
-	}
-	if updated.PendingChangeType != model.PendingChangeTypeConfigUpdate {
-		t.Fatalf("PendingChangeType: want %q, got %q", model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
-	}
-	if len(updated.DesiredConfig) == 0 {
-		t.Fatal("expected DesiredConfig to be populated")
+	} else {
+		if !updated.HasPendingChanges {
+			t.Fatal("expected HasPendingChanges true after restore with config change")
+		}
+		if updated.PendingChangeType != model.PendingChangeTypeConfigUpdate {
+			t.Fatalf("PendingChangeType: want %q, got %q", model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
+		}
+		if len(updated.DesiredConfig) == 0 {
+			t.Fatal("expected DesiredConfig to be populated")
+		}
 	}
 	if !resp.HasPendingChanges {
 		t.Fatal("expected response HasPendingChanges true after restore with config change")
+	}
+}
+
+// TestSaveCanvas_SpecWithoutIDMatchesExistingName_UpdatesInsteadOfDuplicating 验证画布重复提交同一个组件时
+// （客户端未回填上一次保存分配的 component_id），SaveCanvas 应按组件名匹配到既有实例并更新，
+// 而不是再建一个同名实例并把上一次创建出来的实例标记为待删除。
+func TestSaveCanvas_SpecWithoutIDMatchesExistingName_UpdatesInsteadOfDuplicating(t *testing.T) {
+	const spaceID = "space-resave-1"
+	const envBusinessID = "env-resave-1"
+	envDBID := uint64(561)
+
+	sp := newMockSpaceStore()
+	sp.spaces[spaceID] = &model.Space{SpaceID: spaceID}
+
+	en := newMockEnvStore()
+	en.envs[envBusinessID] = &model.Environment{
+		BaseModel:     model.BaseModel{ID: envDBID},
+		EnvironmentID: envBusinessID,
+		SpaceID:       spaceID,
+		Status:        model.StatusUndeployed,
+	}
+
+	compStore := newMockComponentInstanceStore()
+	const componentID = "cmp-resave-first"
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 21},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envDBID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       model.JSON(`{"port":3306}`),
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeAdd,
+		Status:            model.StatusUndeployed,
+	}
+
+	tplStore := newMockComponentTemplateStore()
+	tplStore.templates["tpl-mysql"] = &model.ComponentTemplate{
+		TemplateID:    "tpl-mysql",
+		Status:        model.StatusPublished,
+		Enabled:       true,
+		ComponentType: "mysql",
+		Category:      "db",
+		Version:       "1.0.0",
+	}
+
+	svc := createTestService(sp, en, compStore, tplStore)
+
+	cfg, err := structpb.NewStruct(map[string]interface{}{"port": float64(3306)})
+	if err != nil {
+		t.Fatalf("struct: %v", err)
+	}
+
+	// 第二次保存：客户端仍未带上 component_id
+	if _, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{
+			{
+				TemplateId:   "tpl-mysql",
+				Name:         "mysql",
+				ComponentRef: "mysql",
+				DisplayName:  "MySQL",
+				InputConfig:  cfg,
+			},
+		},
+	}); err != nil {
+		t.Fatalf("SaveCanvas: %v", err)
+	}
+
+	if len(compStore.instances) != 1 {
+		names := make([]string, 0, len(compStore.instances))
+		for id, inst := range compStore.instances {
+			names = append(names, fmt.Sprintf("%s(%s/%s)", id, inst.Name, inst.PendingChangeType))
+		}
+		t.Fatalf("expected exactly 1 instance, got %d: %v", len(compStore.instances), names)
+	}
+
+	kept := compStore.instances[componentID]
+	if kept == nil {
+		t.Fatal("expected the existing instance to be kept")
+		return
+	}
+	if kept.PendingChangeType == model.PendingChangeTypeRemove {
+		t.Fatal("expected the existing instance not to be marked for removal")
 	}
 }
 
@@ -1539,13 +2302,14 @@ func TestSaveCanvas_CommittedAllowsUpdateSchemaFields(t *testing.T) {
 				Provider:     "tencent",
 				InstanceType: "managed",
 				InputConfig:  cfgNew,
+				Hooks:        []*pb.ComponentHookSpec{validHookSpec(t, "hk-notify", model.HookEventAfterUpdate, 0)},
 			},
 		},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, resp)
 	updated := compStore.instances[componentID]
-	assert.JSONEq(t, `{"base_domain":"example.com","sub_domain":"api","operator":"new"}`, string(updated.DesiredConfig))
+	assert.JSONEq(t, `{"base_domain":"example.com","sub_domain":"api","operator":"new","hooks":[{"name":"hk-notify","hookEvent":"afterUpdate","orderIndex":0,"templateRef":"http-hook","inputConfig":{"url":"https://example.com/callback"},"required":true,"timeoutSeconds":15,"retryCount":1}]}`, string(updated.DesiredConfig))
 	assert.True(t, updated.HasPendingChanges)
 	assert.Equal(t, model.PendingChangeTypeConfigUpdate, updated.PendingChangeType)
 }
@@ -2376,15 +3140,7 @@ func TestSaveCanvas_Validation_ValidDAG(t *testing.T) {
 		},
 	}
 
-	templateTypes := map[string]string{
-		"tpl-mysql": "mysql",
-		"tpl-redis": "redis",
-		"tpl-app":   "application",
-	}
-
-	graph := buildCanvasGraph(specs, templateTypes)
-	validator := depgraph.NewValidator()
-	result := validateCanvasDAG(graph, validator)
+	result := validateCanvasDAG(specs, nil)
 
 	if !result.IsValid {
 		t.Errorf("expected valid DAG, got errors: %v", result.Errors)
@@ -2431,16 +3187,7 @@ func TestSaveCanvas_Validation_DiamondDependency(t *testing.T) {
 		},
 	}
 
-	templateTypes := map[string]string{
-		"tpl-a": "type-a",
-		"tpl-b": "type-b",
-		"tpl-c": "type-c",
-		"tpl-d": "type-d",
-	}
-
-	graph := buildCanvasGraph(specs, templateTypes)
-	validator := depgraph.NewValidator()
-	result := validateCanvasDAG(graph, validator)
+	result := validateCanvasDAG(specs, nil)
 
 	if !result.IsValid {
 		t.Errorf("expected valid diamond DAG, got errors: %v", result.Errors)
@@ -2452,9 +3199,7 @@ func TestSaveCanvas_Validation_EmptyComponentList(t *testing.T) {
 	// Empty canvas should be valid (clearing all components)
 	specs := []*pb.CanvasComponentSpec{}
 
-	graph := buildCanvasGraph(specs, nil)
-	validator := depgraph.NewValidator()
-	result := validateCanvasDAG(graph, validator)
+	result := validateCanvasDAG(specs, nil)
 
 	if !result.IsValid {
 		t.Errorf("expected valid empty canvas, got errors: %v", result.Errors)
@@ -2462,6 +3207,18 @@ func TestSaveCanvas_Validation_EmptyComponentList(t *testing.T) {
 }
 
 // ==================== Variable Reference Validation Tests ====================
+
+// 声明式导入只要求被引用组件在本次导入中存在，不要求声明 dependencies。
+func TestValidateManifestReferences_ExistenceOnly(t *testing.T) {
+	appCfg, _ := structpb.NewStruct(map[string]any{"db": "{{ .mysql_main.host }}", "env": "{{ .env.name }}"})
+	specs := []*pb.CanvasComponentSpec{{Name: "app", InputConfig: appCfg}, {Name: "mysql_main"}}
+	assert.True(t, validateManifestReferences(specs, depgraph.NewValidator()).IsValid)
+
+	missingCfg, _ := structpb.NewStruct(map[string]any{"db": "{{ .missing.host }}"})
+	result := validateManifestReferences([]*pb.CanvasComponentSpec{{Name: "app", InputConfig: missingCfg}}, depgraph.NewValidator())
+	require.False(t, result.IsValid)
+	assert.Contains(t, result.Errors[0].Error(), "missing")
+}
 
 // TestValidateCanvasReferences_DeclaredRefs tests that references to declared dependencies pass validation
 func TestValidateCanvasReferences_DeclaredRefs(t *testing.T) {
@@ -2861,6 +3618,71 @@ func TestValidateCanvasReferences_RejectsLegacyInstanceComponentRef(t *testing.T
 
 	if result.IsValid {
 		t.Error("expected legacy component_ref namespace to fail validation, but got valid")
+	}
+}
+
+// TestValidateCanvasReferences_HookSelfRefInInputConfig tests that template references inside
+// the nested "hooks" key of inputConfig are not scanned for cross-component dependency validation.
+// A component's own hook can reference the host component by its ref name (self-reference),
+// and this must not be reported as an undeclared dependency.
+func TestValidateCanvasReferences_HookSelfRefInInputConfig(t *testing.T) {
+	// cluster component has no upstream deps, but one of its hooks references
+	// {{ .cluster.cluster_id }} (self-reference via host component name).
+	clusterInputConfig, _ := structpb.NewStruct(map[string]interface{}{
+		"cluster_id": "BCS-K8S-15965",
+		"hooks": []interface{}{
+			map[string]interface{}{
+				"hookEvent": "afterUpdate",
+				"name":      "hook-1",
+				"inputConfig": map[string]interface{}{
+					"headers": map[string]interface{}{
+						"test": "{{ .cluster.cluster_id }}",
+					},
+					"method": "POST",
+					"url":    "http://example.com/api",
+				},
+			},
+		},
+	})
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId: "cmp-cluster",
+			Name:        "cluster",
+			TemplateId:  "tpl-cluster",
+			InputConfig: clusterInputConfig,
+			// no dependencies - cluster is a root component
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if !result.IsValid {
+		t.Errorf("expected hook self-reference in inputConfig to pass validation, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasReferences_NonHookCrossRefStillValidated tests that cross-component references
+// outside of the hooks key are still validated normally.
+func TestValidateCanvasReferences_NonHookCrossRefStillValidated(t *testing.T) {
+	config, _ := structpb.NewStruct(map[string]interface{}{
+		"cluster_id": "{{ .cluster.cluster_id }}", // cross-component ref outside hooks
+	})
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId: "cmp-namespace",
+			Name:        "namespace",
+			TemplateId:  "tpl-namespace",
+			InputConfig: config,
+			// no dependencies declared -> should fail
+		},
+	}
+
+	validator := depgraph.NewValidator()
+	result := validateCanvasReferences(specs, validator)
+
+	if result.IsValid {
+		t.Error("expected undeclared cross-component ref outside hooks to fail validation, but got valid")
 	}
 }
 
@@ -3766,6 +4588,125 @@ func TestValidateCanvasInputConfigs_ErrorMessageContainsComponentName(t *testing
 	}
 }
 
+// TestValidateCanvasInputConfigs_CommittedKeepsReadOnlyRequiredFields
+// 回归：二次 apply / SaveCanvas 走 update schema 时，readOnly 且 required 的字段
+// （如 UDNS base_domain/sub_domain）不得被 FilterSchemaFields 剥掉后误报「缺少必填字段」。
+func TestValidateCanvasInputConfigs_CommittedKeepsReadOnlyRequiredFields(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"update": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []any{"base_domain", "sub_domain", "record_type"},
+						"properties": map[string]any{
+							"base_domain": map[string]any{"type": "string", "readOnly": true},
+							"sub_domain":  map[string]any{"type": "string", "readOnly": true},
+							"record_type": map[string]any{"type": "integer"},
+							"operator":    map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-udns": {
+			TemplateID:    "tpl-udns",
+			InstanceTypes: model.JSON(instanceTypesBytes),
+		},
+	}
+	existingByID := map[string]*model.ComponentInstance{
+		"cmp-udns": {
+			ComponentID:  "cmp-udns",
+			Name:         "udns_domain",
+			InstanceType: "managed",
+			InputConfig:  model.JSON(`{"base_domain":"lol.example.com","sub_domain":"lol-demo","record_type":1,"operator":"old"}`),
+		},
+	}
+	inputConfig, _ := structpb.NewStruct(map[string]any{
+		"base_domain": "lol.example.com",
+		"sub_domain":  "lol-demo",
+		"record_type": float64(1),
+		"operator":    "new",
+	})
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-udns",
+			ComponentRef: "udns_domain",
+			Name:         "udns_domain",
+			TemplateId:   "tpl-udns",
+			Provider:     "system",
+			InstanceType: "managed",
+			InputConfig:  inputConfig,
+		},
+	}
+
+	result := validateCanvasInputConfigs(specs, templateCache, existingByID)
+
+	if !result.IsValid {
+		t.Fatalf("expected IsValid=true for committed update with readOnly required fields, got errors: %v", result.Errors)
+	}
+}
+
+// TestValidateCanvasInputConfigs_CommittedBackfillsOmittedReadOnlyRequiredFields
+// 前端更新表单可能不回传 readOnly 字段；应从已有 InputConfig 回填后再校验。
+func TestValidateCanvasInputConfigs_CommittedBackfillsOmittedReadOnlyRequiredFields(t *testing.T) {
+	instanceTypesBytes, _ := json.Marshal(map[string]any{
+		"managed": map[string]any{
+			"lifecycle": map[string]any{
+				"update": map[string]any{
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []any{"base_domain", "sub_domain", "record_type"},
+						"properties": map[string]any{
+							"base_domain": map[string]any{"type": "string", "readOnly": true},
+							"sub_domain":  map[string]any{"type": "string", "readOnly": true},
+							"record_type": map[string]any{"type": "integer"},
+							"operator":    map[string]any{"type": "string"},
+						},
+					},
+				},
+			},
+		},
+	})
+	templateCache := map[string]*model.ComponentTemplate{
+		"tpl-udns": {
+			TemplateID:    "tpl-udns",
+			InstanceTypes: model.JSON(instanceTypesBytes),
+		},
+	}
+	existingByID := map[string]*model.ComponentInstance{
+		"cmp-udns": {
+			ComponentID:  "cmp-udns",
+			Name:         "udns_domain",
+			InstanceType: "managed",
+			InputConfig:  model.JSON(`{"base_domain":"lol.example.com","sub_domain":"lol-demo","record_type":1,"operator":"old"}`),
+		},
+	}
+	inputConfig, _ := structpb.NewStruct(map[string]any{
+		"record_type": float64(1),
+		"operator":    "new",
+	})
+	specs := []*pb.CanvasComponentSpec{
+		{
+			ComponentId:  "cmp-udns",
+			ComponentRef: "udns_domain",
+			Name:         "udns_domain",
+			TemplateId:   "tpl-udns",
+			Provider:     "system",
+			InstanceType: "managed",
+			InputConfig:  inputConfig,
+		},
+	}
+
+	result := validateCanvasInputConfigs(specs, templateCache, existingByID)
+
+	if !result.IsValid {
+		t.Fatalf("expected IsValid=true after backfilling omitted readOnly required fields, got errors: %v", result.Errors)
+	}
+}
+
 // TestValidateCanvasInputConfigs_FullValidPath tests that all three layers pass correctly.
 func TestValidateCanvasInputConfigs_FullValidPath(t *testing.T) {
 	instanceTypesBytes, _ := json.Marshal(map[string]any{
@@ -3984,4 +4925,206 @@ func TestSaveCanvas_Validation_StoppingEnvironment(t *testing.T) {
 	if st.Code() != codes.FailedPrecondition {
 		t.Errorf("expected FailedPrecondition code, got %v", st.Code())
 	}
+}
+
+// ==================== 3.2 自定义属性画布保存 ====================
+
+// TestSaveCanvas_CustomAttributes_Create_StoresAttrs 验证画布新建组件时携带的自定义属性被写入存储。
+func TestSaveCanvas_CustomAttributes_Create_StoresAttrs(t *testing.T) {
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+
+	attrs, err := structpb.NewStruct(map[string]interface{}{"env": "prod", "team": "platform"})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			TemplateId:       "tpl-mysql",
+			Name:             "mysql",
+			ComponentRef:     "mysql",
+			DisplayName:      "MySQL",
+			CustomAttributes: attrs,
+		}},
+	})
+	require.NoError(t, err)
+	require.Len(t, compStore.instances, 1)
+	for _, inst := range compStore.instances {
+		require.NotNil(t, inst.CustomAttributes, "新建组件的 CustomAttributes 应写入存储")
+		assert.JSONEq(t, `{"env":"prod","team":"platform"}`, string(inst.CustomAttributes))
+	}
+}
+
+// TestSaveCanvas_CustomAttributes_Update_DoesNotMarkPending 验证仅更新自定义属性时
+// HasPendingChanges 与 LastEditedAt 保持不变。
+func TestSaveCanvas_CustomAttributes_Update_DoesNotMarkPending(t *testing.T) {
+	const componentID = "cmp-attr-only-update"
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+	envID := uint64(601)
+
+	originalEditAt := time.Now().Add(-time.Hour)
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 201},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       model.JSON(`{"port":3306}`),
+		HasPendingChanges: false,
+		Status:            model.StatusRunning,
+		LastEditedAt:      &originalEditAt,
+	}
+
+	cfg, err := structpb.NewStruct(map[string]any{"port": float64(3306)})
+	require.NoError(t, err)
+	newAttrs, err := structpb.NewStruct(map[string]any{"env": "prod"})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			ComponentId:      componentID,
+			TemplateId:       "tpl-mysql",
+			Name:             "mysql",
+			ComponentRef:     "mysql",
+			DisplayName:      "MySQL",
+			InputConfig:      cfg,
+			CustomAttributes: newAttrs,
+		}},
+	})
+	require.NoError(t, err)
+
+	updated := compStore.instances[componentID]
+	assert.False(t, updated.HasPendingChanges, "仅改自定义属性不应置 pending")
+	require.NotNil(t, updated.LastEditedAt)
+	assert.Equal(t, originalEditAt.Unix(), updated.LastEditedAt.Unix(), "仅改自定义属性不应更新 LastEditedAt")
+	assert.JSONEq(t, `{"env":"prod"}`, string(updated.CustomAttributes))
+}
+
+// TestSaveCanvas_CustomAttributes_OmittedSpecPreservesAttrs 验证 spec 未携带 CustomAttributes
+// 字段时，已落库的属性不被清空。
+func TestSaveCanvas_CustomAttributes_OmittedSpecPreservesAttrs(t *testing.T) {
+	const componentID = "cmp-preserve-attrs"
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+	envID := uint64(601)
+
+	existingAttrs := model.JSON(`{"env":"prod"}`)
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 301},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       model.JSON(`{"port":3306}`),
+		HasPendingChanges: false,
+		Status:            model.StatusRunning,
+		CustomAttributes:  existingAttrs,
+	}
+
+	cfg, err := structpb.NewStruct(map[string]any{"port": float64(3306)})
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			ComponentId:  componentID,
+			TemplateId:   "tpl-mysql",
+			Name:         "mysql",
+			ComponentRef: "mysql",
+			DisplayName:  "MySQL",
+			InputConfig:  cfg,
+			// CustomAttributes 故意省略（nil），字段缺失不参与比较
+		}},
+	})
+	require.NoError(t, err)
+
+	// spec.CustomAttributes == nil → 实例为 Unchanged → Update 未调用 → 存储中属性保留
+	stored := compStore.instances[componentID]
+	require.NotNil(t, stored.CustomAttributes, "省略 CustomAttributes 字段时已有属性不应被清空")
+	assert.JSONEq(t, `{"env":"prod"}`, string(stored.CustomAttributes))
+}
+
+// TestSaveCanvas_CustomAttributes_EmptySpecClearsAttrs 验证 spec 携带空对象时属性被清空为 `{}`。
+func TestSaveCanvas_CustomAttributes_EmptySpecClearsAttrs(t *testing.T) {
+	const componentID = "cmp-clear-attrs"
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+	envID := uint64(601)
+
+	compStore.instances[componentID] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 401},
+		ComponentID:       componentID,
+		SpaceID:           spaceID,
+		EnvironmentID:     &envID,
+		Name:              "mysql",
+		DisplayName:       "MySQL",
+		TemplateID:        "tpl-mysql",
+		ComponentType:     "mysql",
+		InputConfig:       model.JSON(`{"port":3306}`),
+		HasPendingChanges: false,
+		Status:            model.StatusRunning,
+		CustomAttributes:  model.JSON(`{"env":"prod"}`),
+	}
+
+	cfg, err := structpb.NewStruct(map[string]any{"port": float64(3306)})
+	require.NoError(t, err)
+	emptyAttrs := &structpb.Struct{} // 空对象，非 nil
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			ComponentId:      componentID,
+			TemplateId:       "tpl-mysql",
+			Name:             "mysql",
+			ComponentRef:     "mysql",
+			DisplayName:      "MySQL",
+			InputConfig:      cfg,
+			CustomAttributes: emptyAttrs,
+		}},
+	})
+	require.NoError(t, err)
+
+	stored := compStore.instances[componentID]
+	require.NotNil(t, stored.CustomAttributes, "空对象应写入 `{}` 而非 nil")
+	assert.JSONEq(t, `{}`, string(stored.CustomAttributes))
+}
+
+// TestSaveCanvas_CustomAttributes_InvalidAttrsFails 验证属性非法（超过 20 条）时
+// 整个 SaveCanvas 被拒绝，不创建任何组件。
+func TestSaveCanvas_CustomAttributes_InvalidAttrsFails(t *testing.T) {
+	svc, compStore, spaceID, envBusinessID := setupSaveCanvasHookService(t)
+
+	// 构建 21 条属性（超过限制的 20 条）
+	fields := make(map[string]interface{}, 21)
+	for i := 0; i <= 20; i++ {
+		fields[fmt.Sprintf("key%d", i)] = fmt.Sprintf("val%d", i)
+	}
+	invalidAttrs, err := structpb.NewStruct(fields)
+	require.NoError(t, err)
+
+	_, err = svc.SaveCanvas(context.Background(), &pb.SaveCanvasRequest{
+		SpaceId:       spaceID,
+		EnvironmentId: envBusinessID,
+		Components: []*pb.CanvasComponentSpec{{
+			TemplateId:       "tpl-mysql",
+			Name:             "mysql",
+			ComponentRef:     "mysql",
+			DisplayName:      "MySQL",
+			CustomAttributes: invalidAttrs,
+		}},
+	})
+	require.Error(t, err, "非法属性应拒绝整个 SaveCanvas")
+	assert.Empty(t, compStore.instances, "非法属性时不应创建任何组件")
+
+	st, ok := grpcStatus.FromError(err)
+	require.True(t, ok)
+	assert.Equal(t, codes.InvalidArgument, st.Code())
 }

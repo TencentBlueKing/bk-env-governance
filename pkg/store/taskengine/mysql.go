@@ -4,6 +4,7 @@ package taskengine
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -104,4 +105,38 @@ func (s *mysqlMetadataStore) TryClaimCallbackNotified(ctx context.Context, proje
 		return false, res.Error
 	}
 	return res.RowsAffected == 1, nil
+}
+
+// TryResetForRetry 原子地将任务从失败/已通知状态复位为 starting（重试提交中）且 callback_notified=false，
+// 防止重试命令被引擎消费前的并发查询误将旧的 failed 状态当成新终态触发回调。
+func (s *mysqlMetadataStore) TryResetForRetry(ctx context.Context, projectID, taskID string) (bool, error) {
+	res := s.db.WithContext(ctx).Model(&model.TaskEngineMetadata{}).
+		Where("project_id = ? AND task_id = ? AND (status = ? OR callback_notified = ?)",
+			projectID, taskID, model.StatusFailed, true).
+		Updates(map[string]any{
+			"status":            "starting",
+			"reason":            "",
+			"callback_notified": false,
+			"finished_at":       nil,
+		})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// RestoreAfterRetryError 在重试引擎调用失败时补偿恢复元数据记录。
+func (s *mysqlMetadataStore) RestoreAfterRetryError(
+	ctx context.Context,
+	projectID, taskID, prevStatus, prevReason string,
+	prevCallbackNotified bool, prevFinishedAt *time.Time,
+) error {
+	return s.db.WithContext(ctx).Model(&model.TaskEngineMetadata{}).
+		Where("project_id = ? AND task_id = ? AND status = ?", projectID, taskID, "starting").
+		Updates(map[string]any{
+			"status":            prevStatus,
+			"reason":            prevReason,
+			"callback_notified": prevCallbackNotified,
+			"finished_at":       prevFinishedAt,
+		}).Error
 }

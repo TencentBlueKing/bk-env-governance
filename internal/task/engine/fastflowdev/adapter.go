@@ -41,6 +41,10 @@ type Adapter struct {
 
 	metadataDB    *gorm.DB
 	metadataStore taskengine.MetadataStore
+
+	// 可选函数钩子，仅用于单元测试替换 FastFlow 全局依赖；生产环境为 nil 时走默认实现。
+	getDagInstanceFn func(dagInsID string) (*entity.DagInstance, error)
+	retryDagInsFn    func(dagInsID string) error
 }
 
 var _ engine.WorkflowEngine = (*Adapter)(nil)
@@ -188,17 +192,70 @@ func (a *Adapter) CreateTask(ctx context.Context, req engine.CreateWorkflowReque
 	if err != nil {
 		return nil, fmt.Errorf("marshal dag snapshot: %w", err)
 	}
-	varsBytes, err := json.Marshal(req.Vars)
+	// operator 由 req.Operator 单独传入，需并入 vars 快照，才能在运行期通过 GetVar("operator")
+	// 供动作（如 lifecycle hook）读取部署发起人。
+	vars := req.Vars
+	if req.Operator != "" {
+		if vars == nil {
+			vars = make(map[string]any, 1)
+		}
+		if _, ok := vars["operator"]; !ok {
+			vars["operator"] = req.Operator
+		}
+	}
+	varsBytes, err := json.Marshal(vars)
 	if err != nil {
 		return nil, fmt.Errorf("marshal vars snapshot: %w", err)
 	}
 
+	spaceID := req.SpaceID
+	if spaceID == "" && vars != nil {
+		if v, ok := vars["space_id"]; ok {
+			spaceID = fmt.Sprint(v)
+		}
+	}
+	envID := req.EnvironmentID
+	if envID == "" && vars != nil {
+		if v, ok := vars["environment_id"]; ok {
+			envID = fmt.Sprint(v)
+		}
+	}
+	taskType := req.TaskType
+	if taskType == "" && vars != nil {
+		if v, ok := vars["task_type"]; ok {
+			taskType = fmt.Sprint(v)
+		}
+	}
+	name := req.Name
+	if name == "" && req.DAG != nil {
+		name = req.DAG.Name
+	}
+	createdBy := req.Operator
+	if createdBy == "" && vars != nil {
+		if v, ok := vars["operator"]; ok {
+			createdBy = fmt.Sprint(v)
+		}
+	}
+	triggerType := req.TriggerType
+	if triggerType == "" {
+		triggerType = "manual"
+	}
+
 	row := &model.TaskEngineMetadata{
-		ProjectID: projectID,
-		TaskID:    req.TaskID,
-		Status:    engine.TaskMetaStatusInit,
-		DagJSON:   model.JSON(dagBytes),
-		VarsJSON:  model.JSON(varsBytes),
+		ProjectID:     projectID,
+		TaskID:        req.TaskID,
+		SpaceID:       spaceID,
+		EnvironmentID: envID,
+		Name:          name,
+		Description:   req.Description,
+		TaskType:      taskType,
+		Priority:      req.Priority,
+		TriggerType:   triggerType,
+		TriggerSource: req.TriggerSource,
+		CreatedBy:     createdBy,
+		Status:        engine.TaskMetaStatusInit,
+		DagJSON:       model.JSON(dagBytes),
+		VarsJSON:      model.JSON(varsBytes),
 	}
 	if err := a.metadataStore.Create(ctx, row); err != nil {
 		return nil, fmt.Errorf("create metadata: %w", err)
@@ -235,7 +292,11 @@ func (a *Adapter) StartTask(ctx context.Context, taskID string) error {
 		return engine.ErrStartTaskAlreadyStarted()
 	}
 	if a.dryRun {
+		now := time.Now()
 		row.Status = engine.TaskMetaStatusRunning
+		if row.StartedAt == nil {
+			row.StartedAt = &now
+		}
 		return a.metadataStore.Update(ctx, row)
 	}
 
@@ -264,13 +325,28 @@ func (a *Adapter) StartTask(ctx context.Context, taskID string) error {
 	if err != nil {
 		return a.markStartFailed(ctx, row, fmt.Errorf("dag run: %w", err))
 	}
+	// Dag.Run 仅保留 DAG 定义中声明过的变量(d.Vars)，会静默丢弃未声明的 specVars。
+	// 而本引擎的 DAG 未声明变量，故运行期 GetVar 取不到 operator/workflow_id 等。
+	// 这里将 specVars 全量补写回实例变量，保证动作执行时可通过 GetVar 读取。
+	if dagIns.Vars == nil {
+		dagIns.Vars = entity.DagInstanceVars{}
+	}
+	for k, v := range specVars {
+		if _, ok := dagIns.Vars[k]; !ok {
+			dagIns.Vars[k] = entity.DagInstanceVar{Value: v}
+		}
+	}
 	ensureShareDataDict(dagIns)
 	if err := mod.GetStore().CreateDagIns(dagIns); err != nil {
 		return a.markStartFailed(ctx, row, fmt.Errorf("create dag instance: %w", err))
 	}
+	now := time.Now()
 	row.EngineDagInsID = &dagIns.ID
 	row.Status = engine.TaskMetaStatusRunning
 	row.Reason = ""
+	if row.StartedAt == nil {
+		row.StartedAt = &now
+	}
 	if err := a.metadataStore.Update(ctx, row); err != nil {
 		return fmt.Errorf("persist running metadata: %w", err)
 	}
@@ -278,7 +354,28 @@ func (a *Adapter) StartTask(ctx context.Context, taskID string) error {
 }
 
 // CancelTask cancels a non-terminal workflow instance in the engine.
+// 当任务尚未启动（Status == init 且 EngineDagInsID == nil）时，直接将元数据置为 canceled 返回，
+// 不触碰 FastFlow 引擎且不触发 OnWorkflowEnd，用于建单后并发抢占失败的补偿清理。
 func (a *Adapter) CancelTask(ctx context.Context, taskID string) error {
+	row, err := a.metadataStore.GetByTaskID(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("query metadata by taskID: %w", err)
+	}
+	if row != nil && row.Status == engine.TaskMetaStatusInit && row.EngineDagInsID == nil {
+		won, err := a.cancelInitTask(ctx, row)
+		if err != nil || won {
+			return err
+		}
+		// 启动请求可能已经抢先写入 starting；不能用旧的 init 快照覆盖。
+		row, err = a.metadataStore.GetByTaskID(ctx, taskID)
+		if err != nil {
+			return fmt.Errorf("reload task after cancel conflict: %w", err)
+		}
+		if row != nil && row.Status == engine.TaskMetaStatusCanceled && row.EngineDagInsID == nil {
+			return nil
+		}
+	}
+
 	dagInsID, err := a.resolveDagInsID(ctx, taskID)
 	if err != nil {
 		return engine.ErrTaskNotStartedEngine()
@@ -293,6 +390,41 @@ func (a *Adapter) CancelTask(ctx context.Context, taskID string) error {
 		return status.Errorf(codes.Internal, "任务引擎操作失败")
 	}
 	return nil
+}
+
+// CancelInitTask 仅取消尚未启动的任务，和 StartTask 的 init -> starting 互斥。
+func (a *Adapter) CancelInitTask(ctx context.Context, taskID string) error {
+	row, err := a.metadataStore.GetByTaskID(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("query task metadata: %w", err)
+	}
+	if row == nil {
+		return engine.ErrGetTaskNotFound()
+	}
+	if row.Status == engine.TaskMetaStatusInit && row.EngineDagInsID == nil {
+		won, err := a.cancelInitTask(ctx, row)
+		if err != nil || won {
+			return err
+		}
+		row, err = a.metadataStore.GetByTaskID(ctx, taskID)
+		if err != nil {
+			return fmt.Errorf("reload task after cancel conflict: %w", err)
+		}
+	}
+	if row != nil && row.Status == engine.TaskMetaStatusCanceled && row.EngineDagInsID == nil {
+		return nil
+	}
+	return status.Error(codes.FailedPrecondition, "任务已离开 init，不能执行补偿取消")
+}
+
+func (a *Adapter) cancelInitTask(ctx context.Context, row *model.TaskEngineMetadata) (bool, error) {
+	won, err := a.metadataStore.TryTransitionStatus(
+		ctx, row.ProjectID, row.TaskID, engine.TaskMetaStatusInit, engine.TaskMetaStatusCanceled,
+	)
+	if err != nil {
+		return false, fmt.Errorf("transition init->canceled: %w", err)
+	}
+	return won, nil
 }
 
 // PauseTask reports that pause semantics are not implemented by the adapter.
@@ -326,15 +458,39 @@ func (a *Adapter) ResumeTask(ctx context.Context, taskID string) error {
 }
 
 // RetryTask retries a failed workflow instance in the engine.
+// 在提交底层 RetryDagIns 之前先将 task_engine_metadata 原子复位为 starting 且 callback_notified=false，
+// 避免并发 GetTask/GetEnvironment 在 FastFlow parser 消费重试命令前读到旧的 failed 状态并误触发回调；
+// 引擎同步接收重试命令后，再条件推进元数据为 running；若引擎提交失败则补偿恢复原元数据状态。
 func (a *Adapter) RetryTask(ctx context.Context, taskID string) error {
-	dagInsID, err := a.resolveDagInsID(ctx, taskID)
+	row, err := a.metadataStore.GetByTaskID(ctx, taskID)
 	if err != nil {
+		return fmt.Errorf("query metadata by taskID: %w", err)
+	}
+	if row == nil || row.EngineDagInsID == nil || *row.EngineDagInsID == "" {
 		return engine.ErrTaskNotStartedEngine()
 	}
+	dagInsID := *row.EngineDagInsID
 	if a.dryRun {
+		if row.Status != engine.TaskMetaStatusFailed && !row.CallbackNotified {
+			return engine.ErrRetryTaskNotFailed()
+		}
+		ok, resetErr := a.metadataStore.TryResetForRetry(ctx, row.ProjectID, row.TaskID)
+		if resetErr != nil {
+			return fmt.Errorf("reset metadata for retry: %w", resetErr)
+		}
+		if !ok {
+			return engine.ErrRetryTaskNotFailed()
+		}
+		_, _ = a.metadataStore.TryTransitionStatus(
+			ctx,
+			row.ProjectID,
+			row.TaskID,
+			engine.TaskMetaStatusStarting,
+			engine.TaskMetaStatusRunning,
+		)
 		return nil
 	}
-	dagIns, err := mod.GetStore().GetDagInstance(dagInsID)
+	dagIns, err := a.getDagInstance(dagInsID)
 	if err != nil {
 		return fmt.Errorf("get dag instance: %w", err)
 	}
@@ -344,10 +500,74 @@ func (a *Adapter) RetryTask(ctx context.Context, taskID string) error {
 	if dagIns.Status != entity.DagInstanceStatusFailed {
 		return engine.ErrRetryTaskNotFailed()
 	}
-	if err := mod.GetCommander().RetryDagIns(dagInsID); err != nil {
+
+	prevStatus := row.Status
+	prevReason := row.Reason
+	prevCallbackNotified := row.CallbackNotified
+	needReset := prevStatus == engine.TaskMetaStatusFailed || prevCallbackNotified
+	if needReset {
+		ok, resetErr := a.metadataStore.TryResetForRetry(ctx, row.ProjectID, row.TaskID)
+		if resetErr != nil {
+			return fmt.Errorf("reset metadata for retry: %w", resetErr)
+		}
+		if !ok {
+			return engine.ErrRetryTaskNotFailed()
+		}
+	}
+
+	if err := a.retryDagIns(dagInsID); err != nil {
+		if needReset {
+			recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			current, queryErr := a.getDagInstance(dagInsID)
+			if queryErr == nil && current != nil {
+				if current.Status != entity.DagInstanceStatusFailed ||
+					(current.Cmd != nil && current.Cmd.Name == entity.CommandNameRetry) {
+					if _, err := a.metadataStore.TryTransitionStatus(recoveryCtx, row.ProjectID, row.TaskID,
+						engine.TaskMetaStatusStarting, engine.TaskMetaStatusRunning); err != nil {
+						return fmt.Errorf("persist accepted retry status: %w", err)
+					}
+					return nil
+				}
+				if err := a.metadataStore.RestoreAfterRetryError(recoveryCtx, row.ProjectID, row.TaskID,
+					prevStatus, prevReason, prevCallbackNotified, row.FinishedAt); err != nil {
+					return fmt.Errorf("restore metadata after failed retry: %w", err)
+				}
+			}
+		}
 		return status.Errorf(codes.Internal, "任务引擎操作失败")
 	}
+
+	// 若重试尚未快速进入终态（onHook 尚未覆写 status），将 starting 推进为 running。
+	if needReset {
+		_, _ = a.metadataStore.TryTransitionStatus(
+			ctx,
+			row.ProjectID,
+			row.TaskID,
+			engine.TaskMetaStatusStarting,
+			engine.TaskMetaStatusRunning,
+		)
+	}
 	return nil
+}
+
+func (a *Adapter) getDagInstance(dagInsID string) (*entity.DagInstance, error) {
+	if a.getDagInstanceFn != nil {
+		return a.getDagInstanceFn(dagInsID)
+	}
+	return mod.GetStore().GetDagInstance(dagInsID)
+}
+
+func (a *Adapter) retryDagIns(dagInsID string) error {
+	if a.retryDagInsFn != nil {
+		return a.retryDagInsFn(dagInsID)
+	}
+	return mod.GetCommander().RetryDagIns(
+		dagInsID,
+		mod.CommSync(),
+		mod.CommSyncTimeout(10*time.Second),
+		mod.CommSyncInterval(100*time.Millisecond),
+	)
 }
 
 // RollbackTask reports that rollback semantics are not implemented by the adapter.
@@ -373,22 +593,43 @@ func (a *Adapter) GetWorkflow(ctx context.Context, taskID string) (*engine.Workf
 	if row.EngineDagInsID == nil || a.dryRun {
 		return out, nil
 	}
-	dagIns, err := mod.GetStore().GetDagInstance(*row.EngineDagInsID)
+	dagIns, err := a.getDagInstance(*row.EngineDagInsID)
 	if err != nil {
 		return nil, fmt.Errorf("get dag instance: %w", err)
 	}
-	out.Status = mapDagInstanceStatus(dagIns.Status)
-	out.Reason = dagIns.Reason
+	// 重试提交窗口期内（元数据为 starting 或引擎 Cmd=retry 尚未被 parser 消费），
+	// 底层 dagIns.Status 仍短暂保留旧的 failed，此处对外统一视为 running，
+	// 防止并发 GetTask/GetEnvironment 将旧失败态误判为新终态并抢占回调。
+	retryQueued := dagIns.Cmd != nil && dagIns.Cmd.Name == entity.CommandNameRetry
+	retrySubmitting := row.Status == engine.TaskMetaStatusStarting && time.Since(row.UpdatedAt) < time.Minute
+	if row.Status == engine.TaskMetaStatusStarting && !retrySubmitting && !retryQueued &&
+		dagIns.Status == entity.DagInstanceStatusFailed {
+		won, err := a.metadataStore.TryTransitionStatus(ctx, row.ProjectID, row.TaskID,
+			engine.TaskMetaStatusStarting, engine.TaskMetaStatusFailed)
+		if err != nil {
+			return nil, fmt.Errorf("recover abandoned task retry: %w", err)
+		}
+		retrySubmitting = !won
+	}
+	if retrySubmitting || retryQueued {
+		out.Status = engine.TaskMetaStatusRunning
+		out.RetryPending = true
+		out.Reason = ""
+		out.CompletedAt = nil
+	} else {
+		out.Status = mapDagInstanceStatus(dagIns.Status)
+		out.Reason = dagIns.Reason
+		if out.Status == engine.TaskMetaStatusSuccess ||
+			out.Status == engine.TaskMetaStatusFailed ||
+			out.Status == engine.TaskMetaStatusCanceled {
+			out.CompletedAt = unixSecondsPtr(dagIns.UpdatedAt)
+		}
+	}
 	if len(out.Vars) == 0 {
 		out.Vars = mapDagVars(dagIns.Vars)
 	}
 	out.CreatedAt = unixSecondsPtr(dagIns.CreatedAt)
 	out.UpdatedAt = unixSecondsPtr(dagIns.UpdatedAt)
-	if out.Status == engine.TaskMetaStatusSuccess ||
-		out.Status == engine.TaskMetaStatusFailed ||
-		out.Status == engine.TaskMetaStatusCanceled {
-		out.CompletedAt = unixSecondsPtr(dagIns.UpdatedAt)
-	}
 	return out, nil
 }
 
@@ -440,7 +681,7 @@ func (a *Adapter) ListSteps(ctx context.Context, taskID string) ([]*engine.Workf
 			Reason:     t.Reason,
 			Input:      t.Params,
 			Output:     output,
-			StartedAt:  unixSecondsPtr(t.CreatedAt),
+			StartedAt:  stepStartedAt(t),
 			FinishedAt: finishedAt,
 		})
 	}
@@ -459,8 +700,10 @@ func (a *Adapter) resolveDagInsID(ctx context.Context, taskID string) (string, e
 }
 
 func (a *Adapter) markStartFailed(ctx context.Context, row *model.TaskEngineMetadata, reason error) error {
+	now := time.Now()
 	row.Status = engine.TaskMetaStatusFailed
 	row.Reason = reason.Error()
+	row.FinishedAt = &now
 	_ = a.metadataStore.Update(ctx, row)
 	return reason
 }
@@ -499,6 +742,10 @@ func (a *Adapter) onHook(dagIns *entity.DagInstance, hookEvent string) {
 	}
 	row.Status = status
 	row.Reason = dagIns.Reason
+	if terminal {
+		now := time.Now()
+		row.FinishedAt = &now
+	}
 	_ = a.metadataStore.Update(ctx, row)
 
 	if terminal && a.cfg.OnWorkflowEnd != nil {

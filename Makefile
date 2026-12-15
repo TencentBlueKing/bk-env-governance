@@ -1,12 +1,13 @@
-.PHONY: all build clean proto proto-tools test lint test-e2e test-e2e-service test-e2e-scenario test-e2e-security test-e2e-coverage e2e-cleanup \
+.PHONY: all build clean proto proto-tools test test-integration lint test-e2e test-e2e-service test-e2e-scenario test-e2e-security test-e2e-coverage e2e-cleanup \
 	test-coverage-check setup-hooks \
-	run-environment run-task run-audit run-plugin run-gateway db-migrate db-migrate-docker db-reset-docker \
-	help ui-install ui-dev ui-build ui-preview ui-lint ui-test ui-e2e \
+	run-environment run-task run-audit run-plugin run-gateway run-saas-server build-saas-server test-saas db-migrate db-migrate-docker db-reset-docker \
+	iam-migrate \
+	help ui-install ui-dev ui-dev-saas dev-saas ui-build ui-preview ui-lint ui-test ui-e2e \
 	docker-up docker-down docker-build-up docker-build-push docker-configs \
 	k8s-build k8s-up k8s-down k8s-clean k8s-status k8s-logs k8s-apply-deps k8s-wait-deps k8s-apply-services \
 	ui-api-client ui-api-client-clean \
 	build-tools-image ensure-build-tools-image \
-	cli-build cli-install cli-clean
+	cli-apiclient cli-build cli-build-all cli-install cli-clean
 
 # 项目信息
 PROJECT_NAME := bk-env-governance
@@ -35,11 +36,14 @@ GOLINT := golangci-lint
 GOLINT_VERSION ?= v2.11.4
 GOLINT_BIN := $(GOBIN)/$(GOLINT)
 
+# 用户输入仅通过调用方导出的环境传递给 recipe，避免 Make 展开后被 shell 二次解释。
+export DOCKER_HOST
+
 # 生成的 CLI API client 为自动产物，在质量门禁入口统一过滤
 GENERATED_CLI_CLIENT_EXCLUDE_REGEX := /internal/apiclient
 
 # 测试包列表（排除 e2e 与生成的 CLI API client，且只保留有测试文件的包）
-TEST_PKG_EXCLUDE_REGEX := /tests/e2e|$(GENERATED_CLI_CLIENT_EXCLUDE_REGEX)
+TEST_PKG_EXCLUDE_REGEX := /tests/e2e|/tests/integration|$(GENERATED_CLI_CLIENT_EXCLUDE_REGEX)
 TEST_PKGS := $(shell $(GO) list -f '{{if .TestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -Ev '$(TEST_PKG_EXCLUDE_REGEX)')
 
 # lint 目录列表（golangci-lint 的 exclude-dirs 不会阻止整模块 typecheck，需在入口层过滤）
@@ -89,15 +93,27 @@ build: $(SERVICES)
 $(SERVICES):
 	@echo "==> Building $@..."
 	@mkdir -p $(BUILD_DIR)
-	$(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
+	./scripts/go-cgo-env.sh $(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
 		-o $(BUILD_DIR)/$@ $(CMD_DIR)/$@/.
 
 ## build-platform-plugin: 构建 Platform 插件
 build-platform-plugin:
 	@echo "==> Building platform-plugin..."
 	@mkdir -p $(BUILD_DIR)
-	$(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
-		-o $(BUILD_DIR)/platform-plugin $(CMD_DIR)/platform-plugin/main.go
+	./scripts/go-cgo-env.sh $(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
+		-o $(BUILD_DIR)/platform-plugin $(CMD_DIR)/platform-plugin
+
+## build-saas-server: 构建 UI 专属后端（saas-server）
+build-saas-server:
+	@echo "==> Building saas-server..."
+	@mkdir -p $(BUILD_DIR)
+	./scripts/go-cgo-env.sh $(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
+		-o $(BUILD_DIR)/saas-server $(CMD_DIR)/saas-server/.
+
+## test-saas: 运行 UI 专属后端（saas-server）单元测试
+test-saas:
+	@echo "==> Running saas-server tests..."
+	$(GO) test -v -race -cover ./internal/saas/...
 
 ## build-plugins: 构建所有插件
 build-plugins: $(PLUGINS)
@@ -106,7 +122,7 @@ build-plugins: $(PLUGINS)
 $(PLUGINS):
 	@echo "==> Building plugin $@..."
 	@mkdir -p $(BUILD_DIR)
-	$(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
+	./scripts/go-cgo-env.sh $(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
 		-o $(BUILD_DIR)/$@ $(CMD_DIR)/$@/main.go
 
 ## test-platform-plugin: 运行 Platform 插件测试
@@ -120,7 +136,7 @@ build-linux:
 	@mkdir -p $(BUILD_DIR)/linux
 	@for svc in $(SERVICES); do \
 		echo "Building $$svc for linux/amd64..."; \
-		GOOS=linux GOARCH=amd64 $(GO) build \
+		GOOS=linux GOARCH=amd64 ./scripts/go-cgo-env.sh $(GO) build \
 			-ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
 			-o $(BUILD_DIR)/linux/$$svc $(CMD_DIR)/$$svc/.; \
 	done
@@ -230,8 +246,8 @@ lint:
 		echo "==> Installing $(GOLINT) $(GOLINT_VERSION)..."; \
 		curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b $(GOBIN) $(GOLINT_VERSION); \
 	fi
-	@$(GOLINT_BIN) run $(LINT_DIRS)
-	@$(GOLINT_BIN) run -c .golangci-strict.yml --enable-only revive,lll --tests=false $(STRICT_LINT_TARGETS)
+	@./scripts/go-cgo-env.sh $(GOLINT_BIN) run $(LINT_DIRS)
+	@./scripts/go-cgo-env.sh $(GOLINT_BIN) run -c .golangci-strict.yml --enable-only revive,lll --tests=false $(STRICT_LINT_TARGETS)
 
 ## test: 运行测试
 test:
@@ -239,22 +255,29 @@ test:
 	@mkdir -p build
 	@GOTESTSUM_BIN="$$(command -v gotestsum 2>/dev/null || true)"; \
 	if [ -n "$$GOTESTSUM_BIN" ]; then \
-		"$$GOTESTSUM_BIN" --format short --junitfile build/test-report.xml \
+		./scripts/go-cgo-env.sh "$$GOTESTSUM_BIN" --format short --junitfile build/test-report.xml \
 			-- -race -cover $(TEST_PKGS); \
 	else \
 		echo "==> gotestsum not found, attempting install..."; \
-		if $(GO) install gotest.tools/gotestsum@latest; then \
+		if ./scripts/go-cgo-env.sh $(GO) install gotest.tools/gotestsum@latest; then \
 			GOTESTSUM_BIN="$(GOBIN)/gotestsum"; \
-			"$$GOTESTSUM_BIN" --format short --junitfile build/test-report.xml \
+			./scripts/go-cgo-env.sh "$$GOTESTSUM_BIN" --format short --junitfile build/test-report.xml \
 				-- -race -cover $(TEST_PKGS); \
 		else \
 			echo "==> gotestsum unavailable, falling back to go test"; \
 			for pkg in $(TEST_PKGS); do \
 				echo "==> testing $$pkg"; \
-				$(GO) test -race -cover $$pkg || exit $$?; \
+				./scripts/go-cgo-env.sh $(GO) test -race -cover $$pkg || exit $$?; \
 			done; \
 		fi; \
 	fi
+
+## test-integration: 运行需要 Docker 的真实 MySQL 集成测试
+test-integration: docker-host-detect
+	@set --; \
+	if [ -n "$$INTEGRATION_RUN" ]; then set -- -run "$$INTEGRATION_RUN"; fi; \
+	DOCKER_HOST="$$DOCKER_HOST" TESTCONTAINERS_RYUK_DISABLED=true \
+		./scripts/go-cgo-env.sh $(GO) test -tags=integration ./tests/integration/... "$$@"
 
 ## test-coverage: 生成测试覆盖率报告（不含 -race，覆盖率与竞态检测分开运行）
 test-coverage:
@@ -311,51 +334,89 @@ endif
 	@if [ -z "$(DOCKER_HOST)" ]; then echo "Error: Docker host not found. Is Docker running?" && exit 1; fi
 	@echo "==> Using Docker host: $(DOCKER_HOST)"
 
-# E2E_LABEL_FILTER: 可选，传给 ginkgo --label-filter，例如 E2E_LABEL_FILTER='service:space && !type:dbm'
+# E2E_LABEL_FILTER: 必填，传给 ginkgo --label-filter，例如 E2E_LABEL_FILTER='service:space && !type:dbm'
 E2E_LABEL_FILTER ?=
-E2E_SUPPORT_PKGS := ./tests/e2e ./tests/e2e/setup ./tests/e2e/fixtures
+E2E_SUPPORT_PKGS := ./tests/e2e ./tests/e2e/setup ./tests/e2e/fixtures ./tests/e2e/support/...
 E2E_SPECS_DIR := ./tests/e2e/specs
+E2E_REPORT_PROFILE ?= $(SERVICE)
+E2E_REPORT_DIR := ./build/e2e/$(E2E_REPORT_PROFILE)
+
+# profile|精确 label|reportcheck 阈值。profile 只选择报告目录和门禁，不代替 label。
+# component-hooks|service:component && story:136765505-cli-hooks|--exact-registered 10 --exact-executed 10 --exact-passed 10 --max-failed 0 --max-skipped 0
+# environment-hooks|service:environment && story:136765505-existing-hooks|--exact-registered 16 --exact-executed 16 --exact-passed 16 --max-failed 0 --max-skipped 0
+# production-readonly|service:component && story:136765505-production-readonly|--exact-registered 6 --exact-executed 6 --exact-passed 6 --max-failed 0 --max-skipped 0
+# old-stack-readonly|service:component && story:136765505-production-readonly|--exact-registered 6 --exact-executed 6 --exact-passed 6 --max-failed 0 --max-skipped 0
+# shadow-write|service:component && story:136765505-shadow-write|--exact-registered 12 --exact-executed 12 --exact-passed 12 --max-failed 0 --max-skipped 0
 
 ## test-e2e: 运行后端 E2E 测试（可选 E2E_LABEL_FILTER=表达式 只跑匹配 label）
 test-e2e: e2e-cleanup docker-host-detect
 	@echo "==> Running E2E tests...$(if $(strip $(E2E_LABEL_FILTER)), (labels=$(E2E_LABEL_FILTER)),)"
-	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) test -v $(E2E_SUPPORT_PKGS); \
+	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) test -v $(E2E_SUPPORT_PKGS); \
 	EXIT_CODE=$$?; \
 	if [ $$EXIT_CODE -eq 0 ]; then \
 		if [ -n "$(E2E_LABEL_FILTER)" ]; then \
-			DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --label-filter="$(E2E_LABEL_FILTER)" $(E2E_SPECS_DIR); \
+			DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --label-filter="$(E2E_LABEL_FILTER)" $(E2E_SPECS_DIR); \
 		else \
-			DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m $(E2E_SPECS_DIR); \
+			DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m $(E2E_SPECS_DIR); \
 		fi; \
 		EXIT_CODE=$$?; \
 	fi; \
 	docker rm -f e2e-mysql e2e-etcd 2>/dev/null || true; \
 	exit $$EXIT_CODE
 
-## test-e2e-service: 运行指定服务的 E2E 测试（SERVICE=space，或显式传 E2E_LABEL_FILTER 覆盖）
+## test-e2e-service: 运行指定服务的 E2E 测试（必须显式传 E2E_LABEL_FILTER）
 test-e2e-service: e2e-cleanup docker-host-detect
 	@echo "==> Running E2E tests for service: $(SERVICE)"
-	@if [ -z "$(SERVICE)" ] && [ -z "$(E2E_LABEL_FILTER)" ]; then echo "Error: SERVICE or E2E_LABEL_FILTER is required" && exit 1; fi
-	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) test -v $(E2E_SUPPORT_PKGS); \
-	EXIT_CODE=$$?; \
-	if [ $$EXIT_CODE -eq 0 ]; then \
-		LABEL_FILTER="$(E2E_LABEL_FILTER)"; \
-		if [ -z "$$LABEL_FILTER" ]; then \
-			LABEL_FILTER="service:$(SERVICE)"; \
-		fi; \
-		DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --label-filter="$$LABEL_FILTER" $(E2E_SPECS_DIR); \
-		EXIT_CODE=$$?; \
+	@if [ -z "$(SERVICE)" ]; then echo "Error: SERVICE is required" && exit 1; fi
+	@if [ -z "$(E2E_LABEL_FILTER)" ]; then echo "Error: E2E_LABEL_FILTER is required" && exit 1; fi
+	@PROFILE_LABEL=""; REPORT_ARGS=""; \
+	case "$(E2E_REPORT_PROFILE)" in \
+		component-hooks) \
+			PROFILE_LABEL='service:component && story:136765505-cli-hooks'; \
+			REPORT_ARGS='--exact-registered 10 --exact-executed 10 --exact-passed 10 --max-failed 0 --max-skipped 0' ;; \
+		environment-hooks) \
+			PROFILE_LABEL='service:environment && story:136765505-existing-hooks'; \
+			REPORT_ARGS='--exact-registered 16 --exact-executed 16 --exact-passed 16 --max-failed 0 --max-skipped 0' ;; \
+		production-readonly) \
+			PROFILE_LABEL='service:component && story:136765505-production-readonly'; \
+			REPORT_ARGS='--exact-registered 6 --exact-executed 6 --exact-passed 6 --max-failed 0 --max-skipped 0' ;; \
+		old-stack-readonly) \
+			PROFILE_LABEL='service:component && story:136765505-production-readonly'; \
+			REPORT_ARGS='--exact-registered 6 --exact-executed 6 --exact-passed 6 --max-failed 0 --max-skipped 0' ;; \
+		shadow-write) \
+			PROFILE_LABEL='service:component && story:136765505-shadow-write'; \
+			REPORT_ARGS='--exact-registered 12 --exact-executed 12 --exact-passed 12 --max-failed 0 --max-skipped 0' ;; \
+	esac; \
+	if [ -n "$$PROFILE_LABEL" ] && [ "$(E2E_LABEL_FILTER)" != "$$PROFILE_LABEL" ]; then \
+		echo "Error: profile $(E2E_REPORT_PROFILE) requires exact label '$$PROFILE_LABEL'" >&2; \
+		exit 2; \
 	fi; \
+	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) test -v $(E2E_SUPPORT_PKGS); \
+	SUPPORT_EXIT=$$?; \
+	if [ $$SUPPORT_EXIT -ne 0 ]; then \
+		docker rm -f e2e-mysql e2e-etcd 2>/dev/null || true; \
+		exit $$SUPPORT_EXIT; \
+	fi; \
+	mkdir -p "$(E2E_REPORT_DIR)"; \
+	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true \
+		./scripts/go-cgo-env.sh $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m \
+		--label-filter="$(E2E_LABEL_FILTER)" --output-dir=$(E2E_REPORT_DIR) \
+		--json-report=report.json --junit-report=report.xml $(E2E_SPECS_DIR); \
+	GINKGO_EXIT=$$?; \
+	./scripts/go-cgo-env.sh $(GO) run ./tests/e2e/support/reportcheck \
+		--json "$(E2E_REPORT_DIR)/report.json" --junit "$(E2E_REPORT_DIR)/report.xml" $$REPORT_ARGS; \
+	REPORT_EXIT=$$?; \
 	docker rm -f e2e-mysql e2e-etcd 2>/dev/null || true; \
-	exit $$EXIT_CODE
+	if [ $$GINKGO_EXIT -ne 0 ]; then exit $$GINKGO_EXIT; fi; \
+	exit $$REPORT_EXIT
 
 ## test-e2e-scenario: 运行场景 E2E 测试
 test-e2e-scenario: e2e-cleanup docker-host-detect
 	@echo "==> Running scenario E2E tests..."
-	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) test -v $(E2E_SUPPORT_PKGS); \
+	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) test -v $(E2E_SUPPORT_PKGS); \
 	EXIT_CODE=$$?; \
 	if [ $$EXIT_CODE -eq 0 ]; then \
-		DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --label-filter="type:scenario" $(E2E_SPECS_DIR); \
+		DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --label-filter="type:scenario" $(E2E_SPECS_DIR); \
 		EXIT_CODE=$$?; \
 	fi; \
 	docker rm -f e2e-mysql e2e-etcd 2>/dev/null || true; \
@@ -364,10 +425,10 @@ test-e2e-scenario: e2e-cleanup docker-host-detect
 ## test-e2e-security: 运行安全 E2E 测试
 test-e2e-security: e2e-cleanup docker-host-detect
 	@echo "==> Running security E2E tests..."
-	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) test -v $(E2E_SUPPORT_PKGS); \
+	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) test -v $(E2E_SUPPORT_PKGS); \
 	EXIT_CODE=$$?; \
 	if [ $$EXIT_CODE -eq 0 ]; then \
-		DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --label-filter="type:security" $(E2E_SPECS_DIR); \
+		DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --label-filter="type:security" $(E2E_SPECS_DIR); \
 		EXIT_CODE=$$?; \
 	fi; \
 	docker rm -f e2e-mysql e2e-etcd 2>/dev/null || true; \
@@ -377,10 +438,10 @@ test-e2e-security: e2e-cleanup docker-host-detect
 test-e2e-coverage: docker-host-detect
 	@echo "==> Running E2E tests with coverage..."
 	@mkdir -p $(BUILD_DIR)
-	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) test -coverprofile=$(BUILD_DIR)/coverage-e2e.out $(E2E_SUPPORT_PKGS); \
+	DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) test -coverprofile=$(BUILD_DIR)/coverage-e2e.out $(E2E_SUPPORT_PKGS); \
 	EXIT_CODE=$$?; \
 	if [ $$EXIT_CODE -eq 0 ]; then \
-		DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --cover --coverprofile=$(BUILD_DIR)/coverage-e2e-specs.out $(E2E_SPECS_DIR); \
+		DOCKER_HOST=$(DOCKER_HOST) E2E_BASE_URL=$(E2E_BASE_URL) TESTCONTAINERS_RYUK_DISABLED=true ./scripts/go-cgo-env.sh $(GO) run github.com/onsi/ginkgo/v2/ginkgo -v --procs=1 --timeout=30m --cover --coverprofile=$(BUILD_DIR)/coverage-e2e-specs.out $(E2E_SPECS_DIR); \
 		EXIT_CODE=$$?; \
 	fi; \
 	if [ -f $(BUILD_DIR)/coverage-e2e.out ]; then \
@@ -402,32 +463,42 @@ e2e-cleanup:
 ## run-environment: 运行 environment-server
 run-environment:
 	@echo "==> Running environment-server..."
-	$(GO) run $(CMD_DIR)/environment-server/main.go
+	./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/environment-server/main.go
 
 ## run-task: 运行 task-server
 run-task:
 	@echo "==> Running task-server..."
-	$(GO) run $(CMD_DIR)/task-server/main.go
+	./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/task-server/main.go
 
 ## run-audit: 运行 audit-server
 run-audit:
 	@echo "==> Running audit-server..."
-	$(GO) run $(CMD_DIR)/audit-server/main.go
+	./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/audit-server/main.go
 
 ## run-plugin: 运行 plugin-server
 run-plugin:
 	@echo "==> Running plugin-server..."
-	$(GO) run $(CMD_DIR)/plugin-server/main.go
+	./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/plugin-server/main.go
 
 ## run-gateway: 运行 gateway
 run-gateway:
 	@echo "==> Running gateway..."
-	$(GO) run $(CMD_DIR)/gateway/.
+	./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/gateway/.
+
+## run-saas-server: 运行 UI 专属后端（saas-server）
+run-saas-server:
+	@echo "==> Running saas-server (-> $(SAAS_BKENV_ENDPOINT))..."
+	SAAS_BKENV_ENDPOINT="$(SAAS_BKENV_ENDPOINT)" ./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/saas-server/. -config configs/saas-server.yaml
 
 ## db-migrate: 数据库迁移（初始化所有表结构，包括 FastFlow）
 db-migrate:
 	@echo "==> Running database migration..."
-	$(GO) run $(CMD_DIR)/migrate/main.go -config configs/environment-server.yaml
+	./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/migrate -config configs/environment-server.yaml
+
+## iam-migrate: 将本平台 IAM 系统模型迁移到权限中心（provider_host 来自配置；版本记在 iam_schema_migrations）
+iam-migrate:
+	@echo "==> Migrating IAM system..."
+	./scripts/go-cgo-env.sh $(GO) run $(CMD_DIR)/iam-migrate -config configs/environment-server.yaml
 
 ## db-migrate-docker: 在 Docker 中执行数据库迁移
 db-migrate-docker:
@@ -451,16 +522,55 @@ db-reset-docker:
 #
 
 FRONTEND_DIR := ./frontend
+LOCAL_SAAS_BKENV_ENDPOINT := $(shell if [ -f .env.local ]; then sed -n 's/^SAAS_BKENV_ENDPOINT=//p' .env.local | tail -n 1; fi)
+SAAS_DEV_PORT ?= 3001
+SAAS_BKENV_ENDPOINT ?= $(if $(LOCAL_SAAS_BKENV_ENDPOINT),$(LOCAL_SAAS_BKENV_ENDPOINT),http://127.0.0.1:8080)
 
 ## ui-install: 安装前端依赖
 ui-install:
 	@echo "==> Installing frontend dependencies..."
 	cd $(FRONTEND_DIR) && pnpm install
 
-## ui-dev: 运行前端开发服务器
+## ui-dev: 运行前端开发服务器（默认直连配置中的 bkenv 网关）
 ui-dev:
 	@echo "==> Starting frontend dev server..."
 	cd $(FRONTEND_DIR) && pnpm run dev
+
+## ui-dev-saas: 运行前端开发服务器并将 /api 与 /saas-api 全部代理至本地 saas-server
+ui-dev-saas:
+	@echo "==> Starting frontend dev server via saas-server (http://127.0.0.1:$(SAAS_DEV_PORT))..."
+	cd $(FRONTEND_DIR) && \
+		VITE_API_TARGET="http://127.0.0.1:$(SAAS_DEV_PORT)" \
+		VITE_SAAS_API_TARGET="http://127.0.0.1:$(SAAS_DEV_PORT)" \
+		pnpm run dev
+
+## dev-saas: 一键启动本地 SaaS 联调（saas-server + Vite，Ctrl+C 自动同时退出）
+dev-saas:
+	@echo "==> Building saas-server for local dev..."
+	@mkdir -p ./build/dev
+	@./scripts/go-cgo-env.sh $(GO) build -o ./build/dev/saas-server $(CMD_DIR)/saas-server/.
+	@echo "==> Starting saas-server (port $(SAAS_DEV_PORT) -> $(SAAS_BKENV_ENDPOINT)) + Vite..."
+	@set -e; \
+		PORT="$(SAAS_DEV_PORT)" \
+		SAAS_BKENV_ENDPOINT="$(SAAS_BKENV_ENDPOINT)" \
+		SAAS_LOG_FORMAT="$${SAAS_LOG_FORMAT:-console}" \
+		./build/dev/saas-server -config configs/saas-server.yaml & \
+		SAAS_PID=$$!; \
+		trap 'kill $$SAAS_PID 2>/dev/null || true; wait $$SAAS_PID 2>/dev/null || true' EXIT INT TERM; \
+		for i in $$(seq 1 30); do \
+			if curl -sf "http://127.0.0.1:$(SAAS_DEV_PORT)/healthz" >/dev/null 2>&1; then \
+				break; \
+			fi; \
+			if ! kill -0 $$SAAS_PID 2>/dev/null; then \
+				echo "Error: saas-server exited unexpectedly"; \
+				exit 1; \
+			fi; \
+			sleep 0.2; \
+		done; \
+		cd $(FRONTEND_DIR) && \
+			VITE_API_TARGET="http://127.0.0.1:$(SAAS_DEV_PORT)" \
+			VITE_SAAS_API_TARGET="http://127.0.0.1:$(SAAS_DEV_PORT)" \
+			pnpm run dev
 
 ## ui-build: 编译前端生产版本
 ui-build:
@@ -491,15 +601,49 @@ ui-e2e: docker-build-up db-reset-docker db-migrate-docker
 # ==================== CLI 工具 ====================
 #
 
+# Pin oapi-codegen to keep generated client headers/diffs stable across machines.
+OAPI_CODEGEN_VERSION ?= v2.6.0
+
+# 默认可生成的全部服务；可通过 SERVICES=... 按需指定（空格分隔）
+CLI_APICLIENT_ALL_SERVICES := space environment component member variable credential task plugin audit dependency
+SERVICES ?= $(CLI_APICLIENT_ALL_SERVICES)
+
 ## cli-apiclient: 从 OpenAPI spec 生成 CLI HTTP 客户端代码
+##   全量: make cli-apiclient
+##   按服务: make cli-apiclient SERVICES=component
+##   多服务: make cli-apiclient SERVICES="component dependency"
 cli-apiclient:
-	@echo "==> Generating CLI API client from OpenAPI specs..."
+	@echo "==> Generating CLI API client from OpenAPI specs (oapi-codegen $(OAPI_CODEGEN_VERSION))..."
 	@command -v oapi-codegen >/dev/null 2>&1 || { \
 		echo "Error: oapi-codegen not found in PATH. Install with:"; \
-		echo "  go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@latest"; \
+		echo "  go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)"; \
 		exit 1; \
 	}
-	@set -e; for svc in space environment component member variable credential task plugin audit dependency; do \
+	@ver=$$(oapi-codegen --version 2>/dev/null | awk 'NF{print $$NF}' | tail -n1); \
+	if [ "$$ver" != "$(OAPI_CODEGEN_VERSION)" ]; then \
+		echo "Error: oapi-codegen version is '$$ver', expected $(OAPI_CODEGEN_VERSION)."; \
+		echo "  Install with: go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)"; \
+		exit 1; \
+	fi
+	@set -e; \
+	svcs="$(SERVICES)"; \
+	if [ -z "$$svcs" ]; then \
+		echo "Error: SERVICES is empty. Allowed: $(CLI_APICLIENT_ALL_SERVICES)"; \
+		exit 1; \
+	fi; \
+	echo "==> Services: $$svcs"; \
+	for svc in $$svcs; do \
+		case " $(CLI_APICLIENT_ALL_SERVICES) " in \
+			*" $$svc "*) ;; \
+			*) \
+				echo "Error: unknown service '$$svc'. Allowed: $(CLI_APICLIENT_ALL_SERVICES)"; \
+				exit 1; \
+				;; \
+		esac; \
+		if [ ! -f api/proto/$$svc/openapi.yaml ]; then \
+			echo "Error: missing OpenAPI spec: api/proto/$$svc/openapi.yaml"; \
+			exit 1; \
+		fi; \
 		mkdir -p internal/apiclient/$$svc; \
 		oapi-codegen -generate types,client \
 			-package $$svc \
@@ -509,13 +653,34 @@ cli-apiclient:
 	done
 	@echo "==> CLI API client generated"
 
-## cli-build: 构建 bkenv CLI 工具
+## cli-build: 构建当前平台的 bkenv CLI 工具
 cli-build:
 	@echo "==> Building bkenv CLI..."
 	@mkdir -p $(BUILD_DIR)
 	$(GO) build -ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
 		-o $(BUILD_DIR)/bkenv $(CMD_DIR)/bkenv/.
 	@echo "==> bkenv built: $(BUILD_DIR)/bkenv"
+
+# 多平台 CLI 目标：产物命名 bkenv-<os>-<arch>，与 bkrepo 发布路径约定一致
+CLI_PLATFORMS ?= darwin/amd64 darwin/arm64 linux/amd64 linux/arm64
+
+## cli-build-all: 交叉编译多平台 bkenv（darwin/linux × amd64/arm64）
+##   产物: build/$(VERSION)/bkenv-<os>-<arch>
+cli-build-all:
+	@echo "==> Building bkenv CLI for platforms: $(CLI_PLATFORMS)"
+	@mkdir -p $(BUILD_DIR)
+	@set -e; \
+	for pair in $(CLI_PLATFORMS); do \
+		os=$${pair%/*}; \
+		arch=$${pair#*/}; \
+		out="$(BUILD_DIR)/bkenv-$${os}-$${arch}"; \
+		echo "  -> $${out}"; \
+		CGO_ENABLED=0 GOOS=$${os} GOARCH=$${arch} $(GO) build \
+			-ldflags "-X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.GitHash=$(GIT_HASH)" \
+			-o $${out} $(CMD_DIR)/bkenv/.; \
+	done
+	@echo "==> Multi-platform bkenv built: $(BUILD_DIR)/bkenv-*"
+	@ls -lh $(BUILD_DIR)/bkenv-*
 
 ## cli-install: 安装 bkenv 到 GOBIN
 cli-install:
@@ -808,6 +973,7 @@ help:
 	@echo "  db-migrate       数据库迁移（初始化表结构）"
 	@echo "  db-migrate-docker 在 Docker 中执行数据库迁移"
 	@echo "  db-reset-docker  重置 Docker 数据库（DROP+CREATE+migrate）"
+	@echo "  iam-migrate      迁移本平台 IAM 系统模型（provider_host 来自配置，版本记在 iam_schema_migrations）"
 	@echo ""
 	@echo "前端目标:"
 	@echo "  ui-install       安装前端依赖"
@@ -819,7 +985,9 @@ help:
 	@echo "  ui-e2e           运行前端 E2E BDD 测试（含后端启动+数据重置）"
 	@echo ""
 	@echo "CLI 工具目标:"
-	@echo "  cli-build         构建 bkenv CLI 工具"
+	@echo "  cli-apiclient     从 OpenAPI 生成 CLI HTTP 客户端（可选 SERVICES=component）"
+	@echo "  cli-build         构建当前平台的 bkenv CLI 工具"
+	@echo "  cli-build-all     交叉编译多平台 bkenv（darwin/linux × amd64/arm64）"
 	@echo "  cli-install       安装 bkenv 到 GOBIN"
 	@echo "  cli-clean         清理生成的 CLI API 客户端代码"
 	@echo ""

@@ -7,7 +7,7 @@ describe('componentStatus', () => {
     expect(
       resolveComponentDisplayStatus({
         status: 'running',
-        pending_change_type: 'remove',
+        pendingChangeType: 'remove',
       }),
     ).toBe('pending_remove');
   });
@@ -16,7 +16,7 @@ describe('componentStatus', () => {
     expect(
       resolveComponentDisplayStatus({
         status: 'deleting',
-        pending_change_type: 'remove',
+        pendingChangeType: 'remove',
       }),
     ).toBe('deleting');
   });
@@ -25,8 +25,12 @@ describe('componentStatus', () => {
     expect(
       resolveComponentDisplayStatus({
         status: 'failed',
-        pending_change_type: 'remove',
+        pendingChangeType: 'remove',
       }),
     ).toBe('delete_failed');
+  });
+
+  it('无 pendingChangeType 时原样展示当前状态', () => {
+    expect(resolveComponentDisplayStatus({ status: 'running' })).toBe('running');
   });
 });

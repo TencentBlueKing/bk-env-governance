@@ -45,6 +45,26 @@ type BatchExecuteActionResponse struct {
 	Total     *int32                   `json:"total,omitempty"`
 }
 
+// BkSopsConstant BkSopsConstant 标准运维模板自定义全局变量
+type BkSopsConstant struct {
+	CustomType *string `json:"customType,omitempty"`
+	Desc       *string `json:"desc,omitempty"`
+	Index      *int32  `json:"index,omitempty"`
+	Key        *string `json:"key,omitempty"`
+	Name       *string `json:"name,omitempty"`
+	SourceType *string `json:"sourceType,omitempty"`
+}
+
+// BkSopsTemplate BkSopsTemplate 标准运维流程模板摘要
+type BkSopsTemplate struct {
+	BkBizId   *string `json:"bkBizId,omitempty"`
+	BkBizName *string `json:"bkBizName,omitempty"`
+	Creator   *string `json:"creator,omitempty"`
+	Editor    *string `json:"editor,omitempty"`
+	Id        *string `json:"id,omitempty"`
+	Name      *string `json:"name,omitempty"`
+}
+
 // BusinessDepartmentInfo BusinessDepartmentInfo 业务部门信息
 type BusinessDepartmentInfo struct {
 	Id   *string `json:"id,omitempty"`
@@ -155,6 +175,14 @@ type CircuitBreakerConfig struct {
 	Enabled          *bool  `json:"enabled,omitempty"`
 	FailureThreshold *int32 `json:"failureThreshold,omitempty"`
 	RecoveryTimeout  *int32 `json:"recoveryTimeout,omitempty"`
+}
+
+// CloudAccount CloudAccount 云账号信息
+type CloudAccount struct {
+	AccountId *string `json:"accountId,omitempty"`
+	Memo      *string `json:"memo,omitempty"`
+	Name      *string `json:"name,omitempty"`
+	Vendor    *string `json:"vendor,omitempty"`
 }
 
 // CloudRegion CloudRegion 云区域信息
@@ -301,6 +329,7 @@ type ExecuteActionRequest struct {
 	InstanceType  *string                 `json:"instanceType,omitempty"`
 	PluginId      *string                 `json:"pluginId,omitempty"`
 	PluginService *string                 `json:"pluginService,omitempty"`
+	Provider      *string                 `json:"provider,omitempty"`
 	TaskId        *string                 `json:"taskId,omitempty"`
 	Timeout       *int32                  `json:"timeout,omitempty"`
 }
@@ -347,6 +376,11 @@ type ExecuteCustomActionResponse struct {
 // FindPluginsForComponentResponse FindPluginsForComponentResponse 查找可用插件响应
 type FindPluginsForComponentResponse struct {
 	Plugins *[]Plugin `json:"plugins,omitempty"`
+}
+
+// GetBkSopsTemplateInfoResponse GetBkSopsTemplateInfoResponse 查询 bksops 模板全局变量响应
+type GetBkSopsTemplateInfoResponse struct {
+	Constants *[]BkSopsConstant `json:"constants,omitempty"`
 }
 
 // GetCallStatisticsResponse GetCallStatisticsResponse 获取调用统计响应
@@ -426,6 +460,17 @@ type InstanceMetadata struct {
 	Host *string `json:"host,omitempty"`
 	Ip   *string `json:"ip,omitempty"`
 	Zone *string `json:"zone,omitempty"`
+}
+
+// ListAccountsResponse ListAccountsResponse 查询云账号列表响应
+type ListAccountsResponse struct {
+	Accounts *[]CloudAccount `json:"accounts,omitempty"`
+	Total    *int32          `json:"total,omitempty"`
+}
+
+// ListBkSopsTemplatesResponse ListBkSopsTemplatesResponse 查询 bksops 业务模板列表响应
+type ListBkSopsTemplatesResponse struct {
+	Templates *[]BkSopsTemplate `json:"templates,omitempty"`
 }
 
 // ListBusinessGroupsResponse ListBusinessGroupsResponse 查询事业群列表响应
@@ -742,6 +787,27 @@ type PluginResourceServiceSearchBusinessesParams struct {
 	BkBizId *string `form:"bkBizId,omitempty" json:"bkBizId,omitempty"`
 }
 
+// PluginResourceServiceListAccountsParams defines parameters for PluginResourceServiceListAccounts.
+type PluginResourceServiceListAccountsParams struct {
+	BkBizId *string `form:"bkBizId,omitempty" json:"bkBizId,omitempty"`
+	Vendor  *string `form:"vendor,omitempty" json:"vendor,omitempty"`
+}
+
+// PluginResourceServiceGetBkSopsTemplateInfoParams defines parameters for PluginResourceServiceGetBkSopsTemplateInfo.
+type PluginResourceServiceGetBkSopsTemplateInfoParams struct {
+	BkBizId    *string `form:"bkBizId,omitempty" json:"bkBizId,omitempty"`
+	TemplateId *string `form:"templateId,omitempty" json:"templateId,omitempty"`
+	Operator   *string `form:"operator,omitempty" json:"operator,omitempty"`
+}
+
+// PluginResourceServiceListBkSopsTemplatesParams defines parameters for PluginResourceServiceListBkSopsTemplates.
+type PluginResourceServiceListBkSopsTemplatesParams struct {
+	BkBizId        *string `form:"bkBizId,omitempty" json:"bkBizId,omitempty"`
+	TemplateSource *string `form:"templateSource,omitempty" json:"templateSource,omitempty"`
+	Scope          *string `form:"scope,omitempty" json:"scope,omitempty"`
+	Operator       *string `form:"operator,omitempty" json:"operator,omitempty"`
+}
+
 // PluginResourceServiceSearchBusinessDepartmentsParams defines parameters for PluginResourceServiceSearchBusinessDepartments.
 type PluginResourceServiceSearchBusinessDepartmentsParams struct {
 	BusinessDepartmentName *string `form:"businessDepartmentName,omitempty" json:"businessDepartmentName,omitempty"`
@@ -782,6 +848,11 @@ type PluginResourceServiceSearchOperationProductsParams struct {
 // PluginResourceServiceListCommonProvincesParams defines parameters for PluginResourceServiceListCommonProvinces.
 type PluginResourceServiceListCommonProvincesParams struct {
 	CountryId *int32 `form:"countryId,omitempty" json:"countryId,omitempty"`
+}
+
+// PluginResourceServiceListRegionsParams defines parameters for PluginResourceServiceListRegions.
+type PluginResourceServiceListRegionsParams struct {
+	Vendor *string `form:"vendor,omitempty" json:"vendor,omitempty"`
 }
 
 // PluginResourceServiceListSubnetsParams defines parameters for PluginResourceServiceListSubnets.
@@ -1053,6 +1124,15 @@ type ClientInterface interface {
 	// PluginResourceServiceSearchBusinesses request
 	PluginResourceServiceSearchBusinesses(ctx context.Context, params *PluginResourceServiceSearchBusinessesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PluginResourceServiceListAccounts request
+	PluginResourceServiceListAccounts(ctx context.Context, params *PluginResourceServiceListAccountsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PluginResourceServiceGetBkSopsTemplateInfo request
+	PluginResourceServiceGetBkSopsTemplateInfo(ctx context.Context, params *PluginResourceServiceGetBkSopsTemplateInfoParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PluginResourceServiceListBkSopsTemplates request
+	PluginResourceServiceListBkSopsTemplates(ctx context.Context, params *PluginResourceServiceListBkSopsTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PluginResourceServiceSearchBusinessDepartments request
 	PluginResourceServiceSearchBusinessDepartments(ctx context.Context, params *PluginResourceServiceSearchBusinessDepartmentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1078,7 +1158,7 @@ type ClientInterface interface {
 	PluginResourceServiceListCommonProvinces(ctx context.Context, params *PluginResourceServiceListCommonProvincesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PluginResourceServiceListRegions request
-	PluginResourceServiceListRegions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	PluginResourceServiceListRegions(ctx context.Context, params *PluginResourceServiceListRegionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PluginResourceServiceListSubnets request
 	PluginResourceServiceListSubnets(ctx context.Context, params *PluginResourceServiceListSubnetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1195,6 +1275,42 @@ func (c *Client) PluginResourceServiceSearchBusinesses(ctx context.Context, para
 	return c.Client.Do(req)
 }
 
+func (c *Client) PluginResourceServiceListAccounts(ctx context.Context, params *PluginResourceServiceListAccountsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPluginResourceServiceListAccountsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PluginResourceServiceGetBkSopsTemplateInfo(ctx context.Context, params *PluginResourceServiceGetBkSopsTemplateInfoParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPluginResourceServiceGetBkSopsTemplateInfoRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PluginResourceServiceListBkSopsTemplates(ctx context.Context, params *PluginResourceServiceListBkSopsTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPluginResourceServiceListBkSopsTemplatesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) PluginResourceServiceSearchBusinessDepartments(ctx context.Context, params *PluginResourceServiceSearchBusinessDepartmentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPluginResourceServiceSearchBusinessDepartmentsRequest(c.Server, params)
 	if err != nil {
@@ -1291,8 +1407,8 @@ func (c *Client) PluginResourceServiceListCommonProvinces(ctx context.Context, p
 	return c.Client.Do(req)
 }
 
-func (c *Client) PluginResourceServiceListRegions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPluginResourceServiceListRegionsRequest(c.Server)
+func (c *Client) PluginResourceServiceListRegions(ctx context.Context, params *PluginResourceServiceListRegionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPluginResourceServiceListRegionsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1832,6 +1948,249 @@ func NewPluginResourceServiceSearchBusinessesRequest(server string, params *Plug
 		if params.BkBizId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bkBizId", *params.BkBizId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPluginResourceServiceListAccountsRequest generates requests for PluginResourceServiceListAccounts
+func NewPluginResourceServiceListAccountsRequest(server string, params *PluginResourceServiceListAccountsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/plugin-resources/accounts")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.BkBizId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bkBizId", *params.BkBizId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Vendor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "vendor", *params.Vendor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPluginResourceServiceGetBkSopsTemplateInfoRequest generates requests for PluginResourceServiceGetBkSopsTemplateInfo
+func NewPluginResourceServiceGetBkSopsTemplateInfoRequest(server string, params *PluginResourceServiceGetBkSopsTemplateInfoParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/plugin-resources/bksops/template-info")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.BkBizId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bkBizId", *params.BkBizId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.TemplateId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "templateId", *params.TemplateId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Operator != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "operator", *params.Operator, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPluginResourceServiceListBkSopsTemplatesRequest generates requests for PluginResourceServiceListBkSopsTemplates
+func NewPluginResourceServiceListBkSopsTemplatesRequest(server string, params *PluginResourceServiceListBkSopsTemplatesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/plugin-resources/bksops/templates")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.BkBizId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bkBizId", *params.BkBizId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.TemplateSource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "templateSource", *params.TemplateSource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Scope != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", *params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Operator != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "operator", *params.Operator, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -2455,7 +2814,7 @@ func NewPluginResourceServiceListCommonProvincesRequest(server string, params *P
 }
 
 // NewPluginResourceServiceListRegionsRequest generates requests for PluginResourceServiceListRegions
-func NewPluginResourceServiceListRegionsRequest(server string) (*http.Request, error) {
+func NewPluginResourceServiceListRegionsRequest(server string, params *PluginResourceServiceListRegionsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2471,6 +2830,28 @@ func NewPluginResourceServiceListRegionsRequest(server string) (*http.Request, e
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Vendor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "vendor", *params.Vendor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -4232,6 +4613,15 @@ type ClientWithResponsesInterface interface {
 	// PluginResourceServiceSearchBusinessesWithResponse request
 	PluginResourceServiceSearchBusinessesWithResponse(ctx context.Context, params *PluginResourceServiceSearchBusinessesParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceSearchBusinessesResponse, error)
 
+	// PluginResourceServiceListAccountsWithResponse request
+	PluginResourceServiceListAccountsWithResponse(ctx context.Context, params *PluginResourceServiceListAccountsParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListAccountsResponse, error)
+
+	// PluginResourceServiceGetBkSopsTemplateInfoWithResponse request
+	PluginResourceServiceGetBkSopsTemplateInfoWithResponse(ctx context.Context, params *PluginResourceServiceGetBkSopsTemplateInfoParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceGetBkSopsTemplateInfoResponse, error)
+
+	// PluginResourceServiceListBkSopsTemplatesWithResponse request
+	PluginResourceServiceListBkSopsTemplatesWithResponse(ctx context.Context, params *PluginResourceServiceListBkSopsTemplatesParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListBkSopsTemplatesResponse, error)
+
 	// PluginResourceServiceSearchBusinessDepartmentsWithResponse request
 	PluginResourceServiceSearchBusinessDepartmentsWithResponse(ctx context.Context, params *PluginResourceServiceSearchBusinessDepartmentsParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceSearchBusinessDepartmentsResponse, error)
 
@@ -4257,7 +4647,7 @@ type ClientWithResponsesInterface interface {
 	PluginResourceServiceListCommonProvincesWithResponse(ctx context.Context, params *PluginResourceServiceListCommonProvincesParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListCommonProvincesResponse, error)
 
 	// PluginResourceServiceListRegionsWithResponse request
-	PluginResourceServiceListRegionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PluginResourceServiceListRegionsResponse, error)
+	PluginResourceServiceListRegionsWithResponse(ctx context.Context, params *PluginResourceServiceListRegionsParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListRegionsResponse, error)
 
 	// PluginResourceServiceListSubnetsWithResponse request
 	PluginResourceServiceListSubnetsWithResponse(ctx context.Context, params *PluginResourceServiceListSubnetsParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListSubnetsResponse, error)
@@ -4379,6 +4769,75 @@ func (r PluginResourceServiceSearchBusinessesResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r PluginResourceServiceSearchBusinessesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type PluginResourceServiceListAccountsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListAccountsResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r PluginResourceServiceListAccountsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PluginResourceServiceListAccountsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type PluginResourceServiceGetBkSopsTemplateInfoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetBkSopsTemplateInfoResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r PluginResourceServiceGetBkSopsTemplateInfoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PluginResourceServiceGetBkSopsTemplateInfoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type PluginResourceServiceListBkSopsTemplatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListBkSopsTemplatesResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r PluginResourceServiceListBkSopsTemplatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PluginResourceServiceListBkSopsTemplatesResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -5197,6 +5656,33 @@ func (c *ClientWithResponses) PluginResourceServiceSearchBusinessesWithResponse(
 	return ParsePluginResourceServiceSearchBusinessesResponse(rsp)
 }
 
+// PluginResourceServiceListAccountsWithResponse request returning *PluginResourceServiceListAccountsResponse
+func (c *ClientWithResponses) PluginResourceServiceListAccountsWithResponse(ctx context.Context, params *PluginResourceServiceListAccountsParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListAccountsResponse, error) {
+	rsp, err := c.PluginResourceServiceListAccounts(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePluginResourceServiceListAccountsResponse(rsp)
+}
+
+// PluginResourceServiceGetBkSopsTemplateInfoWithResponse request returning *PluginResourceServiceGetBkSopsTemplateInfoResponse
+func (c *ClientWithResponses) PluginResourceServiceGetBkSopsTemplateInfoWithResponse(ctx context.Context, params *PluginResourceServiceGetBkSopsTemplateInfoParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceGetBkSopsTemplateInfoResponse, error) {
+	rsp, err := c.PluginResourceServiceGetBkSopsTemplateInfo(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePluginResourceServiceGetBkSopsTemplateInfoResponse(rsp)
+}
+
+// PluginResourceServiceListBkSopsTemplatesWithResponse request returning *PluginResourceServiceListBkSopsTemplatesResponse
+func (c *ClientWithResponses) PluginResourceServiceListBkSopsTemplatesWithResponse(ctx context.Context, params *PluginResourceServiceListBkSopsTemplatesParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListBkSopsTemplatesResponse, error) {
+	rsp, err := c.PluginResourceServiceListBkSopsTemplates(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePluginResourceServiceListBkSopsTemplatesResponse(rsp)
+}
+
 // PluginResourceServiceSearchBusinessDepartmentsWithResponse request returning *PluginResourceServiceSearchBusinessDepartmentsResponse
 func (c *ClientWithResponses) PluginResourceServiceSearchBusinessDepartmentsWithResponse(ctx context.Context, params *PluginResourceServiceSearchBusinessDepartmentsParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceSearchBusinessDepartmentsResponse, error) {
 	rsp, err := c.PluginResourceServiceSearchBusinessDepartments(ctx, params, reqEditors...)
@@ -5270,8 +5756,8 @@ func (c *ClientWithResponses) PluginResourceServiceListCommonProvincesWithRespon
 }
 
 // PluginResourceServiceListRegionsWithResponse request returning *PluginResourceServiceListRegionsResponse
-func (c *ClientWithResponses) PluginResourceServiceListRegionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PluginResourceServiceListRegionsResponse, error) {
-	rsp, err := c.PluginResourceServiceListRegions(ctx, reqEditors...)
+func (c *ClientWithResponses) PluginResourceServiceListRegionsWithResponse(ctx context.Context, params *PluginResourceServiceListRegionsParams, reqEditors ...RequestEditorFn) (*PluginResourceServiceListRegionsResponse, error) {
+	rsp, err := c.PluginResourceServiceListRegions(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -5624,6 +6110,105 @@ func ParsePluginResourceServiceSearchBusinessesResponse(rsp *http.Response) (*Pl
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SearchBusinessesResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePluginResourceServiceListAccountsResponse parses an HTTP response from a PluginResourceServiceListAccountsWithResponse call
+func ParsePluginResourceServiceListAccountsResponse(rsp *http.Response) (*PluginResourceServiceListAccountsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PluginResourceServiceListAccountsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListAccountsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePluginResourceServiceGetBkSopsTemplateInfoResponse parses an HTTP response from a PluginResourceServiceGetBkSopsTemplateInfoWithResponse call
+func ParsePluginResourceServiceGetBkSopsTemplateInfoResponse(rsp *http.Response) (*PluginResourceServiceGetBkSopsTemplateInfoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PluginResourceServiceGetBkSopsTemplateInfoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetBkSopsTemplateInfoResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePluginResourceServiceListBkSopsTemplatesResponse parses an HTTP response from a PluginResourceServiceListBkSopsTemplatesWithResponse call
+func ParsePluginResourceServiceListBkSopsTemplatesResponse(rsp *http.Response) (*PluginResourceServiceListBkSopsTemplatesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PluginResourceServiceListBkSopsTemplatesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListBkSopsTemplatesResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

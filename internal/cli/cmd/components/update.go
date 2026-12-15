@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Tencent/bk-env-governance/internal/apiclient"
 	"github.com/Tencent/bk-env-governance/internal/cli/cmdutil"
 	"github.com/Tencent/bk-env-governance/internal/cli/resource"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 )
 
 func newUpdateCmd() *cobra.Command {
@@ -23,22 +25,29 @@ func newUpdateCmd() *cobra.Command {
 The component ID can be provided as a positional argument or via the
 "componentId" field in the YAML file. When using -f, field flags are
 not allowed (except global flags like --space).
+
+Warning: omitting hooks or setting hooks: [] clears the final Hook set on the server.
 After update, run "bkenv env deploy <env-id>" to apply changes.`,
 		Example: `# Update with component ID as argument
 bkenv update component cmp-abc123 --space space-abc123 -f component-update.yaml
 
-# Update with component ID in YAML (no positional arg needed)
-bkenv update component --space space-abc123 -f component-update.yaml
+# Update with hooks
+bkenv update component cmp-abc123 --space space-abc123 -f component-update.yaml
 # where component-update.yaml contains:
 #   componentId: cmp-abc123
-#   inputConfig:
-#     image: "nginx:1.25"
+#   hooks:
+#     - name: notify-after-create
+#       hookEvent: afterCreate
+#       templateRef: http-hook
+
+# Update a space-scoped component
+bkenv update component cmp-abc123 --space space-abc123 --space-scoped -f update.yaml
 
 # Update via stdin
 cat <<EOF | bkenv update component cmp-abc123 --space space-abc123 -f -
 inputConfig:
-	image: "nginx:1.25"
-	replicas: 3
+  image: "nginx:1.25"
+  replicas: 3
 EOF
 `,
 		Args: cobra.RangeArgs(0, 1),
@@ -48,7 +57,7 @@ EOF
 				return err
 			}
 
-			_, err = cmdutil.RequireSpace(cmd, cfg, "components")
+			space, err := cmdutil.RequireSpace(cmd, cfg, "components")
 			if err != nil {
 				return err
 			}
@@ -65,6 +74,9 @@ EOF
 				return fmt.Errorf("component id is required (as argument or componentId in file)")
 			}
 			body = filterUpdateFields(body)
+			if err := normalizeHooksPayload(body); err != nil {
+				return err
+			}
 
 			cc, err := apiClient.ComponentClient()
 			if err != nil {
@@ -76,14 +88,29 @@ EOF
 				return fmt.Errorf("marshaling request body: %w", err)
 			}
 
-			resp, err := cc.ComponentServiceUpdateInstanceWithBody(
-				cmd.Context(),
-				compID,
-				"application/json",
-				bytes.NewReader(jsonBody),
-			)
-			if err != nil {
-				return fmt.Errorf("updating component: %w", err)
+			spaceScoped, _ := cmd.Flags().GetBool("space-scoped")
+			var resp *http.Response
+			if spaceScoped {
+				resp, err = cc.ComponentServiceUpdateSpaceScopedComponentWithBody(
+					cmd.Context(),
+					space,
+					compID,
+					"application/json",
+					bytes.NewReader(jsonBody),
+				)
+				if err != nil {
+					return fmt.Errorf("updating space-scoped component: %w", err)
+				}
+			} else {
+				resp, err = cc.ComponentServiceUpdateInstanceWithBody(
+					cmd.Context(),
+					compID,
+					"application/json",
+					bytes.NewReader(jsonBody),
+				)
+				if err != nil {
+					return fmt.Errorf("updating component: %w", err)
+				}
 			}
 
 			data, err := apiclient.ParseResponseRaw(resp)
@@ -91,25 +118,42 @@ EOF
 				return err
 			}
 
-			return cmdutil.PrintResult(cmd, data, "component", compID, "updated")
+			return printUpdateResult(cmd, data, compID)
 		},
 	}
 
 	cmd.Flags().StringP("file", "f", "", "path to YAML file (- for stdin)")
 	cmd.Flags().String("display-name", "", "Display name")
 	cmd.Flags().String("description", "", "Component description")
+	cmd.Flags().Bool("space-scoped", false, "Update a space-scoped component (uses space-scoped PUT)")
 
 	return cmd
 }
 
+func printUpdateResult(cmd *cobra.Command, data map[string]interface{}, compID string) error {
+	outputFormat, _ := cmd.Flags().GetString("output")
+	if outputFormat != "" && outputFormat != "table" {
+		safe, err := redact.CopyAndRedact(data, redact.Options{Scope: redact.ScopeDefault})
+		if err != nil {
+			return cmdutil.PrintResult(cmd, data, "component", compID, "updated")
+		}
+		return cmdutil.PrintResult(cmd, safe, "component", compID, "updated")
+	}
+
+	if err := cmdutil.PrintResult(cmd, nil, "component", compID, "updated"); err != nil {
+		return err
+	}
+	return nil
+}
+
 // updateAllowedFields are the only fields accepted by the UpdateInstance API.
 var updateAllowedFields = map[string]bool{
-	"inputConfig":              true,
-	"displayName":              true,
-	"description":              true,
-	"dependencies":             true,
-	"componentRef":             true,
-	"autoGenerateComponentRef": true,
+	"inputConfig":  true,
+	"displayName":  true,
+	"description":  true,
+	"dependencies": true,
+	"componentRef": true,
+	"hooks":        true,
 }
 
 // filterUpdateFields strips fields that are not part of UpdateInstanceRequest,

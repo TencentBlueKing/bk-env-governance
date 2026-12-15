@@ -10,8 +10,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
-	"github.com/Tencent/bk-env-governance/pkg/component/bklogin"
 	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bklogin"
 )
 
 // TokenType* values identify supported JWT token purposes.

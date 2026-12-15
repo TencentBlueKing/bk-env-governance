@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/plugin"
-	"github.com/Tencent/bk-env-governance/pkg/component/cmdb"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/cmdb"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

@@ -51,6 +51,7 @@ export function generateMethodJsDoc(
   if (includeTypes) {
     lines.push('');
     lines.push(`@param request - 请求参数 (${method.requestType})`);
+    lines.push('@param options - 可选的 axios 请求配置（超时、取消策略等）');
   }
 
   // 返回值文档

@@ -68,6 +68,6 @@ export function setupGuards(router: Router) {
   // 标题守卫
   router.afterEach(to => {
     const t = i18n.global.t;
-    document.title = `${to.meta.title || t('首页')} - ${t('环境治理平台')}`;
+    document.title = `${to.meta.title || t('首页')} - ${t('蓝鲸环境治理')}`;
   });
 }

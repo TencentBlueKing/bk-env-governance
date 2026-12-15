@@ -1,7 +1,10 @@
 // Package plugin provides package functionality.
 package plugin
 
-import "github.com/Tencent/bk-env-governance/internal/platformplugin/types"
+import (
+	componentpb "github.com/Tencent/bk-env-governance/api/proto/component"
+	"github.com/Tencent/bk-env-governance/internal/platformplugin/types"
+)
 
 const (
 	// CategoryBase 基础环境类组件分类。
@@ -35,6 +38,8 @@ type ComponentTemplateMeta struct {
 	Description string
 	// Version 模版版本号，建议 semver（如 "v1.0.0"）
 	Version string
+	// Status 模板状态（可选）：published/deprecated；空值默认 published
+	Status string
 	// Category 分类，见下方常量
 	Category string
 	// ComponentType 组件类型常量（如 types.ComponentTypeMySQL）
@@ -43,6 +48,14 @@ type ComponentTemplateMeta struct {
 	Tags []string
 	// Icon 图标 URL（可选）
 	Icon string
+	// Layer 模板层级（可选）：resource/component/application
+	Layer string
+	// SubResourceTypes 子资源类型声明（可选）
+	SubResourceTypes []*SubResourceTypeDefinition
+	// PolicyContracts 策略契约声明（可选）
+	PolicyContracts []*PolicyContractDefinition
+	// Application 应用定义（仅 layer=application，可选）
+	Application *componentpb.ApplicationDefinition
 }
 
 // ProviderTemplateExt 按 Provider 变化的扩展信息。
@@ -57,6 +70,10 @@ type ProviderTemplateExt struct {
 	ExtraTags []string
 	// OverrideIcon 若非空，覆盖 ComponentTemplateMeta.Icon
 	OverrideIcon string
+	// SubResourceTypes 若非空，覆盖 ComponentTemplateMeta.SubResourceTypes
+	SubResourceTypes []*SubResourceTypeDefinition
+	// PolicyContracts 若非空，覆盖 ComponentTemplateMeta.PolicyContracts
+	PolicyContracts []*PolicyContractDefinition
 }
 
 // BuildTemplateDefinition 将 ComponentTemplateMeta、ProviderTemplateExt 以及 InstanceTypes
@@ -70,23 +87,37 @@ type ProviderTemplateExt struct {
 //   - Metadata 基础值为 {"source":"platform-plugin","auto_register":true}，
 //     ext.ExtraMetadata 中的 k-v 追加覆盖其上。
 //   - Icon 优先取 ext.OverrideIcon，否则取 meta.Icon。
+//   - SubResourceTypes / PolicyContracts 优先取 ext，否则取 meta。
 func BuildTemplateDefinition(
 	meta ComponentTemplateMeta,
 	ext ProviderTemplateExt,
 	instanceTypes map[types.InstanceType]*InstanceTypeDefinition,
 ) *TemplateDefinition {
+	subResourceTypes := meta.SubResourceTypes
+	if len(ext.SubResourceTypes) > 0 {
+		subResourceTypes = ext.SubResourceTypes
+	}
+	policyContracts := meta.PolicyContracts
+	if len(ext.PolicyContracts) > 0 {
+		policyContracts = ext.PolicyContracts
+	}
 	return &TemplateDefinition{
-		Name:          meta.Name,
-		DisplayName:   meta.DisplayName,
-		Description:   meta.Description,
-		Version:       meta.Version,
-		Category:      meta.Category,
-		Provider:      string(ext.Provider),
-		ComponentType: string(meta.ComponentType),
-		Icon:          resolveIcon(meta.Icon, ext.OverrideIcon),
-		Tags:          mergeTags(meta.Tags, ext.ExtraTags),
-		Metadata:      mergeMetadata(ext.ExtraMetadata),
-		InstanceTypes: instanceTypes,
+		Name:             meta.Name,
+		DisplayName:      meta.DisplayName,
+		Description:      meta.Description,
+		Version:          meta.Version,
+		Category:         meta.Category,
+		Provider:         string(ext.Provider),
+		ComponentType:    string(meta.ComponentType),
+		Layer:            meta.Layer,
+		Status:           meta.Status,
+		Application:      meta.Application,
+		Icon:             resolveIcon(meta.Icon, ext.OverrideIcon),
+		Tags:             mergeTags(meta.Tags, ext.ExtraTags),
+		Metadata:         mergeMetadata(ext.ExtraMetadata),
+		InstanceTypes:    instanceTypes,
+		SubResourceTypes: subResourceTypes,
+		PolicyContracts:  policyContracts,
 	}
 }
 

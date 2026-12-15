@@ -4,6 +4,7 @@ package task
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -129,15 +130,15 @@ func TestResolvePluginService(t *testing.T) {
 	t.Run("metadata_source", func(t *testing.T) {
 		meta, err := json.Marshal(map[string]any{"source": "custom-plugin"})
 		require.NoError(t, err)
-		got := resolvePluginService(&model.ComponentInstance{Metadata: meta})
+		got := (&model.ComponentInstance{Metadata: meta}).PluginService()
 		assert.Equal(t, "custom-plugin", got)
 	})
 	t.Run("invalid_metadata_json", func(t *testing.T) {
-		got := resolvePluginService(&model.ComponentInstance{Metadata: model.JSON(`{`)})
+		got := (&model.ComponentInstance{Metadata: model.JSON(`{`)}).PluginService()
 		assert.Equal(t, "platform-plugin", got)
 	})
 	t.Run("default", func(t *testing.T) {
-		assert.Equal(t, "platform-plugin", resolvePluginService(&model.ComponentInstance{}))
+		assert.Equal(t, "platform-plugin", (&model.ComponentInstance{}).PluginService())
 	})
 }
 
@@ -217,6 +218,251 @@ func TestService_CreateTask_DefaultStepTimeout_ShouldUseTenMinutes(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, steps, 1)
 	assert.EqualValues(t, 600, steps[0].Timeout)
+	assert.NotContains(t, steps[0].Params, "timeout")
+}
+
+func TestService_CreateTask_StepTimeout_ShouldUseTemplateActionTimeout(t *testing.T) {
+	// 测试场景：部署步骤未传 TimeoutSeconds 时，应使用组件模板该动作的超时。
+	// 前置条件：es 模板 managed.create.timeoutSeconds=1900
+	// 预期结果：步骤 Timeout=1900，避免 DBM 审批工单在默认 600s 被 FastFlow 取消。
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"cmp-es-timeout", "es", "DBM ES", "es", "platform-plugin",
+		map[string]any{"cluster_name": "test"}, nil,
+	)
+	inst.TemplateID = "tpl-es"
+	inst.InstanceType = "managed"
+	store.addInstance(inst)
+
+	templates := newMockTemplateStore()
+	templates.add(&model.ComponentTemplate{
+		TemplateID: "tpl-es",
+		InstanceTypes: model.JSON(`{
+			"managed": {
+				"lifecycle": {
+					"create": {"action":"create","timeoutSeconds":1900}
+				}
+			}
+		}`),
+	})
+	svc := NewService(WithComponentStore(store), WithComponentTemplateStore(templates))
+
+	steps, err := svc.resolveSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "cmp-es-timeout"},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+	assert.EqualValues(t, 1900, steps[0].Timeout)
+	assert.EqualValues(t, 1900, steps[0].Params["timeout"])
+	assert.NotContains(t, steps[0].Params, "poll_request_timeout")
+}
+
+func TestService_CreateTask_StepTimeout_ShouldNotShortenBelowDefault(t *testing.T) {
+	// 测试场景：模板 create 超时小于平台默认 600s 时，步骤等待时长不得被缩短。
+	// 前置条件：cluster 模板 managed.create.timeoutSeconds=60（单次插件调用超时）
+	// 预期结果：FastFlow 步骤 Timeout 仍为 600；params.timeout 保留 60 给插件调用。
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"cmp-cluster-timeout", "cluster", "Cluster", "cluster", "platform-plugin",
+		map[string]any{"region": "ap-nanjing"}, nil,
+	)
+	inst.TemplateID = "tpl-cluster"
+	inst.InstanceType = model.InstanceTypeManaged
+	store.addInstance(inst)
+
+	templates := newMockTemplateStore()
+	templates.add(&model.ComponentTemplate{
+		TemplateID: "tpl-cluster",
+		InstanceTypes: model.JSON(`{
+			"managed": {
+				"lifecycle": {
+					"create": {"action":"create","timeoutSeconds":60}
+				}
+			}
+		}`),
+	})
+	svc := NewService(WithComponentStore(store), WithComponentTemplateStore(templates))
+
+	steps, err := svc.resolveSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "cmp-cluster-timeout"},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+	assert.EqualValues(t, 600, steps[0].Timeout)
+	assert.EqualValues(t, 60, steps[0].Params["timeout"])
+	assert.NotContains(t, steps[0].Params, "poll_request_timeout")
+}
+
+func TestService_CreateTask_PollRequestTimeout_ShouldUseTemplateGetTimeout(t *testing.T) {
+	// 测试场景：异步组件轮询等就绪时，单次 Get 调用应受模板 get 动作超时约束，
+	// 而不是沿用 create 的总时长预算。
+	// 前置条件：es 模板 managed.create.timeoutSeconds=1900、get.timeoutSeconds=30
+	// 预期结果：params.poll_request_timeout=30，单次 Get 挂起时可快速失败并重试，
+	// 不会一次调用吃掉整步轮询预算。
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"cmp-es-poll-timeout", "es", "DBM ES", "es", "platform-plugin",
+		map[string]any{"cluster_name": "test"}, nil,
+	)
+	inst.TemplateID = "tpl-es-poll"
+	inst.InstanceType = model.InstanceTypeManaged
+	store.addInstance(inst)
+
+	templates := newMockTemplateStore()
+	templates.add(&model.ComponentTemplate{
+		TemplateID: "tpl-es-poll",
+		InstanceTypes: model.JSON(`{
+			"managed": {
+				"lifecycle": {
+					"create": {"action":"create","timeoutSeconds":1900},
+					"get": {"action":"get","timeoutSeconds":30}
+				}
+			}
+		}`),
+	})
+	svc := NewService(WithComponentStore(store), WithComponentTemplateStore(templates))
+
+	steps, err := svc.resolveSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "cmp-es-poll-timeout"},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+	assert.EqualValues(t, 1900, steps[0].Params["timeout"])
+	assert.EqualValues(t, 30, steps[0].Params["poll_request_timeout"])
+}
+
+func TestService_CreateTask_PollRequestTimeout_ShouldBeAbsentWithoutTemplateGetAction(t *testing.T) {
+	// 测试场景：模板未声明 get 动作时，不写入 poll_request_timeout，
+	// 由执行侧回退到原动作超时，保持既有行为。
+	// 前置条件：cluster 模板仅声明 create
+	// 预期结果：params 不含 poll_request_timeout
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"cmp-cluster-no-get", "cluster", "Cluster", "cluster", "platform-plugin",
+		map[string]any{"region": "ap-nanjing"}, nil,
+	)
+	inst.TemplateID = "tpl-cluster-no-get"
+	inst.InstanceType = model.InstanceTypeManaged
+	store.addInstance(inst)
+
+	templates := newMockTemplateStore()
+	templates.add(&model.ComponentTemplate{
+		TemplateID: "tpl-cluster-no-get",
+		InstanceTypes: model.JSON(`{
+			"managed": {"lifecycle": {"create": {"timeoutSeconds":60}}}
+		}`),
+	})
+	svc := NewService(WithComponentStore(store), WithComponentTemplateStore(templates))
+
+	steps, err := svc.resolveSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "cmp-cluster-no-get"},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+	assert.NotContains(t, steps[0].Params, "poll_request_timeout")
+}
+
+func TestService_CreateTask_TemplateTimeout_ShouldBatchQueryTemplates(t *testing.T) {
+	// 测试场景：多个实例解析超时时，模板通过一次批量查询预取，避免 N+1。
+	store := newMockComponentStore()
+	for _, id := range []string{"cmp-es-a", "cmp-es-b"} {
+		inst := newTestComponentInstance(id, "es", "DBM ES", "es", "platform-plugin",
+			map[string]any{"cluster_name": id}, nil)
+		inst.TemplateID = "tpl-es-shared"
+		inst.InstanceType = model.InstanceTypeManaged
+		store.addInstance(inst)
+	}
+	templates := newMockTemplateStore()
+	templates.add(&model.ComponentTemplate{
+		TemplateID: "tpl-es-shared",
+		InstanceTypes: model.JSON(`{
+			"managed": {"lifecycle": {"create": {"timeoutSeconds":1900}}}
+		}`),
+	})
+	svc := NewService(WithComponentStore(store), WithComponentTemplateStore(templates))
+
+	steps, err := svc.resolveSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "cmp-es-a"},
+		{ActionType: "component_instance", ResourceId: "cmp-es-b"},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, steps, 2)
+	assert.Equal(t, 1, templates.listCalls)
+	assert.Equal(t, 0, templates.getCalls)
+}
+
+func TestService_CreateTask_TemplateQueryFails_ShouldFallBackToDefaultTimeout(t *testing.T) {
+	// 测试场景：模板批量预取失败（DB 不可用）。模板仅用于取动作超时，不应阻断建单。
+	// 预期结果：解析步骤成功，步骤超时回退到默认 600s，且不写入 timeout/poll_request_timeout。
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"cmp-tpl-err", "cluster", "Cluster", "cluster", "platform-plugin",
+		map[string]any{"region": "ap-nanjing"}, nil,
+	)
+	inst.TemplateID = "tpl-es-shared"
+	inst.InstanceType = model.InstanceTypeManaged
+	store.addInstance(inst)
+
+	templates := newMockTemplateStore()
+	templates.listErr = errors.New("db unavailable")
+	svc := NewService(WithComponentStore(store), WithComponentTemplateStore(templates))
+
+	steps, err := svc.resolveSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "cmp-tpl-err"},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+	assert.EqualValues(t, 600, steps[0].Timeout)
+	assert.NotContains(t, steps[0].Params, "timeout")
+	assert.NotContains(t, steps[0].Params, "poll_request_timeout")
+}
+
+func TestActionTimeoutFromTemplate_UsesProtoJSONKeys(t *testing.T) {
+	tmpl := &model.ComponentTemplate{
+		InstanceTypes: model.JSON(`{
+			"managed": {
+				"lifecycle": {
+					"create": {"timeoutSeconds":1900},
+					"delete": {"timeoutSeconds":1200}
+				}
+			}
+		}`),
+	}
+	assert.EqualValues(t, 1900, actionTimeoutFromTemplate(tmpl, "", pluginActionCreate))
+	assert.EqualValues(t, 1200, actionTimeoutFromTemplate(tmpl, model.InstanceTypeManaged, pluginActionDelete))
+	assert.EqualValues(t, 0, actionTimeoutFromTemplate(tmpl, model.InstanceTypeManaged, pluginActionUpdate))
+}
+
+func TestActionTimeoutFromTemplate_NilTemplate_ShouldReturnZero(t *testing.T) {
+	// 测试场景：实例引用的模板记录不存在，预取结果中查不到该 TemplateID，取动作超时不得 panic。
+	// 预期结果：返回 0，由调用方回退到默认步骤超时。
+	assert.EqualValues(t, 0, actionTimeoutFromTemplate(nil, model.InstanceTypeManaged, pluginActionCreate))
+}
+
+func TestService_CreateTask_MissingTemplateRecord_ShouldFallBackToDefaultTimeout(t *testing.T) {
+	// 测试场景：组件实例的 TemplateID 指向已不存在的模板记录（脏数据）。
+	// 前置条件：模板库中查不到 tpl-missing，批量预取结果为空
+	// 预期结果：解析步骤不 panic，步骤超时回退到默认 600s。
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"cmp-missing-tpl", "cluster", "Cluster", "cluster", "platform-plugin",
+		map[string]any{"region": "ap-nanjing"}, nil,
+	)
+	inst.TemplateID = "tpl-missing"
+	inst.InstanceType = model.InstanceTypeManaged
+	store.addInstance(inst)
+
+	svc := NewService(
+		WithComponentStore(store),
+		WithComponentTemplateStore(newMockTemplateStore()),
+	)
+
+	steps, err := svc.resolveSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "cmp-missing-tpl"},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+	assert.EqualValues(t, 600, steps[0].Timeout)
 }
 
 func TestService_CreateTask_RetryCreate_ShouldNotMergeStatusObjectIntoConfig(t *testing.T) {
@@ -248,6 +494,136 @@ func TestService_CreateTask_RetryCreate_ShouldNotMergeStatusObjectIntoConfig(t *
 	assert.Equal(t, "BCS-K8S-16032", config["cluster_id"])
 	assert.Equal(t, "task-1", config["task_id"])
 	assert.NotContains(t, config, "status")
+}
+
+func TestService_ResolveComponentInstanceSteps_UpdateShouldOnlyAttachOutputValuesContext(t *testing.T) {
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"comp-targetgroup-update", "targetgroup", "TargetGroup", "targetgroup", "platform-plugin",
+		map[string]any{
+			"bk_biz_id":     float64(1068),
+			"name":          "tg-demo",
+			"protocol":      "TCP",
+			"port":          float64(8080),
+			"region":        "ap-guangzhou",
+			"cloud_vpc_id":  "vpc-001",
+			"memo":          "latest-input",
+			"output_values": map[string]any{},
+		},
+		nil,
+	)
+	inst.InputConfig = model.JSON(`{
+		"bk_biz_id": 1068,
+		"name": "tg-demo",
+		"protocol": "TCP",
+		"port": 8080,
+		"region": "ap-guangzhou",
+		"cloud_vpc_id": "vpc-001"
+	}`)
+	inst.OutputValues = model.JSON(`{
+		"target_group_id":"tg-001",
+		"memo":"stale-output",
+		"status":{"phase":"running","ready":false}
+	}`)
+	inst.PendingChangeType = model.PendingChangeTypeConfigUpdate
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-targetgroup-update"},
+	})
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+
+	config, ok := steps[0].Params["config"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "update", steps[0].Action)
+	assert.NotContains(t, config, "target_group_id")
+	assert.Equal(t, "latest-input", config["memo"])
+
+	outputValues, ok := config["output_values"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "tg-001", outputValues["target_group_id"])
+	assert.Equal(t, "stale-output", outputValues["memo"])
+}
+
+func TestMergeOutputIntoConfig_UpdateOutputValuesFallback(t *testing.T) {
+	persistedOutput := map[string]any{"target_group_id": "persisted-tg"}
+	tests := []struct {
+		name     string
+		config   map[string]any
+		expected map[string]any
+	}{
+		{
+			name:     "missing output values",
+			config:   map[string]any{},
+			expected: persistedOutput,
+		},
+		{
+			name:     "nil output values",
+			config:   map[string]any{"output_values": nil},
+			expected: persistedOutput,
+		},
+		{
+			name:     "empty output values",
+			config:   map[string]any{"output_values": map[string]any{}},
+			expected: persistedOutput,
+		},
+		{
+			name: "non-empty output values",
+			config: map[string]any{
+				"output_values": map[string]any{"target_group_id": "explicit-tg"},
+			},
+			expected: map[string]any{"target_group_id": "explicit-tg"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mergeOutputIntoConfig(tt.config, persistedOutput, pluginActionUpdate)
+
+			assert.Equal(t, tt.expected, tt.config["output_values"])
+		})
+	}
+}
+
+func TestService_ResolveComponentInstanceSteps_CreateRetryShouldMergeListenerIDsFromOutputValues(t *testing.T) {
+	store := newMockComponentStore()
+	inst := newTestComponentInstance(
+		"comp-listener-create-retry", "listener", "Listener", "listener", "platform-plugin",
+		map[string]any{
+			"bk_biz_id":       float64(1068),
+			"hcm_lb_id":       "lb-001",
+			"name":            "listen1",
+			"protocol":        "TCP",
+			"port":            float64(8081),
+			"target_group_id": "0005k31f",
+		},
+		nil,
+	)
+	inst.OutputValues = model.JSON(`{
+		"listener_id":"0005jb72",
+		"cloud_id":"lbl-9goivzlu",
+		"binding_status":"success"
+	}`)
+	inst.Status = model.StatusFailed
+	store.addInstance(inst)
+
+	svc := NewService(WithComponentStore(store))
+
+	steps, err := svc.resolveComponentInstanceSteps(context.Background(), []*pb.TaskStepSpec{
+		{ActionType: "component_instance", ResourceId: "comp-listener-create-retry"},
+	})
+	require.NoError(t, err)
+	require.Len(t, steps, 1)
+
+	config, ok := steps[0].Params["config"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "create", steps[0].Action)
+	assert.Equal(t, "0005jb72", config["listener_id"])
+	assert.Equal(t, "lbl-9goivzlu", config["cloud_id"])
+	assert.NotContains(t, config, "binding_status")
 }
 
 func TestService_CreateTask_DependencyFallback_ComponentIDToRef(t *testing.T) {
@@ -299,4 +675,27 @@ func TestDeriveTaskStatus(t *testing.T) {
 			&taskservice.GetTaskResponse{Status: "running", TaskID: "any-id"},
 		),
 	)
+}
+
+// 输出中的 policies 是策略生效状态（按策略键索引），不是声明；合并输出时不得覆盖配置中声明的 policies，
+// 否则无变更重新部署时规划器读不到声明，会删除全部子资源。
+func TestMergeOutputIntoConfig_GetKeepsDeclaredPolicies(t *testing.T) {
+	declared := map[string]any{"listeners": []any{map[string]any{"name": "dirsvr", "protocol": "TCP"}}}
+	config := map[string]any{"region": "ap-nanjing", "policies": declared}
+	output := map[string]any{
+		"load_balancer_id": "lb-1",
+		"policies":         map[string]any{"listener/dirsvr": map[string]any{"status": "effective"}},
+	}
+
+	mergeOutputIntoConfig(config, output, pluginActionGet)
+
+	assert.Equal(t, declared, config["policies"], "声明的 policies 保持不变")
+	assert.Equal(t, "lb-1", config["load_balancer_id"], "其他输出照常合并")
+}
+
+func TestMergeOutputIntoConfig_DeleteKeepsDeclaredPolicies(t *testing.T) {
+	declared := map[string]any{"rules": []any{}}
+	config := map[string]any{"policies": declared}
+	mergeOutputIntoConfig(config, map[string]any{"policies": map[string]any{"x/": map[string]any{}}}, pluginActionDelete)
+	assert.Equal(t, declared, config["policies"])
 }

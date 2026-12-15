@@ -11,9 +11,10 @@ var ClusterTemplateMeta = plugin.ComponentTemplateMeta{
 	Name:          "cluster",
 	DisplayName:   "BCS 集群",
 	Description:   "导入已有 BCS 容器集群或创建 BCS 托管集群，验证连接性后作为其他组件的基础设施依赖。",
-	Version:       "v1.0.4",
+	Version:       "v1.0.5",
 	Category:      plugin.CategoryBase,
 	ComponentType: types.ComponentTypeCluster,
+	Layer:         "resource",
 	Tags:          []string{"cluster", "bcs", "kubernetes", "infrastructure"},
 }
 

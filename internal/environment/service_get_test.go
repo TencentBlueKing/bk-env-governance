@@ -26,6 +26,93 @@ func createGetEnvTestService(
 	)
 }
 
+func TestListEnvironments_RealtimeStatistics(t *testing.T) {
+	// 测试场景：ListEnvironments 应从组件实例实时计算统计，覆盖库中过期计数。
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-001"] = &model.Space{
+		BaseModel: model.BaseModel{ID: 1},
+		SpaceID:   "space-001",
+	}
+
+	envWithComponents := &model.Environment{
+		BaseModel:     model.BaseModel{ID: 100},
+		EnvironmentID: "env-001",
+		SpaceID:       "space-001",
+		Name:          "test-env",
+		Status:        "running",
+		Statistics: model.EnvironmentStatistics{
+			TotalComponents:   0,
+			RunningComponents: 0,
+			HealthScore:       0,
+		},
+	}
+	emptyEnv := &model.Environment{
+		BaseModel:     model.BaseModel{ID: 200},
+		EnvironmentID: "env-002",
+		SpaceID:       "space-001",
+		Name:          "empty-env",
+		Status:        "undeployed",
+		Statistics: model.EnvironmentStatistics{
+			TotalComponents: 99,
+		},
+	}
+	base := newMockEnvStore()
+	envWrap := &envStoreListOverride{
+		mockEnvStore: base,
+		bySpace: map[string][]*model.Environment{
+			"space-001": {envWithComponents, emptyEnv},
+		},
+	}
+
+	compStore := newMockComponentInstanceStore()
+	envID := uint64(100)
+	compStore.instances["cmp-1"] = &model.ComponentInstance{
+		ComponentID:   "cmp-1",
+		EnvironmentID: &envID,
+		Name:          "mysql",
+		Status:        model.StatusRunning,
+	}
+	compStore.instances["cmp-2"] = &model.ComponentInstance{
+		ComponentID:   "cmp-2",
+		EnvironmentID: &envID,
+		Name:          "redis",
+		Status:        model.StatusFailed,
+	}
+
+	svc := NewService(
+		WithSpaceStore(spaceStore),
+		WithEnvStore(envWrap),
+		WithComponentInstanceStore(compStore),
+		WithDepValidator(depgraph.NewValidator()),
+	)
+
+	resp, err := svc.ListEnvironments(context.Background(), &pb.ListEnvironmentsRequest{
+		SpaceId:  "space-001",
+		Page:     1,
+		PageSize: 20,
+	})
+	require.NoError(t, err)
+	require.Len(t, resp.Environments, 2)
+
+	byID := map[string]*pb.Environment{}
+	for _, env := range resp.Environments {
+		byID[env.EnvironmentId] = env
+	}
+
+	require.Contains(t, byID, "env-001")
+	require.NotNil(t, byID["env-001"].Statistics)
+	assert.Equal(t, int32(2), byID["env-001"].Statistics.TotalComponents)
+	assert.Equal(t, int32(1), byID["env-001"].Statistics.RunningComponents)
+	assert.Equal(t, int32(1), byID["env-001"].Statistics.FailedComponents)
+	assert.Equal(t, int32(50), byID["env-001"].Statistics.HealthScore)
+
+	require.Contains(t, byID, "env-002")
+	require.NotNil(t, byID["env-002"].Statistics)
+	assert.Equal(t, int32(0), byID["env-002"].Statistics.TotalComponents)
+	assert.Equal(t, int32(0), byID["env-002"].Statistics.RunningComponents)
+	assert.Equal(t, int32(0), byID["env-002"].Statistics.FailedComponents)
+}
+
 func TestGetEnvironment_RealtimeStatistics(t *testing.T) {
 	// 测试场景：GetEnvironment 应从组件实例实时计算统计信息
 	spaceStore := newMockSpaceStore()

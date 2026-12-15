@@ -1,232 +1,292 @@
 <template>
-  <div class="p-6 flex flex-col h-[calc(100%-52px)] overflow-hidden">
-    <!-- 过滤栏 -->
-    <div
-      class="shrink-0 flex items-center flex-wrap gap-2 bg-white border border-solid border-border rounded-sm p-4 mb-4"
-    >
-      <bk-select
-        v-model="filter.action"
-        :clearable="true"
-        :placeholder="t('动作')"
-        style="width: 140px"
-      >
-        <bk-option
-          v-for="opt in actionOptions"
-          :key="opt.value"
-          :label="opt.label"
-          :value="opt.value"
-        />
-      </bk-select>
-      <bk-select
+  <div class="px-5 py-4 flex flex-col gap-3 h-[calc(100%-52px)] overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 min-h-[40px] shrink-0">
+      <h1
         v-if="isSpacePage"
-        v-model="filter.resourceType"
-        :clearable="true"
-        :placeholder="t('资源类型')"
-        style="width: 140px"
+        class="m-0 text-[17px] font-semibold text-title leading-[1.3]"
       >
-        <bk-option
-          v-for="opt in resourceTypeOptions"
-          :key="opt.value"
-          :label="opt.label"
-          :value="opt.value"
-        />
-      </bk-select>
-      <bk-select
-        v-model="filter.result"
-        :clearable="true"
-        :placeholder="t('结果')"
-        style="width: 120px"
+        {{ t('审计日志') }}
+      </h1>
+      <PlatformScopeSelect
+        v-if="isSpacePage"
+        :space-id="spaceId"
+      />
+      <span
+        v-else
+        class="text-xs text-text-light"
+        >{{ t('查询范围') }} · {{ currentSpace?.displayName || currentSpace?.name || spaceId }} /
+        {{ envName || envId }}</span
       >
-        <bk-option
-          v-for="opt in resultOptions"
-          :key="opt.value"
-          :label="opt.label"
-          :value="opt.value"
-        />
-      </bk-select>
-      <UserSelector
-        v-model="filter.operatorUserId"
-        style="width: 240px"
-      />
-      <bk-input
-        v-model="filter.keyword"
-        :clearable="true"
-        :placeholder="t('搜索关键词')"
-        style="width: 200px"
-        type="search"
-      />
-      <bk-date-picker
-        v-model="filter.timeRange"
-        class="w-75"
-        format="yyyy-MM-dd"
-        :placeholder="$t('开始日期') + ' - ' + $t('结束日期')"
-        type="daterange"
-      />
-      <bk-button
-        theme="primary"
-        @click="handleReset"
-      >
-        {{ t('重置') }}
-      </bk-button>
     </div>
-
-    <!-- 表格 -->
-    <div
-      ref="tableWrapperRef"
-      class="flex-1 min-h-0"
+    <p
+      v-if="!spaceId"
+      class="gov-panel p-6 text-content m-0"
     >
-      <Table
-        class="border border-[#cac9c9]"
-        :data="auditLogs"
-        hover
-        :loading="loading"
-        :max-height="maxHeight"
-        :pagination="pagination"
-        row-key="id"
-        @page-change="onPageChange"
+      {{ t('请选择空间查看审计日志') }}
+    </p>
+
+    <section
+      v-show="spaceId"
+      class="gov-panel flex-1 min-h-0 flex flex-col overflow-hidden"
+    >
+      <!-- 过滤栏 -->
+      <div class="gov-toolbar shrink-0">
+        <div class="flex items-center flex-wrap gap-2">
+          <bk-select
+            v-model="filter.action"
+            :clearable="true"
+            :placeholder="t('动作')"
+            style="width: 130px"
+          >
+            <bk-option
+              v-for="opt in actionOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </bk-select>
+          <bk-select
+            v-model="filter.resourceType"
+            :clearable="true"
+            :placeholder="t('资源类型')"
+            style="width: 140px"
+          >
+            <bk-option
+              v-for="opt in resourceTypeOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </bk-select>
+          <bk-select
+            v-model="filter.result"
+            :clearable="true"
+            :placeholder="t('结果')"
+            style="width: 110px"
+          >
+            <bk-option
+              v-for="opt in resultOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </bk-select>
+          <UserSelector
+            v-model="filter.operatorUserId"
+            style="width: 220px"
+          />
+          <bk-input
+            v-model="filter.keyword"
+            :clearable="true"
+            :placeholder="t('搜索关键词')"
+            style="width: 200px"
+            type="search"
+          />
+          <bk-date-picker
+            v-model="filter.timeRange"
+            class="w-72"
+            format="yyyy-MM-dd"
+            :placeholder="$t('开始日期') + ' - ' + $t('结束日期')"
+            type="daterange"
+          />
+          <bk-button @click="handleReset">
+            {{ t('重置') }}
+          </bk-button>
+          <bk-button
+            :loading="loading"
+            @click="fetchAuditLogs()"
+          >
+            {{ t('刷新') }}
+          </bk-button>
+        </div>
+        <span class="text-[12px] text-text-light font-mono tabular-nums">
+          {{ t('共 {count} 条', { count: pagination.total ?? auditLogs.length }) }}
+        </span>
+      </div>
+
+      <!-- 错误提示 -->
+      <div
+        v-if="errorMessage"
+        class="mx-4 mt-3 px-3 py-2 rounded-sm bg-[#fff1f0] border border-[#ffccc7] flex items-center justify-between gap-3 text-[12px] text-[#ea3636]"
       >
-        <TableColumn
-          col-key="createdAt"
-          min-width="160"
-          :title="t('时间')"
+        <span>{{ errorMessage }}</span>
+        <bk-button
+          text
+          theme="primary"
+          @click="fetchAuditLogs()"
         >
-          <template #default="{ row }">
-            <span class="text-content">{{ formatTime(row.createdAt) }}</span>
-          </template>
-        </TableColumn>
+          {{ t('重试') }}
+        </bk-button>
+      </div>
 
-        <TableColumn
-          col-key="action"
-          min-width="100"
-          :title="t('动作')"
+      <!-- 表格 -->
+      <div
+        ref="tableWrapperRef"
+        class="flex-1 min-h-0"
+      >
+        <Table
+          class="text-xs"
+          :data="auditLogs"
+          hover
+          :loading="loading"
+          :max-height="maxHeight"
+          :pagination="pagination"
+          row-key="id"
+          size="small"
+          @page-change="onPageChange"
         >
-          <template #default="{ row }">
-            <bk-tag :theme="getActionTheme(row.action)">
-              {{ getActionText(row.action) }}
-            </bk-tag>
-          </template>
-        </TableColumn>
+          <TableColumn
+            col-key="createdAt"
+            min-width="160"
+            :title="t('时间')"
+          >
+            <template #default="{ row }">
+              <span class="font-mono tabular-nums text-text-light">{{ formatTime(row.createdAt) }}</span>
+            </template>
+          </TableColumn>
 
-        <TableColumn
-          v-if="isSpacePage"
-          col-key="resourceType"
-          min-width="100"
-          :title="t('资源类型')"
-        >
-          <template #default="{ row }">
-            <span class="text-content">{{ getResourceTypeText(row.resourceType) }}</span>
-          </template>
-        </TableColumn>
-
-        <TableColumn
-          col-key="resourceName"
-          min-width="80"
-          :title="t('资源名称')"
-        >
-          <template #default="{ row }">
-            <span>{{ row.resourceName || '-' }}</span>
-          </template>
-        </TableColumn>
-
-        <TableColumn
-          col-key="operator"
-          min-width="120"
-          :title="t('操作人')"
-        >
-          <template #default="{ row }">
-            <span class="text-content">{{ getOperatorName(row.operator) }}</span>
-          </template>
-        </TableColumn>
-
-        <TableColumn
-          col-key="result"
-          min-width="80"
-          :title="t('结果')"
-        >
-          <template #default="{ row }">
-            <bk-tag
-              v-bk-tooltips="{
-                content: row.errorMessage,
-                disabled: !row.errorMessage,
-                extCls: 'max-w-250 whitespace-pre-wrap break-all',
-              }"
-              :theme="getResultTheme(row.result)"
-            >
-              {{ getResultText(row.result) }}
-            </bk-tag>
-          </template>
-        </TableColumn>
-
-        <TableColumn
-          v-if="!isSpacePage"
-          col-key="taskStatus"
-          min-width="180"
-          :title="t('任务状态')"
-        >
-          <template #default="{ row }">
-            <div
-              v-if="getTaskEntries(row).length"
-              class="flex flex-col gap-1 py-1"
-            >
-              <div
-                v-for="entry in getTaskEntries(row)"
-                :key="entry.taskId"
-                class="flex items-center gap-2"
-              >
-                <span class="text-text-light text-3">{{ t(entry.label) }}</span>
-                <bk-tag
-                  v-if="taskStatusMap[entry.taskId]"
-                  v-bk-tooltips="{
-                    content: taskInfoMap[entry.taskId]?.error?.message,
-                    disabled: !taskInfoMap[entry.taskId]?.error?.message,
-                    extCls: 'max-w-250 whitespace-pre-wrap break-all',
-                  }"
-                  :theme="getTaskStatusTheme(taskStatusMap[entry.taskId])"
-                >
-                  {{ getTaskStatusText(taskStatusMap[entry.taskId]) }}
+          <TableColumn
+            col-key="action"
+            min-width="140"
+            :title="t('动作')"
+          >
+            <template #default="{ row }">
+              <div class="inline-flex items-center gap-1.5">
+                <bk-tag :theme="getAuditActionTheme(row.action)">
+                  {{ getAuditActionLabel(row.action, t) }}
                 </bk-tag>
-                <StatusIcon
-                  v-else
-                  status="deploying"
-                />
+                <bk-tag
+                  v-if="row.isSensitive"
+                  theme="danger"
+                >
+                  {{ t('敏感') }}
+                </bk-tag>
               </div>
-            </div>
-            <span
-              v-else
-              class="text-text-light"
-              >—</span
-            >
-          </template>
-        </TableColumn>
+            </template>
+          </TableColumn>
 
-        <TableColumn
-          col-key="operations"
-          fixed="right"
-          :title="t('操作')"
-          :width="isSpacePage ? 80 : 120"
-        >
-          <template #default="{ row }">
-            <div class="flex gap-2">
-              <bk-button
+          <TableColumn
+            col-key="resourceType"
+            min-width="100"
+            :title="t('资源类型')"
+          >
+            <template #default="{ row }">
+              <span class="text-content">{{ getAuditResourceTypeLabel(row.resourceType, t) }}</span>
+            </template>
+          </TableColumn>
+
+          <TableColumn
+            col-key="resourceName"
+            min-width="80"
+            :title="t('资源名称')"
+          >
+            <template #default="{ row }">
+              <span class="font-mono text-title">{{ row.resourceName || '-' }}</span>
+            </template>
+          </TableColumn>
+
+          <TableColumn
+            col-key="operator"
+            min-width="120"
+            :title="t('操作人')"
+          >
+            <template #default="{ row }">
+              <span class="font-medium text-title">{{ getOperatorName(row.operator) }}</span>
+            </template>
+          </TableColumn>
+
+          <TableColumn
+            col-key="result"
+            min-width="80"
+            :title="t('结果')"
+          >
+            <template #default="{ row }">
+              <bk-tag
+                v-bk-tooltips="{
+                  content: row.errorMessage,
+                  disabled: !row.errorMessage,
+                  extCls: 'max-w-250 whitespace-pre-wrap break-all',
+                }"
+                :theme="getAuditResultTheme(row.result)"
+              >
+                {{ getAuditResultLabel(row.result, t) }}
+              </bk-tag>
+            </template>
+          </TableColumn>
+
+          <TableColumn
+            v-if="!isSpacePage"
+            col-key="taskStatus"
+            min-width="180"
+            :title="t('任务状态')"
+          >
+            <template #default="{ row }">
+              <div
                 v-if="getTaskEntries(row).length"
-                text
-                theme="primary"
-                @click="openTaskDetail(row)"
+                class="flex flex-col gap-1 py-1"
               >
-                {{ t('详情') }}
-              </bk-button>
-              <bk-button
-                text
-                theme="primary"
-                @click="openDetailSidebar(row)"
+                <div
+                  v-for="entry in getTaskEntries(row)"
+                  :key="entry.taskId"
+                  class="flex items-center gap-2"
+                >
+                  <span class="text-text-light text-3">{{ t(entry.label) }}</span>
+                  <bk-tag
+                    v-if="taskStatusMap[entry.taskId]"
+                    v-bk-tooltips="{
+                      content: taskInfoMap[entry.taskId]?.error?.message,
+                      disabled: !taskInfoMap[entry.taskId]?.error?.message,
+                      extCls: 'max-w-250 whitespace-pre-wrap break-all',
+                    }"
+                    :theme="getAuditTaskStatusTheme(taskStatusMap[entry.taskId])"
+                  >
+                    {{ getAuditTaskStatusLabel(taskStatusMap[entry.taskId], t) }}
+                  </bk-tag>
+                  <StatusIcon
+                    v-else
+                    status="deploying"
+                  />
+                </div>
+              </div>
+              <span
+                v-else
+                class="text-text-light"
+                >—</span
               >
-                {{ t('查看') }}
-              </bk-button>
-            </div>
-          </template>
-        </TableColumn>
-      </Table>
-    </div>
+            </template>
+          </TableColumn>
+
+          <TableColumn
+            col-key="operations"
+            fixed="right"
+            :title="t('操作')"
+            :width="150"
+          >
+            <template #default="{ row }">
+              <div class="flex gap-2">
+                <bk-button
+                  v-if="getTaskEntries(row).length"
+                  class="!text-[12px]"
+                  text
+                  theme="primary"
+                  @click="openTaskDetail(row)"
+                >
+                  {{ t('任务步骤') }}
+                </bk-button>
+                <bk-button
+                  class="!text-[12px]"
+                  text
+                  theme="primary"
+                  @click="openDetailSidebar(row)"
+                >
+                  {{ t('日志详情') }}
+                </bk-button>
+              </div>
+            </template>
+          </TableColumn>
+        </Table>
+      </div>
+    </section>
 
     <!-- 任务步骤详情弹窗 -->
     <TaskStepDialog
@@ -245,12 +305,25 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref, watch } from 'vue';
+  import { type Ref, computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/tdesign-ui';
   import { useI18n } from 'vue-i18n';
   import { useRoute } from 'vue-router';
 
+  import {
+    getAuditActionLabel,
+    getAuditActionOptions,
+    getAuditActionTheme,
+    getAuditResourceTypeLabel,
+    getAuditResourceTypeOptions,
+    getAuditResultLabel,
+    getAuditResultOptions,
+    getAuditResultTheme,
+    getAuditTaskStatusLabel,
+    getAuditTaskStatusTheme,
+    normalizeEndOfDay,
+  } from './auditMeta';
   import { collectAuditTaskIds, getAuditTaskEntries, getPrimaryAuditTaskId } from './auditTaskStatus';
   import AuditDetailSidebar from './components/AuditDetailSidebar.vue';
   import TaskStepDialog from './components/TaskStepDialog.vue';
@@ -258,16 +331,19 @@
   import { GetTask } from '@/api/taskservice/api';
   import StatusIcon from '@/components/common/StatusIcon.vue';
   import UserSelector from '@/components/common/UserSelector.vue';
+  import PlatformScopeSelect from '@/components/layout/PlatformScopeSelect.vue';
   import { usePagination } from '@/composables/usePagination';
   import { usePolling } from '@/composables/usePolling';
   import { useTableMaxHeight } from '@/composables/useTableMaxHeight';
   import { formatTime } from '@/utils/time';
 
   import type { AuditLog, ListAuditLogsRequest, Operator } from '@/api/auditservice/types';
+  import type { Space } from '@/api/spaceservice/types';
   import type { Task } from '@/api/taskservice/types';
 
   interface Props {
     active?: boolean;
+    envName?: string;
   }
   const props = defineProps<Props>();
 
@@ -279,7 +355,11 @@
   const { maxHeight } = useTableMaxHeight(tableWrapperRef);
 
   // 页面类型判断
-  const spaceId = computed(() => route.params.spaceId as string);
+  const currentSpace = inject<Ref<null | Space>>('currentSpace', ref(null));
+  const spaceId = computed(() => {
+    const id = route.params.spaceId || route.query.spaceId;
+    return typeof id === 'string' ? id : '';
+  });
   const envId = computed(() => route.params.envId as string);
   const isSpacePage = computed(() => !envId.value);
 
@@ -298,10 +378,11 @@
 
   // 数据
   const loading = ref(false);
+  const errorMessage = ref('');
   const auditLogs = ref<AuditLog[]>([]);
-  const taskInfoMap = ref<Record<string, Task>>({});
+  const taskInfoMap = ref<Record<string, null | Task>>({});
   const taskStatusMap = computed(() => {
-    const map = {};
+    const map: Record<string, string> = {};
     Object.entries(taskInfoMap.value).forEach(([taskId, task]) => {
       map[taskId] = task?.status || '';
     });
@@ -314,45 +395,10 @@
   const showDetailSidebar = ref(false);
   const selectedLog = ref<AuditLog | null>(null);
 
-  // 选项列表
-  const actionOptions = computed(() => {
-    const base = [
-      { label: t('创建'), value: 'create' },
-      { label: t('更新'), value: 'update' },
-      { label: t('删除'), value: 'delete' },
-      { label: t('部署'), value: 'deploy' },
-      { label: t('启用'), value: 'enable' },
-      { label: t('禁用'), value: 'disable' },
-      { label: t('添加'), value: 'add' },
-      { label: t('移除'), value: 'remove' },
-      { label: t('克隆'), value: 'clone' },
-      { label: t('归档'), value: 'archive' },
-      { label: t('停止'), value: 'stop' },
-      { label: t('重启'), value: 'restart' },
-      { label: t('销毁'), value: 'destroy' },
-    ];
-    if (isSpacePage.value) {
-      base.push(
-        { label: t('批量添加'), value: 'batch_add' },
-        { label: t('批量移除'), value: 'batch_remove' },
-        { label: t('取消归档'), value: 'unarchive' },
-      );
-    }
-    return base;
-  });
-
-  const resourceTypeOptions = computed(() => [
-    { label: t('空间'), value: 'space' },
-    { label: t('空间配额'), value: 'space_quota' },
-    { label: t('环境'), value: 'environment' },
-    { label: t('成员'), value: 'member' },
-  ]);
-
-  const resultOptions = computed(() => [
-    { label: t('成功'), value: 'success' },
-    { label: t('失败'), value: 'failed' },
-    { label: t('拒绝'), value: 'denied' },
-  ]);
+  // 选项列表（复用统一审计字典）
+  const actionOptions = computed(() => getAuditActionOptions(t, isSpacePage.value));
+  const resourceTypeOptions = computed(() => getAuditResourceTypeOptions(t, isSpacePage.value));
+  const resultOptions = computed(() => getAuditResultOptions(t));
 
   // 获取操作人名称
   const getOperatorName = (operator?: Operator): string => {
@@ -361,112 +407,6 @@
   };
 
   const getTaskEntries = (log: AuditLog) => getAuditTaskEntries(log);
-
-  // 动作标签
-  const getActionTheme = (action?: string): string => {
-    const map: Record<string, string> = {
-      create: 'success',
-      update: '',
-      delete: 'danger',
-      deploy: 'warning',
-      enable: 'success',
-      disable: '',
-      add: 'success',
-      remove: 'danger',
-      clone: '',
-      archive: '',
-      stop: '',
-      restart: 'warning',
-      destroy: 'danger',
-      batch_add: 'success',
-      batch_remove: 'danger',
-    };
-    return map[action || ''] ?? '';
-  };
-
-  const getActionText = (action?: string): string => {
-    const map: Record<string, string> = {
-      create: t('创建'),
-      update: t('更新'),
-      delete: t('删除'),
-      deploy: t('部署'),
-      enable: t('启用'),
-      disable: t('禁用'),
-      add: t('添加'),
-      remove: t('移除'),
-      clone: t('克隆'),
-      archive: t('归档'),
-      unarchive: t('取消归档'),
-      stop: t('停止'),
-      restart: t('重启'),
-      destroy: t('销毁'),
-      batch_add: t('批量添加'),
-      batch_remove: t('批量移除'),
-      update_quota: t('更新配额'),
-    };
-    return map[action || ''] || action || '-';
-  };
-
-  // 资源类型
-  const getResourceTypeText = (type?: string): string => {
-    const map: Record<string, string> = {
-      space: t('空间'),
-      space_quota: t('空间配额'),
-      environment: t('环境'),
-      member: t('成员'),
-    };
-    return map[type || ''] || type || '-';
-  };
-
-  // 结果标签
-  const getResultTheme = (result?: string): string => {
-    const map: Record<string, string> = {
-      success: 'success',
-      failed: 'danger',
-      denied: 'warning',
-    };
-    return map[result || ''] ?? '';
-  };
-
-  const getResultText = (result?: string): string => {
-    const map: Record<string, string> = {
-      success: t('成功'),
-      failed: t('失败'),
-      denied: t('拒绝'),
-    };
-    return map[result || ''] || result || '-';
-  };
-
-  // 任务状态
-  const getTaskStatusTheme = (status: string): string => {
-    const map: Record<string, string> = {
-      success: 'success',
-      failed: 'danger',
-      running: 'warning',
-      pending: 'warning',
-      paused: '',
-      init: '',
-      cancelled: '',
-      canceled: '',
-    };
-    return map[status] ?? '';
-  };
-
-  const getTaskStatusText = (status: string): string => {
-    const map: Record<string, string> = {
-      success: t('成功'),
-      failed: t('失败'),
-      running: t('执行中'),
-      pending: t('排队中'),
-      paused: t('已暂停'),
-      init: t('未开始'),
-      cancelled: t('已取消'),
-      canceled: t('已取消'),
-      finished: t('已完成'),
-      rolledback: t('已回滚'),
-    };
-    return map[status] || status;
-  };
 
   // 已完成的任务终态集合
   const TERMINAL_TASK_STATUSES = new Set(['success', 'failed', 'cancelled', 'canceled', 'finished', 'rolledback']);
@@ -513,37 +453,36 @@
     );
   };
 
+  let requestVersion = 0;
   // 查询审计日志
   const fetchAuditLogs = async (options?: { silent?: boolean }) => {
     const currentSpaceId = spaceId.value;
-    if (!currentSpaceId) return;
+    if (!currentSpaceId || (options?.silent && loading.value)) return;
+    const version = ++requestVersion;
 
     if (!options?.silent) {
       loading.value = true;
+      errorMessage.value = '';
     }
     try {
+      // 不再硬编码 category，确保空间/环境/组件（含 WebConsole、文件传输等）审计记录均可按权限完整展示
       const params: ListAuditLogsRequest = {
         spaceId: currentSpaceId,
-        category: isSpacePage.value ? 'space' : 'environment',
         action: filter.action || undefined,
+        resourceType: filter.resourceType || undefined,
         result: filter.result || undefined,
-        keyword: filter.keyword || undefined,
+        keyword: filter.keyword.trim() || undefined,
         operatorUserId: filter.operatorUserId || undefined,
         page: pagination.current,
         pageSize: pagination.pageSize,
       };
 
-      // 空间页才传 resourceType
-      if (isSpacePage.value && filter.resourceType) {
-        params.resourceType = filter.resourceType;
-      }
-
-      // 环境页必须传 labels.environment_id
+      // 环境页按 labels.environment_id 范围限定（覆盖环境本身及环境下组件/实例的操作审计）
       if (!isSpacePage.value && envId.value) {
         params.labels = { environment_id: envId.value };
       }
 
-      // 时间范围（校验两端均为有效 Date，过滤空字符串等无效值）
+      // 时间范围（校验两端均为有效 Date，并将截止日期补齐到当天 23:59:59.999）
       if (
         filter.timeRange?.length === 2 &&
         filter.timeRange[0] instanceof Date &&
@@ -552,21 +491,23 @@
         !Number.isNaN(filter.timeRange[1].getTime())
       ) {
         params.startTime = filter.timeRange[0];
-        params.endTime = filter.timeRange[1];
+        params.endTime = normalizeEndOfDay(filter.timeRange[1]);
       }
 
       const resp = await ListAuditLogs(params);
+      if (version !== requestVersion) return;
       auditLogs.value = resp.logs || [];
       pagination.total = resp.total || 0;
 
-      // 环境页：获取含 task_id 日志的实际状态
-      if (!isSpacePage.value) {
-        fetchTaskStatuses(auditLogs.value);
-      }
+      // 同步含 task_id 日志的实际任务状态
+      fetchTaskStatuses(auditLogs.value);
     } catch (e) {
       console.error('获取审计日志失败:', e);
+      if (version === requestVersion) {
+        errorMessage.value = e instanceof Error && e.message ? e.message : t('获取审计日志失败，请稍后重试');
+      }
     } finally {
-      if (!options?.silent) {
+      if (version === requestVersion) {
         loading.value = false;
       }
     }
@@ -625,27 +566,40 @@
     showDetailSidebar.value = true;
   };
 
-  // 列表轮询
-  usePolling(async () => await fetchAuditLogs({ silent: true }), {
-    immediate: true,
+  // 仅当当前页存在未终态关联任务时，轻量轮询任务状态（避免无条件 5 秒全表刷审计日志）
+  const hasRunningTasks = computed(() => {
+    const taskIds = collectAuditTaskIds(auditLogs.value);
+    return taskIds.some(id => {
+      const status = taskInfoMap.value[id]?.status;
+      return !status || !TERMINAL_TASK_STATUSES.has(status);
+    });
+  });
+
+  usePolling(async () => await fetchTaskStatuses(auditLogs.value), {
+    immediate: false,
     interval: 5000,
-    enabled: computed(() => props?.active),
+    enabled: computed(() => props.active !== false && hasRunningTasks.value),
   });
 
-  // 页面加载
-  onMounted(() => {
-    fetchAuditLogs();
-  });
-
-  // 路由参数变化时重新加载
   watch(
-    () => [route.params.spaceId, route.params.envId],
+    [spaceId, envId],
     () => {
-      if (route.name === 'AuditLog' || route.name === 'EnvAuditLog') {
-        resetPagination();
-        taskInfoMap.value = {};
-        fetchAuditLogs();
-      }
+      requestVersion++;
+      auditLogs.value = [];
+      pagination.total = 0;
+      resetPagination();
+      taskInfoMap.value = {};
+      selectedLog.value = null;
+      showDetailSidebar.value = false;
+      showTaskDialog.value = false;
+      loading.value = false;
+      fetchAuditLogs();
     },
+    { immediate: true },
   );
+
+  onBeforeUnmount(() => {
+    requestVersion++;
+    if (searchTimer) clearTimeout(searchTimer);
+  });
 </script>

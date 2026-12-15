@@ -49,48 +49,6 @@ Given('我在空间{string}的详情页', async ({ page }, spaceName: string) =>
 // ==================== 点击步骤 ====================
 
 When('我点击{string}按钮', async ({ page }, name: string) => {
-  // 兼容文案调整：部分页面由“下一步”改为“保存并下一步”
-  if (name === '下一步') {
-    const aliasBtn = page.getByRole('button', { name: /保存并下一步|下一步/ }).first();
-    await expect(aliasBtn).toBeVisible();
-    const inCreateEnvPage = /\/spaces\/[^/]+\/(create-env|envs\/create)/.test(page.url());
-    const currentSpaceId = (page.url().match(/\/spaces\/([^/]+)\/(?:create-env|envs\/create)/) || [])[1] || '';
-    // 环境服务在空间刚创建时可能短暂返回 ENV-NF-002，这里做有限重试避免偶发失败
-    if (inCreateEnvPage && currentSpaceId) {
-      for (let attempt = 1; attempt <= 5; attempt++) {
-        const createEnvRespPromise = page
-          .waitForResponse(
-            resp => {
-              const req = resp.request();
-              return (
-                req.method() === 'POST' && new RegExp(`/api/v1/spaces/${currentSpaceId}/environments$`).test(resp.url())
-              );
-            },
-            { timeout: 10000 },
-          )
-          .catch(() => null);
-        await aliasBtn.click();
-        const createEnvResp = await createEnvRespPromise;
-        if (!createEnvResp) {
-          throw new Error('点击“下一步”后 10 秒内未捕获到创建环境接口请求');
-        }
-        if (createEnvResp.ok()) {
-          return;
-        }
-        const body = await createEnvResp.text();
-        const isSpaceNotReady = createEnvResp.status() === 404 && body.includes('ENV-NF-002');
-        const isServiceUnavailable = createEnvResp.status() >= 500 || body.includes('UNAVAILABLE');
-        if ((isSpaceNotReady || isServiceUnavailable) && attempt < 5) {
-          await page.waitForTimeout(800 * attempt);
-          continue;
-        }
-        throw new Error(`创建环境接口失败: ${createEnvResp.status()} ${body}`);
-      }
-      return;
-    }
-    await aliasBtn.click();
-    return;
-  }
   await page.getByRole('button', { name }).first().click();
 });
 

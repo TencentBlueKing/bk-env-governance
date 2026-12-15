@@ -24,6 +24,12 @@ var _ = Describe("credential", Label("service:credential"), func() {
 		})
 	})
 
+	When("创建凭据时不填显示名称", func() {
+		It("可以成功创建", func(ctx SpecContext) {
+			TestCredential_Create_WithoutDisplayName(t)
+		})
+	})
+
 	When("创建凭据时输入不合法", func() {
 		It("拒绝重复名称", func(ctx SpecContext) {
 			TestCredential_Create_DuplicateName_Fails(t)
@@ -31,6 +37,10 @@ var _ = Describe("credential", Label("service:credential"), func() {
 
 		It("拒绝非法名称", func(ctx SpecContext) {
 			TestCredential_Create_InvalidName_Fails(t)
+		})
+
+		It("拒绝同空间第二条 active rainbow 凭证", func(ctx SpecContext) {
+			TestCredential_Create_Rainbow_DuplicateActive_Fails(t)
 		})
 	})
 
@@ -60,6 +70,10 @@ var _ = Describe("credential", Label("service:credential"), func() {
 		It("可以启用和停用凭据", func(ctx SpecContext) {
 			TestCredential_Enable_Disable(t)
 		})
+
+		It("拒绝启用导致 rainbow 单例冲突的凭证", func(ctx SpecContext) {
+			TestCredential_Enable_Rainbow_DuplicateActive_Fails(t)
+		})
 	})
 
 	When("查询不存在的凭据", func() {
@@ -81,6 +95,36 @@ var _ = Describe("credential", Label("service:credential"), func() {
 
 		It("支持按类型和状态筛选", func(ctx SpecContext) {
 			TestCredential_List_TypeAndStatusFilter(t)
+		})
+
+		It("支持按关键字筛选", func(ctx SpecContext) {
+			TestCredential_List_KeywordFilter(t)
+		})
+	})
+
+	When("使用 SM4 加密配置", func() {
+		It("可以创建并解密校验凭证数据", func(ctx SpecContext) {
+			TestCredential_SM4_CreateVerify(t)
+		})
+	})
+
+	When("空间只读成员访问凭据", Label("type:security"), func() {
+		It("可以查看凭据列表和详情", func(ctx SpecContext) {
+			TestCredential_Viewer_CanList(t)
+		})
+
+		It("创建凭据时返回权限错误", func(ctx SpecContext) {
+			TestCredential_Viewer_CannotCreate(t)
+		})
+
+		It("删除凭据时返回权限错误", func(ctx SpecContext) {
+			TestCredential_Viewer_CannotDelete(t)
+		})
+	})
+
+	When("读取凭据明文", Label("type:security"), func() {
+		It("网关不暴露明文读取接口", func(ctx SpecContext) {
+			TestCredential_DataRoute_NotExposed(t)
 		})
 	})
 })

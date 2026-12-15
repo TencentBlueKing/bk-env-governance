@@ -154,6 +154,7 @@ func TestNewHandler_WithAllOptions(t *testing.T) {
 		WithHandlerDepValidator(depgraph.NewValidator()),
 		WithHandlerDBClient(db),
 		WithHandlerTaskClient(taskClient),
+		WithHandlerSpaceBcsProjectStore(newStubSpaceBcsProjectStore()),
 	)
 	require.NotNil(t, h)
 	require.NotNil(t, h.svc)
@@ -223,6 +224,7 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 		WithHandlerComponentTemplateStore(tplStore),
 		WithHandlerDepValidator(depgraph.NewValidator()),
 		WithHandlerTaskClient(taskClient),
+		WithHandlerSpaceBcsProjectStore(newStubSpaceBcsProjectStore()),
 	)
 	ctx := context.Background()
 
@@ -251,7 +253,7 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 	})
 	t.Run("CreateEnvironmentFromTemplate", func(t *testing.T) {
 		var rsp pb.CreateEnvironmentResponse
-		require.NoError(t, h.CreateEnvironmentFromTemplate(ctx, &pb.CreateEnvironmentFromTemplateRequest{}, &rsp))
+		require.Error(t, h.CreateEnvironmentFromTemplate(ctx, &pb.CreateEnvironmentFromTemplateRequest{}, &rsp))
 	})
 	t.Run("DeleteEnvironment", func(t *testing.T) {
 		envStoreInst.envs["env-del"] = &model.Environment{
@@ -268,7 +270,7 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 		delete(envStoreInst.envs, "env-del")
 	})
 	t.Run("DeleteTemplate", func(t *testing.T) {
-		require.NoError(t, h.DeleteTemplate(ctx, &pb.DeleteTemplateRequest{}, &emptypb.Empty{}))
+		require.Error(t, h.DeleteTemplate(ctx, &pb.DeleteTemplateRequest{}, &emptypb.Empty{}))
 	})
 	t.Run("PreviewDeploy", func(t *testing.T) {
 		var rsp pb.PreviewDeployResponse
@@ -296,8 +298,21 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 		require.NoError(t, h.DeprecateTemplate(ctx, &pb.DeprecateTemplateRequest{}, &emptypb.Empty{}))
 	})
 	t.Run("DestroyEnvironment", func(t *testing.T) {
+		envStoreInst.envs["env-destroy"] = &model.Environment{
+			BaseModel:     model.BaseModel{ID: 201},
+			EnvironmentID: "env-destroy",
+			SpaceID:       "space-001",
+			Name:          "destroy-me",
+			Status:        model.StatusUndeployed,
+		}
 		var rsp pb.DestroyEnvironmentResponse
-		require.NoError(t, h.DestroyEnvironment(ctx, &pb.DestroyEnvironmentRequest{}, &rsp))
+		require.NoError(t, h.DestroyEnvironment(
+			ctx,
+			&pb.DestroyEnvironmentRequest{SpaceId: "space-001", EnvironmentId: "env-destroy"},
+			&rsp,
+		))
+		assert.True(t, rsp.Deleted)
+		delete(envStoreInst.envs, "env-destroy")
 	})
 	t.Run("GetEnvironment", func(t *testing.T) {
 		var rsp pb.GetEnvironmentResponse
@@ -320,7 +335,7 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 	})
 	t.Run("GetTemplate", func(t *testing.T) {
 		var rsp pb.GetTemplateResponse
-		require.NoError(t, h.GetTemplate(ctx, &pb.GetTemplateRequest{}, &rsp))
+		require.Error(t, h.GetTemplate(ctx, &pb.GetTemplateRequest{}, &rsp))
 	})
 	t.Run("ListEnvironmentComponents", func(t *testing.T) {
 		var rsp pb.ListEnvironmentComponentsResponse
@@ -332,14 +347,14 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 	})
 	t.Run("ListTemplates", func(t *testing.T) {
 		var rsp pb.ListTemplatesResponse
-		require.NoError(t, h.ListTemplates(ctx, &pb.ListTemplatesRequest{}, &rsp))
+		require.Error(t, h.ListTemplates(ctx, &pb.ListTemplatesRequest{}, &rsp))
 	})
 	t.Run("PublishTemplate", func(t *testing.T) {
 		require.NoError(t, h.PublishTemplate(ctx, &pb.PublishTemplateRequest{}, &emptypb.Empty{}))
 	})
 	t.Run("RegisterTemplate", func(t *testing.T) {
 		var rsp pb.RegisterTemplateResponse
-		require.NoError(t, h.RegisterTemplate(ctx, &pb.RegisterTemplateRequest{}, &rsp))
+		require.Error(t, h.RegisterTemplate(ctx, &pb.RegisterTemplateRequest{}, &rsp))
 	})
 	t.Run("RestartEnvironment", func(t *testing.T) {
 		comp.instances["c1"] = &model.ComponentInstance{
@@ -355,10 +370,10 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 	})
 	t.Run("SaveEnvironmentAsTemplate", func(t *testing.T) {
 		var rsp pb.SaveEnvironmentAsTemplateResponse
-		require.NoError(t, h.SaveEnvironmentAsTemplate(ctx, &pb.SaveEnvironmentAsTemplateRequest{}, &rsp))
+		require.Error(t, h.SaveEnvironmentAsTemplate(ctx, &pb.SaveEnvironmentAsTemplateRequest{}, &rsp))
 	})
 	t.Run("SetTemplateEnabled", func(t *testing.T) {
-		require.NoError(t, h.SetTemplateEnabled(ctx, &pb.SetTemplateEnabledRequest{}, &emptypb.Empty{}))
+		require.Error(t, h.SetTemplateEnabled(ctx, &pb.SetTemplateEnabledRequest{}, &emptypb.Empty{}))
 	})
 	t.Run("StopEnvironment", func(t *testing.T) {
 		envStoreInst.envs["env-001"].Status = model.StatusRunning
@@ -377,6 +392,7 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 	})
 	t.Run("UnarchiveEnvironment", func(t *testing.T) {
 		envStoreInst.envs["env-001"].Status = model.StatusArchived
+		envStoreInst.envs["env-001"].ActiveTasks = nil
 		err := h.UnarchiveEnvironment(
 			ctx,
 			&pb.UnarchiveEnvironmentRequest{SpaceId: "space-001", EnvironmentId: "env-001"},
@@ -393,7 +409,7 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 	})
 	t.Run("UpdateTemplate", func(t *testing.T) {
 		var rsp pb.UpdateTemplateResponse
-		require.NoError(t, h.UpdateTemplate(ctx, &pb.UpdateTemplateRequest{}, &rsp))
+		require.Error(t, h.UpdateTemplate(ctx, &pb.UpdateTemplateRequest{}, &rsp))
 	})
 	t.Run("SaveCanvas", func(t *testing.T) {
 		tplStore.templates["tpl-a"] = &model.ComponentTemplate{
@@ -418,21 +434,18 @@ func TestHandler_AllMethods_CallService(t *testing.T) {
 	t.Run("ExportEnvironment", func(t *testing.T) {
 		var rsp pb.ExportEnvironmentResponse
 		require.NoError(t, h.ExportEnvironment(ctx, &pb.ExportEnvironmentRequest{
-			SpaceId: "space-001", EnvironmentId: "env-001",
+			SpaceId: "space-001", EnvironmentId: "env-001", ManifestVersion: manifestVersion1,
 		}, &rsp))
 		assert.NotEmpty(t, rsp.YamlContent)
 	})
-	t.Run("ImportEnvironment", func(t *testing.T) {
-		tplStore.templates["tpl-import"] = &model.ComponentTemplate{
-			TemplateID: "tpl-import", Provider: "system", ComponentType: "mysql",
-			Status: model.StatusPublished, Enabled: true, Category: "db", Version: "1",
-		}
-		tplStore.byProviderType["system\x00mysql"] = tplStore.templates["tpl-import"]
-		y := "version: \"1\"\nkind: Environment\nenvironment:\n  name: handler-import-env\ncomponents: []"
-		var rsp pb.ImportEnvironmentResponse
-		err := h.ImportEnvironment(ctx, &pb.ImportEnvironmentRequest{SpaceId: "space-001", YamlContent: y}, &rsp)
-		require.NoError(t, err)
-		delete(envStoreInst.envs, rsp.Environment.EnvironmentId)
+	t.Run("ApplyEnvironment", func(t *testing.T) {
+		var rsp pb.ApplyEnvironmentResponse
+		require.NoError(t, h.ApplyEnvironment(ctx, &pb.ApplyEnvironmentRequest{
+			SpaceId:     "space-001",
+			DryRun:      true,
+			YamlContent: "version: \"1\"\nkind: Environment\nmetadata:\n  name: env\ncomponents: []\n",
+		}, &rsp))
+		assert.True(t, rsp.DryRun)
 	})
 	t.Run("GetPendingChanges", func(t *testing.T) {
 		var rsp pb.GetPendingChangesResponse
@@ -700,6 +713,30 @@ func TestShouldPrunePendingRemoveInstance(t *testing.T) {
 		OutputValues: model.JSON(`{"resource_id":"res-123"}`),
 	}
 	assert.False(t, shouldPrunePendingRemoveInstance(inst5))
+
+	// Imported + beforeDelete hook: should NOT prune (hooks must run via noop delete + hook chain)
+	instImportedBD := &model.ComponentInstance{
+		HasPendingChanges: true, PendingChangeType: model.PendingChangeTypeRemove,
+		InstanceType: model.InstanceTypeImported,
+		InputConfig:  model.JSON(`{"hooks":[{"name":"hk-bd","hookEvent":"beforeDelete","templateRef":"tmpl-bd","orderIndex":0}]}`),
+	}
+	assert.False(t, shouldPrunePendingRemoveInstance(instImportedBD), "imported with beforeDelete hook should NOT be pruned")
+
+	// Imported + afterDelete hook: should NOT prune
+	instImportedAD := &model.ComponentInstance{
+		HasPendingChanges: true, PendingChangeType: model.PendingChangeTypeRemove,
+		InstanceType: model.InstanceTypeImported,
+		InputConfig:  model.JSON(`{"hooks":[{"name":"hk-ad","hookEvent":"afterDelete","templateRef":"tmpl-ad","orderIndex":0}]}`),
+	}
+	assert.False(t, shouldPrunePendingRemoveInstance(instImportedAD), "imported with afterDelete hook should NOT be pruned")
+
+	// Imported + only afterCreate hook (not a delete hook): should still prune
+	instImportedAC := &model.ComponentInstance{
+		HasPendingChanges: true, PendingChangeType: model.PendingChangeTypeRemove,
+		InstanceType: model.InstanceTypeImported,
+		InputConfig:  model.JSON(`{"hooks":[{"name":"hk-ac","hookEvent":"afterCreate","templateRef":"tmpl-ac","orderIndex":0}]}`),
+	}
+	assert.True(t, shouldPrunePendingRemoveInstance(instImportedAC), "imported with only non-delete hooks should still be pruned")
 }
 
 func TestResolveInstanceType(t *testing.T) {

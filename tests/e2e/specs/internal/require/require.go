@@ -92,6 +92,12 @@ func Contains(t testctx.T, s, contains interface{}, msgAndArgs ...interface{}) {
 	matchutil.RequireMatch(t, s, matchutil.ContainsMatcher(s, contains), msgAndArgs...)
 }
 
+// NotContains 在 s 包含 contains 时使测试失败。
+func NotContains(t testctx.T, s, contains interface{}, msgAndArgs ...interface{}) {
+	t.Helper()
+	matchutil.RequireNotMatch(t, s, matchutil.ContainsMatcher(s, contains), msgAndArgs...)
+}
+
 // GreaterOrEqual fails the test when actual is less than expected.
 func GreaterOrEqual(t testctx.T, actual, expected interface{}, msgAndArgs ...interface{}) {
 	t.Helper()

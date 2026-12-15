@@ -185,6 +185,46 @@ func TestPluginProxy_Call_DoesNotOverrideExplicitComponentMetadata(t *testing.T)
 	}
 }
 
+func TestPluginProxy_Call_OverridesEmptyComponentMetadata(t *testing.T) {
+	endpoint, captureServer, cleanup := startCaptureComponentPluginServer(t)
+	defer cleanup()
+
+	proxy := NewPluginProxy(&ProxyConfig{
+		DefaultTimeout: time.Second,
+		MaxRetries:     0,
+		DialTimeout:    time.Second,
+	}, zap.NewNop())
+
+	instance := &model.PluginInstance{
+		InstanceID: "inst-001",
+		Endpoint:   endpoint,
+	}
+
+	// 模拟表单提交了空字符串（schema 中声明了字段但无初始值），proxy 应仍注入正确值
+	req := &ProxyRequest{
+		Action:        "create",
+		ComponentID:   "comp-req",
+		ComponentType: "mysql-req",
+		Input: map[string]interface{}{
+			"component_id":   "",
+			"component_type": "",
+		},
+		Timeout: time.Second,
+	}
+
+	resp, err := proxy.Call(context.Background(), instance, req)
+	assert.NoError(t, err)
+	assert.NotNil(t, resp)
+	assert.True(t, resp.Success)
+
+	gotReq := captureServer.LastReq()
+	if assert.NotNil(t, gotReq) && assert.NotNil(t, gotReq.InputParams) {
+		inputMap := gotReq.InputParams.AsMap()
+		assert.Equal(t, "comp-req", inputMap["component_id"])
+		assert.Equal(t, "mysql-req", inputMap["component_type"])
+	}
+}
+
 func TestPluginProxy_Call_InvalidEndpoint(t *testing.T) {
 	logger := zap.NewNop()
 	config := &ProxyConfig{

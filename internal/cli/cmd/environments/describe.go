@@ -46,8 +46,14 @@ bkenv describe env env-abc123 --space space-abc123
 				return err
 			}
 
+			envResource := unwrapEnvironmentResource(data)
 			sections := envDescribeSections()
-			return printer.PrintDescribe(cmd.OutOrStdout(), unwrapEnvironmentResource(data), sections)
+			if envMap, ok := envResource.(map[string]interface{}); ok {
+				if num, exists := envMap["numbering"]; exists && num != nil {
+					sections = append(sections, envNumberingDescribeSection())
+				}
+			}
+			return printer.PrintDescribe(cmd.OutOrStdout(), envResource, sections)
 		},
 	}
 }

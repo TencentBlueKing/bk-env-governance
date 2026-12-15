@@ -35,7 +35,7 @@ func TestMockBCS_CreateClusterAndGetClusterInfo_ShouldSucceed(t *testing.T) {
 		"region":         "ap-nanjing",
 		"networkType":    "overlay",
 		"vpcID":          "vpc-faovacc5",
-		"nodes":          []string{"127.0.0.82"},
+		"nodes":          []string{"198.51.100.23"},
 		"nodeTemplateID": "",
 		"clusterBasicSettings": map[string]interface{}{
 			"OS":                        "img-jebhne9p",

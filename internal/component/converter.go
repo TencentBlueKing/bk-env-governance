@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"strconv"
 
-	pb "github.com/Tencent/bk-env-governance/api/proto/component"
-	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	pb "github.com/Tencent/bk-env-governance/api/proto/component"
+	"github.com/Tencent/bk-env-governance/internal/application"
+	"github.com/Tencent/bk-env-governance/pkg/depgraph"
+	"github.com/Tencent/bk-env-governance/pkg/store/model"
 )
 
 // TemplateToProto converts model.ComponentTemplate to pb.ComponentTemplate.
@@ -44,6 +47,16 @@ func TemplateToProto(m *model.ComponentTemplate) *pb.ComponentTemplate {
 	if instanceTypes, err := JSONToInstanceTypesProto(m.InstanceTypes); err == nil {
 		result.InstanceTypes = instanceTypes
 	}
+	result.Layer = m.Layer
+	if subTypes, err := jsonToDeclarationList[pb.SubResourceTypeDefinition](m.SubResourceTypes); err == nil {
+		result.SubResourceTypes = subTypes
+	}
+	if contracts, err := jsonToDeclarationList[pb.PolicyContractDefinition](m.PolicyContracts); err == nil {
+		result.PolicyContracts = contracts
+	}
+	if def, err := application.Definition(m); err == nil {
+		result.Application = def
+	}
 
 	return result
 }
@@ -67,12 +80,15 @@ func InstanceToProto(m *model.ComponentInstance) *pb.ComponentInstance {
 		Category:          m.Category,
 		Provider:          m.Provider,
 		ComponentType:     m.ComponentType,
-		InputConfig:       JSONToStruct(m.InputConfig),
+		InputConfig:       jsonToStructFiltered(m.InputConfig, policiesHiddenKeys),
 		OutputValues:      outputValuesToStruct(m.OutputValues),
-		DesiredConfig:     JSONToStruct(m.DesiredConfig), // 草稿配置
-		HasPendingChanges: m.HasPendingChanges,           // 是否有待部署变更
-		PendingChangeType: m.PendingChangeType,           // 变更类型
-		LastEditedBy:      m.LastEditedBy,                // 最后编辑人
+		DesiredConfig:     jsonToStructFiltered(m.DesiredConfig, policiesHiddenKeys), // 草稿配置
+		Policies:          policiesToProto(m.GetEffectiveConfig()),
+		SpecVersion:       m.SpecVersion,
+		CustomAttributes:  customAttributesToProto(m.CustomAttributes),
+		HasPendingChanges: m.HasPendingChanges, // 是否有待部署变更
+		PendingChangeType: m.PendingChangeType, // 变更类型
+		LastEditedBy:      m.LastEditedBy,      // 最后编辑人
 		Status:            m.Status,
 		StatusMessage:     m.StatusMessage,
 		HealthStatus:      m.HealthStatus,
@@ -102,11 +118,45 @@ func InstanceToProto(m *model.ComponentInstance) *pb.ComponentInstance {
 
 	// Set dependencies
 	instance.Dependencies = dependenciesToProto(m.Dependencies)
+	hooks := m.GetEffectiveHooks()
+	instance.Hooks = componentHooksToProto(hooks)
+	instance.HookCount = int32(len(hooks))
 
 	return instance
 }
 
+func componentHooksToProto(hooks []model.ComponentHook) []*pb.ComponentHookSpec {
+	result := make([]*pb.ComponentHookSpec, 0, len(hooks))
+	for _, hook := range hooks {
+		result = append(result, &pb.ComponentHookSpec{
+			Name:            hook.Name,
+			HookEvent:       hook.HookEvent,
+			OrderIndex:      int32(hook.OrderIndex),
+			TemplateRef:     hook.TemplateRef,
+			TemplateVersion: hook.TemplateVersion,
+			DisplayName:     hook.DisplayName,
+			InputConfig:     mapToStruct(hook.InputConfig),
+			Required:        hook.Required,
+			TimeoutSeconds:  int32(hook.TimeoutSeconds),
+			RetryCount:      int32(hook.RetryCount),
+		})
+	}
+	return result
+}
+
+func mapToStruct(value map[string]any) *structpb.Struct {
+	if len(value) == 0 {
+		return nil
+	}
+	result, err := structpb.NewStruct(value)
+	if err != nil {
+		return nil
+	}
+	return result
+}
+
 // dependenciesToProto converts model.JSON (JSON array of ComponentDependency) to []*pb.ComponentDependency.
+// Omits Mappings (pb has no field; prefer delete Mappings — see model.ComponentDependency).
 func dependenciesToProto(j model.JSON) []*pb.ComponentDependency {
 	if len(j) == 0 {
 		return nil
@@ -195,6 +245,10 @@ func InstancesToProto(instances []*model.ComponentInstance) []*pb.ComponentInsta
 	result := make([]*pb.ComponentInstance, len(instances))
 	for i, inst := range instances {
 		result[i] = InstanceToProto(inst)
+		if result[i] == nil {
+			continue
+		}
+		result[i].Hooks = nil
 	}
 	return result
 }
@@ -242,4 +296,61 @@ func JSONToInstanceTypesProto(j model.JSON) (map[string]*pb.InstanceTypeDefiniti
 		result[k] = &def
 	}
 	return result, nil
+}
+
+// applyTemplateFields 将请求中的公共字段写入模板对象，同时处理 InstanceTypes 的序列化。
+// 用于创建和更新模板时共享字段赋值逻辑。
+func applyTemplateFields(t *model.ComponentTemplate, req *pb.RegisterTemplateRequest) error {
+	t.Name = req.Name
+	t.DisplayName = req.DisplayName
+	t.Description = req.Description
+	t.Version = req.Version
+	t.Category = req.Category
+	t.Provider = req.Provider
+	t.ComponentType = req.ComponentType
+	t.Icon = req.Icon
+	t.InputSchema = StructToJSON(req.InputSchema)
+	t.OutputSchema = StructToJSON(req.OutputSchema)
+	t.Tags = req.Tags
+	t.Metadata = StructToJSON(req.Metadata)
+	if len(req.InstanceTypes) > 0 {
+		instanceTypesJSON, err := InstanceTypesProtoToJSON(req.InstanceTypes)
+		if err != nil {
+			return err
+		}
+		t.InstanceTypes = instanceTypesJSON
+	}
+	return applyTemplateDeclarations(t, registerRequestDeclarations(req))
+}
+
+// convertProtoDepsToSimpleDeps 将 proto 的依赖转换为 depgraph.SimpleDependency
+func convertProtoDepsToSimpleDeps(deps []*pb.ComponentDependency) []depgraph.SimpleDependency {
+	if deps == nil {
+		return nil
+	}
+	result := make([]depgraph.SimpleDependency, len(deps))
+	for i, d := range deps {
+		result[i] = depgraph.SimpleDependency{
+			ID:       d.ComponentId,
+			Ref:      d.ComponentRef,
+			Required: d.IsRequired,
+		}
+	}
+	return result
+}
+
+// convertProtoDepsToModelDeps 将 proto 的依赖转换为 model.ComponentDependency
+func convertProtoDepsToModelDeps(deps []*pb.ComponentDependency) []model.ComponentDependency {
+	if deps == nil {
+		return nil
+	}
+	result := make([]model.ComponentDependency, len(deps))
+	for i, d := range deps {
+		result[i] = model.ComponentDependency{
+			ComponentID:  d.ComponentId,
+			ComponentRef: d.ComponentRef,
+			IsRequired:   d.IsRequired,
+		}
+	}
+	return result
 }

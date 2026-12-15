@@ -261,6 +261,205 @@ func TestBuildDAGFromSteps_WithTimeout_ShouldPreserveTimeoutForEngine(t *testing
 	assert.Equal(t, 600, dag.Tasks[0].TimeoutSecs)
 }
 
+func TestBuildDAGFromSteps_ShouldKeepPluginTimeoutSeparateFromStepTimeout(t *testing.T) {
+	// 测试场景：步骤超时给 FastFlow；插件调用超时与单次 Get 超时写入 params。
+	// 轮询总时长由 Action 按步骤 ctx deadline 现算，不经 params 透传。
+	svc := newTestTaskService(t)
+
+	steps := []*StepSpec{
+		{
+			StepKey:    "cluster",
+			ActionType: ActionTypeComponentInstance,
+			Action:     "create",
+			Target: &StepTarget{
+				ResourceType:  "component",
+				ResourceID:    "cmp-cluster",
+				ComponentType: "cluster",
+				PluginService: "platform-plugin",
+			},
+			Params: map[string]any{
+				"config":               map[string]any{"region": "ap-nanjing"},
+				"timeout":              int32(60),
+				"poll_request_timeout": int32(30),
+			},
+			Timeout: 600,
+		},
+	}
+
+	dag, err := svc.buildDAGFromSteps("test-split-timeout-workflow", steps)
+	require.NoError(t, err)
+	require.Len(t, dag.Tasks, 1)
+	assert.Equal(t, 600, dag.Tasks[0].TimeoutSecs)
+	assert.EqualValues(t, 60, dag.Tasks[0].Params["timeout"])
+	assert.NotContains(t, dag.Tasks[0].Params, "poll_timeout")
+	assert.EqualValues(t, 30, dag.Tasks[0].Params["poll_request_timeout"])
+}
+
+func TestBuildDAGFromSteps_LifecycleHookSerializesNameOnly(t *testing.T) {
+	svc := newTestTaskService(t)
+
+	steps := []*StepSpec{
+		{
+			StepKey:    "update#after#hk-1",
+			Name:       "Notify",
+			ActionType: ActionTypeComponentInstance,
+			Action:     "update",
+			Target: &StepTarget{
+				ResourceType:  "hook",
+				ResourceID:    "comp-1",
+				ResourceName:  "mysql",
+				PluginService: "lifecycle-hook",
+			},
+			Params: map[string]any{
+				"name":         "hk-1",
+				"hook_event":   "afterUpdate",
+				"template_ref": "http-hook",
+				"required":     true,
+				"config": map[string]any{
+					"method": "POST",
+					"url":    "http://127.0.0.1/callback",
+				},
+			},
+			Dependencies: []string{"cluster"},
+			Timeout:      30,
+		},
+	}
+
+	dag, err := svc.buildDAGFromSteps("test-workflow", steps)
+	require.NoError(t, err)
+	require.Len(t, dag.Tasks, 1)
+
+	params := dag.Tasks[0].Params
+	assert.Equal(t, "Notify", params["display_name"])
+	assert.Equal(t, "mysql", params["target_name"])
+	assert.Equal(t, "update#after#hk-1", params["component_ref"])
+	assert.Equal(t, "hk-1", params["name"])
+	assert.NotContains(t, params, "hook_id")
+	assert.Equal(t, "afterUpdate", params["hook_event"])
+	assert.Equal(t, "http-hook", params["template_ref"])
+	assert.Equal(t, true, params["required"])
+	assert.Equal(t, []string{"cluster"}, params["dependencies"])
+}
+
+func TestBuildDAGFromSteps_OperationPassesThrough(t *testing.T) {
+	svc := newTestTaskService(t)
+	steps := []*StepSpec{{
+		StepKey:    "zone_a",
+		ActionType: ActionTypeComponentInstance,
+		Action:     "_custom_action",
+		Target:     &StepTarget{ResourceType: "component", ResourceID: "comp-1", ComponentType: "tcaplus"},
+		Params:     map[string]any{"config": map[string]any{}, "operation": "truncate"},
+		Timeout:    1800,
+	}}
+
+	dag, err := svc.buildDAGFromSteps("test-workflow", steps)
+	require.NoError(t, err)
+	require.Len(t, dag.Tasks, 1)
+	assert.Equal(t, "truncate", dag.Tasks[0].Params["operation"])
+	assert.Equal(t, "_custom_action", dag.Tasks[0].Params["action"])
+}
+
+func TestBuildDAGFromSteps_ComponentInstance_ParamsDependenciesMatchDependOn(t *testing.T) {
+	svc := newTestTaskService(t)
+	steps := []*StepSpec{
+		{
+			StepKey:      "namespace",
+			Name:         "Namespace",
+			ActionType:   ActionTypeComponentInstance,
+			Action:       "update",
+			Dependencies: []string{"update#after#hook-last"},
+			Params: map[string]any{
+				"display_dependencies": []string{"cluster"},
+				"config":               map[string]any{"k": 1},
+			},
+			Target: &StepTarget{
+				ResourceType:  "component",
+				ResourceID:    "cmp-ns",
+				ComponentType: "namespace",
+				PluginService: "platform-plugin",
+			},
+		},
+	}
+
+	dag, err := svc.buildDAGFromSteps("wf-1", steps)
+	require.NoError(t, err)
+	require.Len(t, dag.Tasks, 1)
+
+	assert.Equal(t, []string{"update#after#hook-last"}, dag.Tasks[0].DependOn)
+	p := dag.Tasks[0].Params
+	assert.Equal(t, []string{"update#after#hook-last"}, p["dependencies"])
+	dd, ok := p["display_dependencies"].([]string)
+	require.True(t, ok, "display_dependencies should be []string")
+	assert.Equal(t, []string{"cluster"}, dd)
+}
+
+// nestedTemplateStepSpec 构造含嵌套模板的步骤：config 的数组元素字段、render_data
+// 的对象套对象、context 的强类型 map 都写入未解析的平台模板表达式。
+func nestedTemplateStepSpec() *StepSpec {
+	return &StepSpec{
+		StepKey:    "udns",
+		Name:       "UDNS",
+		ActionType: ActionTypeComponentInstance,
+		Action:     "create",
+		Target: &StepTarget{
+			ResourceType:  "component",
+			ResourceID:    "comp-udns",
+			ResourceName:  "udns",
+			ComponentType: "udns",
+			PluginService: "platform-plugin",
+		},
+		Params: map[string]any{
+			"config": map[string]any{
+				"host": "{{ .mysql.host }}",
+				"config": []any{
+					map[string]any{"content": "{{ .bkenv_test_clb.private_ipv4_address }}", "route": "0-0-0"},
+				},
+			},
+			"render_data": map[string]any{
+				"udns": map[string]any{
+					"meta": map[string]any{"extra": map[string]any{"url": "{{ .cluster.endpoint }}"}},
+				},
+			},
+			"context": map[string]string{"tpl_field": "{{ .mysql.host }}"},
+		},
+		Timeout: 30,
+	}
+}
+
+// TestBuildDAGFromSteps_EscapesTemplatePayloadFieldsOnly 覆盖 AC-002 / AC-004 / AC-007：
+// 只转义承载平台模板的 config、render_data、context，不改写步骤元数据。
+func TestBuildDAGFromSteps_EscapesTemplatePayloadFieldsOnly(t *testing.T) {
+	svc := newTestTaskService(t)
+	spec := nestedTemplateStepSpec()
+	spec.Name = "UDNS {{ literal }}"
+
+	dag, err := svc.buildDAGFromSteps("wf-escape", []*StepSpec{spec})
+	require.NoError(t, err)
+	require.Len(t, dag.Tasks, 1)
+
+	params := dag.Tasks[0].Params
+	config := params["config"].(map[string]any)
+	assert.Equal(t, `\{\{ .mysql.host \}\}`, config["host"])
+	records := config["config"].([]any)
+	assert.Equal(t, `\{\{ .bkenv_test_clb.private_ipv4_address \}\}`,
+		records[0].(map[string]any)["content"])
+
+	renderData := params["render_data"].(map[string]any)
+	udns := renderData["udns"].(map[string]any)
+	meta := udns["meta"].(map[string]any)
+	extra := meta["extra"].(map[string]any)
+	assert.Equal(t, `\{\{ .cluster.endpoint \}\}`, extra["url"])
+
+	// context 必须保持 map[string]string，否则 mapstructure 无法解码回 Context 字段
+	ctxParam, ok := params["context"].(map[string]string)
+	require.True(t, ok, "context should remain map[string]string")
+	assert.Equal(t, `\{\{ .mysql.host \}\}`, ctxParam["tpl_field"])
+
+	// 元数据不属于平台模板载荷，不应被边界防护改写。
+	assert.Equal(t, "udns", params["component_ref"])
+	assert.Equal(t, "UDNS {{ literal }}", params["display_name"])
+}
+
 func TestTaskService_GetTask_Success(t *testing.T) {
 	svc := newTestTaskService(t)
 

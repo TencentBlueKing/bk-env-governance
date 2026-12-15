@@ -78,6 +78,21 @@ func New(bcsClient BCSClient, logger *zap.Logger) plugin.Plugin {
 	}
 }
 
+func (p *clusterPlugin) EnrichConfig(
+	action types.ActionType,
+	config map[string]interface{},
+	actx plugin.ActionContext,
+) {
+	if action != types.ActionCreate {
+		return
+	}
+	instanceType, _ := config["instance_type"].(string)
+	if instanceType != string(types.InstanceTypeManaged) {
+		return
+	}
+	plugin.EnrichManagedClusterCreateConfig(config, actx)
+}
+
 // ==================== 资源操作实现 ====================
 
 // Create 导入或创建 BCS 集群。

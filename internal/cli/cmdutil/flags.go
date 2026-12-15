@@ -13,6 +13,15 @@ func AddPaginationFlags(cmd *cobra.Command) {
 	cmd.Flags().Int("page-size", 20, "items per page")
 }
 
+// OptionalStringFlag returns a pointer to the flag value when non-empty, otherwise nil.
+func OptionalStringFlag(cmd *cobra.Command, name string) *string {
+	v, _ := cmd.Flags().GetString(name)
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 // Pagination holds page and page-size values extracted from flags.
 // Nil pointers indicate the flag was not explicitly set.
 type Pagination struct {

@@ -37,6 +37,10 @@ type ComponentTemplateStore interface {
 	// GetByTemplateID retrieves a template by business ID.
 	GetByTemplateID(ctx context.Context, templateID string) (*model.ComponentTemplate, error)
 
+	// ListByTemplateIDs retrieves templates by a list of business template IDs in a single
+	// batch query. Missing IDs are silently absent from the result.
+	ListByTemplateIDs(ctx context.Context, templateIDs []string) ([]*model.ComponentTemplate, error)
+
 	// Update updates an existing template.
 	Update(ctx context.Context, template *model.ComponentTemplate) error
 
@@ -75,6 +79,10 @@ type ComponentTemplateStore interface {
 	// Used for idempotent plugin registration.
 	GetByProviderAndComponentType(ctx context.Context, provider, componentType string) (*model.ComponentTemplate, error)
 
+	// ListTemplateCandidates returns all templates in one exact scope matching provider and name.
+	// It deliberately retains disabled, draft, deprecated, and duplicate rows for business-layer validation.
+	ListTemplateCandidates(ctx context.Context, spaceID, provider, name string) ([]*model.ComponentTemplate, error)
+
 	// ListDerivable lists templates that allow derivation.
 	ListDerivable(ctx context.Context, opts *ListOptions) ([]*model.ComponentTemplate, int64, error)
 }
@@ -96,6 +104,9 @@ type ComponentInstanceStore interface {
 	// Delete soft-deletes an instance by ID.
 	Delete(ctx context.Context, id uint64) error
 
+	// RestoreDeleted restores the exact row removed by Delete for compensation.
+	RestoreDeleted(ctx context.Context, instance *model.ComponentInstance) error
+
 	// List retrieves instances with pagination and filtering.
 	List(ctx context.Context, opts *ListOptions) ([]*model.ComponentInstance, int64, error)
 
@@ -105,8 +116,12 @@ type ComponentInstanceStore interface {
 	// ListByEnvironment lists instances in an environment.
 	ListByEnvironment(ctx context.Context, envID uint64, opts *ListOptions) ([]*model.ComponentInstance, int64, error)
 
-	// ListSharedBySpace lists shared instances in a space.
-	ListSharedBySpace(ctx context.Context, spaceID string, opts *ListOptions) ([]*model.ComponentInstance, int64, error)
+	// ListSpaceScoped lists space-scoped instances (environment_id IS NULL) in a space.
+	ListSpaceScoped(ctx context.Context, spaceID string, opts *ListOptions) ([]*model.ComponentInstance, int64, error)
+
+	// ListByComponentIDs retrieves instances by a list of business component IDs in a single
+	// batch query (e.g. used to check readiness of multiple space-scoped dependency targets).
+	ListByComponentIDs(ctx context.Context, componentIDs []string) ([]*model.ComponentInstance, error)
 
 	// UpdateStatus updates the status of an instance.
 	UpdateStatus(ctx context.Context, id uint64, status string) error
@@ -124,13 +139,17 @@ type ComponentInstanceStore interface {
 	UpdateDependencies(ctx context.Context, id uint64, dependencies model.JSON) error
 
 	// AddSharedRef adds an environment reference to a shared instance.
-	AddSharedRef(ctx context.Context, id uint64, envID string) error
+	AddSharedRef(ctx context.Context, id uint64, envID uint64) error
 
 	// RemoveSharedRef removes an environment reference from a shared instance.
-	RemoveSharedRef(ctx context.Context, id uint64, envID string) error
+	RemoveSharedRef(ctx context.Context, id uint64, envID uint64) error
 
 	// Exists checks if an instance exists by component ID.
 	Exists(ctx context.Context, componentID string) (bool, error)
+
+	// ExistsSpaceScopedName reports whether a space-scoped instance (environment_id IS NULL)
+	// already uses the given name in the space (case-insensitive).
+	ExistsSpaceScopedName(ctx context.Context, spaceID, name string) (bool, error)
 
 	// CountBySpace counts instances in a space.
 	CountBySpace(ctx context.Context, spaceID string) (int64, error)
@@ -216,4 +235,15 @@ type ComponentInstanceStore interface {
 
 	// DeletePendingAddComponents deletes components that are pending add (not yet deployed).
 	DeletePendingAddComponents(ctx context.Context, envID uint64, componentIDs []string) error
+}
+
+// ComponentUpdateTransactionStore extends an instance store with one update transaction.
+// The callback receives a store bound to the same transaction handle used for row locks.
+type ComponentUpdateTransactionStore interface {
+	ComponentInstanceStore
+	WithUpdateTransaction(
+		ctx context.Context,
+		lockIDs []uint64,
+		callback func(ComponentInstanceStore) error,
+	) error
 }

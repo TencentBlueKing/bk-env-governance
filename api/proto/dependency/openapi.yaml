@@ -122,7 +122,9 @@ paths:
         put:
             tags:
                 - DependencyService
-            description: 更新依赖映射
+            description: |-
+                更新依赖映射。
+                 曾设计为边级映射 API；主路径未接入。倾向删除（避免与 input_config 双真相源）。
             operationId: DependencyService_UpdateDependencyMappings
             parameters:
                 - name: componentId
@@ -669,6 +671,11 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/DependencyMapping'
+                    description: |-
+                        曾设计为边级 output→input 映射（05-dependency-service / DAG FR-011）。
+                         未落地：CanvasDependency 无此字段，转换层丢弃；真传值靠 input_config
+                         的 {{ .ref.field }}。倾向删除（含 DependencyMapping / 相关 RPC），
+                         避免与 input_config 模板双真相源。
             description: 依赖关系
         DependencyChainNode:
             type: object
@@ -692,6 +699,7 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/DependencyMapping'
+                    description: 同 Dependency.mappings（倾向删除）
             description: 依赖链节点
         DependencyGraph:
             type: object
@@ -730,6 +738,7 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/DependencyMapping'
+                    description: 同 Dependency.mappings（倾向删除）
             description: 依赖图边
         DependencyGraphNode:
             type: object
@@ -763,7 +772,7 @@ components:
                     type: string
                 defaultValue:
                     $ref: '#/components/schemas/GoogleProtobufValue'
-            description: 依赖映射
+            description: 依赖映射（曾设计；未接入主路径）。倾向随 mappings 删除，勿当作现行 SSOT。
         DetectCyclicDependenciesRequest:
             type: object
             properties:
@@ -965,7 +974,7 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/DependencyMapping'
-            description: 更新依赖映射请求
+            description: 更新依赖映射请求（倾向随 mappings 删除）
         ValidateDependenciesRequest:
             type: object
             properties:

@@ -104,6 +104,10 @@ export const httpClient: AxiosInstance = axios.create({
   baseURL: env.apiUrl,
   timeout: 30000,
   withCredentials: true,
+  // CSRF 双重提交：由 axios 读取 saas-server 下发的令牌 Cookie 并写入请求头。
+  // 不设置 withXSRFToken，保持 axios 默认的“仅同源请求携带”，避免令牌发往跨域地址。
+  xsrfCookieName: env.csrfCookieName,
+  xsrfHeaderName: env.csrfHeaderName,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -114,6 +118,7 @@ export const httpClient: AxiosInstance = axios.create({
  */
 httpClient.interceptors.request.use(
   config => {
+    (config as unknown as { _requestStartAt?: number })._requestStartAt = Date.now();
     if (config.headers) {
       config.headers['X-Request-Id'] = generateRequestId();
     }
@@ -204,6 +209,10 @@ httpClient.interceptors.response.use(
 
         // 向后兼容：扁平化到 response.data 上
         error.response.data = { code, message, system, details };
+      } else if (status === 504) {
+        message = t('服务网关超时（504），上游处理耗时过长，请稍后刷新查看结果');
+      } else if (status === 502) {
+        message = t('服务网关上游异常（502），请稍后重试');
       } else {
         message = (data?.message as string) || t('请求失败（{status}）', { status });
       }
@@ -218,8 +227,14 @@ httpClient.interceptors.response.use(
         router.push({ name: ROUTE_NAMES.HOME });
       }
     } else if (error.request) {
-      // 请求已发出但未收到响应（网络不可达）
-      message = t('网络错误，请检查网络连接');
+      // 区分客户端/网关超时（含网关 504 缺少 CORS 头导致浏览器屏蔽响应）与真实网络异常
+      const startAt = (error.config as unknown as { _requestStartAt?: number } | undefined)?._requestStartAt;
+      const elapsedMs = startAt ? Date.now() - startAt : 0;
+      const isTimeoutError =
+        error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '') || elapsedMs >= 30_000;
+      message = isTimeoutError
+        ? t('请求超时或网关无响应，上游可能仍在处理中，请稍后刷新确认结果')
+        : t('网络错误，请检查网络连接');
     } else {
       // 请求配置错误
       message = error.message || t('请求配置错误');

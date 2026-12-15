@@ -4,7 +4,6 @@ package setup
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -72,7 +71,7 @@ func newMockHelmManagerServer(registerAsCurrent bool) *MockHelmManagerServer {
 	// 使用 NewUnstartedServer + 自定义 Listener 监听 0.0.0.0，
 	// 以便 Docker 容器可通过 host.docker.internal 访问。
 	srv := httptest.NewUnstartedServer(mux)
-	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	ln, err := listenAllInterfaces()
 	if err != nil {
 		m.Server = httptest.NewServer(mux)
 		return m
@@ -99,9 +98,9 @@ func CurrentMockHelmManagerServer() *MockHelmManagerServer {
 	return currentMockHelmServer
 }
 
-// URL 返回 mock server 的 base URL，供写入 platform-plugin 配置。
+// URL 返回可供本机 HTTP 客户端直连的 base URL，供写入 platform-plugin 配置。
 func (m *MockHelmManagerServer) URL() string {
-	return m.Server.URL
+	return loopbackURL(m.Server.URL)
 }
 
 // DockerReachable reports whether the server successfully bound to 0.0.0.0.

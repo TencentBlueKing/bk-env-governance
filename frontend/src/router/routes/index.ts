@@ -62,19 +62,7 @@ export const routes: RouteRecordRaw[] = [
   // 兼容性重定向（旧路径）
   {
     path: '/operation-logs',
-    redirect: '/home',
-  },
-  {
-    path: '/component-market',
-    redirect: '/home',
-  },
-  {
-    path: '/component-market/:componentId',
-    redirect: '/home',
-  },
-  {
-    path: '/audit',
-    redirect: '/home',
+    redirect: to => ({ path: '/audit', query: to.query }),
   },
   {
     path: '/spaces/:spaceId/create-env',

@@ -105,10 +105,15 @@ func NewRefSyntaxError(expression string, parseErr error) *ValidationError {
 }
 
 // NewRefNodeNotFoundError 创建引用节点不存在错误
-func NewRefNodeNotFoundError(missingRefs []string) *ValidationError {
+func NewRefNodeNotFoundError(nodeID string, missingRefs []string) *ValidationError {
+	msg := fmt.Sprintf("引用了未声明的依赖: %v", missingRefs)
+	if nodeID != "" {
+		msg = fmt.Sprintf("组件 %q 引用了未声明的依赖: %v", nodeID, missingRefs)
+	}
 	return &ValidationError{
 		Code:        ErrCodeRefNodeNotFound,
-		Message:     fmt.Sprintf("引用了未声明的依赖: %v", missingRefs),
+		Message:     msg,
+		NodeID:      nodeID,
 		MissingRefs: missingRefs,
 	}
 }

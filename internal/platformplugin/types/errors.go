@@ -27,6 +27,8 @@ const (
 	ErrCodePrerequisiteNotMet = "PREREQUISITE_NOT_MET"
 	// ErrCodeInternalError 内部错误
 	ErrCodeInternalError = "INTERNAL_ERROR"
+	// ErrCodeCredentialMissing 凭证缺失
+	ErrCodeCredentialMissing = "CREDENTIAL_MISSING"
 )
 
 // PluginError 插件错误类型
@@ -203,6 +205,15 @@ func ErrOperationNotSupported(componentType, operation string) *PluginError {
 	return &PluginError{
 		Code:      ErrCodeOperationNotSupported,
 		Message:   fmt.Sprintf("operation '%s' is not supported for component type '%s'", operation, componentType),
+		Retryable: false,
+	}
+}
+
+// ErrCredentialMissing 返回缺少有效凭证错误。
+func ErrCredentialMissing() *PluginError {
+	return &PluginError{
+		Code:      ErrCodeCredentialMissing,
+		Message:   "credential not configured: neither space-level nor system default credential is available",
 		Retryable: false,
 	}
 }

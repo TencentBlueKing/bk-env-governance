@@ -1,0 +1,21 @@
+{
+  "system_id": "{{ .SystemID }}",
+  "enabled": true,
+  "operations": [
+    {
+      "operation": "upsert_system",
+      "data": {
+        "id": "{{ .SystemID }}",
+        "name": "环境治理平台",
+        "name_en": "Environment Governance",
+        "description": "蓝鲸环境治理平台",
+        "description_en": "BlueKing Environment Governance Platform",
+        "clients": "{{ .AppCode }}",
+        "provider_config": {
+          "host": "{{ .Host }}",
+          "auth": "basic"
+        }
+      }
+    }
+  ]
+}

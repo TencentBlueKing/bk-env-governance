@@ -29,6 +29,7 @@
       v-if="!readonly"
       :show-recycle-bin="showRecycleBin"
       :templates="ctx.templates.value"
+      @restore-recycle-node="handleRecycleQuickRestore"
     />
     <div class="flex-1 flex flex-col min-w-0 relative">
       <EditorCanvas
@@ -57,10 +58,7 @@
   </div>
 
   <ConfigForm />
-  <template v-if="!readonly">
-    <MappingEditor />
-    <DeleteConfirm />
-  </template>
+  <DeleteConfirm v-if="!readonly" />
 </template>
 
 <script setup lang="ts">
@@ -77,9 +75,9 @@
   import DeleteConfirm from './DeleteConfirm.vue';
   import EditorCanvas from './EditorCanvas.vue';
   import EditorToolbar from './EditorToolbar.vue';
-  import MappingEditor from './MappingEditor.vue';
 
   type Props = {
+    bcsProjectCode?: string;
     bkBizId?: null | number;
     environmentId: string;
     readonly?: boolean;
@@ -88,6 +86,7 @@
   };
 
   const props = withDefaults(defineProps<Props>(), {
+    bcsProjectCode: '',
     readonly: false,
     showRecycleBin: false,
   });
@@ -103,6 +102,7 @@
     toRef(props, 'environmentId'),
     toRef(props, 'readonly') as Ref<boolean>,
     toRef(props, 'bkBizId') as Ref<null | number>,
+    toRef(props, 'bcsProjectCode') as Ref<string>,
   );
   provide(DAG_EDITOR_KEY, ctx);
 
@@ -176,6 +176,24 @@
     }
   });
 
+  const handleRecycleQuickRestore = (node: import('../types').DagNode) => {
+    const existingNodes = ctx.nodes.value;
+    const maxY = existingNodes.reduce(
+      (acc, item) => Math.max(acc, (item.position?.y || 0) + (item.size?.height || 76)),
+      80,
+    );
+    const position = existingNodes.length > 0 ? { x: 120, y: maxY + 48 } : { x: 120, y: 120 };
+    const restoredNode = dagNodes.restoreNode(node, position);
+    if (restoredNode) {
+      ctx.emit('node:added', restoredNode);
+    }
+  };
+
+  const discardCacheAndResetDirty = () => {
+    ctx.isDirty.value = false;
+    cache.discardCache();
+  };
+
   defineExpose({
     saveCanvas: topology.saveCanvas,
     reloadTopology: topology.reloadTopology,
@@ -183,6 +201,7 @@
     edges: ctx.edges,
     isDirty: ctx.isDirty,
     flushCache: readonly.value ? noop : cache.flushCache,
+    discardCache: readonly.value ? noop : discardCacheAndResetDirty,
   });
 </script>
 <style scoped>

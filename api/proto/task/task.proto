@@ -212,11 +212,24 @@ message StepLog {
 // TaskStepSpec 步骤规格定义 — 精简版，服务端根据 action_type + resource_id
 // 自动填充完整信息
 message TaskStepSpec {
+  reserved 8, 9;
+  reserved "stepKey", "dependsOn";
+
   string actionType = 1;  // FastFlow Action 类型: "component_instance" | "script" | ...
   string resourceId = 2;  // 资源 ID（如 component_id），服务端据此查询完整信息
-  google.protobuf.Struct overrideParams = 3;  // 可选：覆盖参数（优先级高于 DB 中的值）
+  google.protobuf.Struct overrideParams = 3;  // 可选：覆盖参数（仅用于生命周期步骤）
   int32 timeoutSeconds = 4;  // 可选：覆盖超时（0 = 使用默认）
   StepRetryConfig retryConfig = 5;  // 可选：覆盖重试配置
+  string operation = 6;  // 可选：组件自定义动作名；非空即为自定义动作，以已发布配置执行并只回写输出
+  google.protobuf.Struct actionParams = 7;  // 可选：自定义动作输入参数（配合 operation 使用）
+  string expectedAction = 10;  // 可选：预期动作断言（create | update | delete | get | custom_action）；不覆盖状态机，不匹配则拒绝
+  int64 expectedSpecVersion = 11;  // 可选：预期组件规格版本，不匹配则拒绝（0 表示未指定）
+}
+
+// TaskOrdering 任务步骤的执行顺序
+enum TaskOrdering {
+  TASK_ORDERING_DEPENDENCY = 0;  // 默认按依赖关系调度
+  TASK_ORDERING_SEQUENTIAL = 1;  // 按请求中的步骤顺序执行
 }
 
 // ==================== API 请求与响应 ====================
@@ -232,6 +245,7 @@ message CreateTaskRequest {
   RetryConfig retryConfig = 8;                     // 任务级重试策略，可选
   RollbackConfig rollbackConfig = 9;               // 回滚策略，可选
   int32 timeoutSeconds = 10;                       // 整任务超时（秒）；0 表示默认
+  TaskOrdering ordering = 11;                      // 步骤执行顺序，默认按依赖关系调度
 }
 
 // CreateTaskResponse 创建任务结果
@@ -253,6 +267,7 @@ message GetTaskResponse {
 
 // ListTasksRequest 任务列表筛选与分页
 message ListTasksRequest {
+  string spaceId = 1;                              // 按空间 ID 过滤
   string environmentId = 2;                        // 按环境 ID 过滤（与任务上下文关联）
   string type = 3;                                  // 按任务类型过滤，空表示不限
   string status = 4;                                // 按状态过滤，空表示不限

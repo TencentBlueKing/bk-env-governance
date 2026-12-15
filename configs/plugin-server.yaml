@@ -49,7 +49,7 @@ database:
   host: mysql
   port: 3306
   username: root
-  password: ""
+  password: bk_env_governance
   database: bk_env_governance
   charset: utf8mb4
   max_idle_conns: 10
@@ -58,29 +58,68 @@ database:
 
 # bk-hcm API 配置（用于云资源查询：区域、可用区、子网等）
 hcm:
-  api_url: ""
-  app_code: ""
+  api_url: https://bk-hcm.apigw.example.com/prod
+  app_code: "your-app-code"
   app_secret: ""
-  bk_username: ""
+  bk_username: "admin"
   account_id: ""
-  vendor: ""
+  vendor: "tcloud-ziyan"
   timeout: 30s
 
 # CMDB 统一查询平台（PluginResourceService CMDB 查询）
 cmdb:
-  api_url: ""
+  api_url: "http://api.tidb.example.com"
   app_id: "bk-env-governance"
   app_key: ""
   timeout: 60s
 
 # 蓝鲸 CMDB 开放接口（用于空间业务搜索）
 bk_cmdb:
-  api_url: ""
-  app_code: ""
+  api_url: "https://bk-cmdb.apigw.example.com/prod"
+  app_code: "your-app-code"
   app_secret: ""
-  bk_username: ""
+  bk_username: "admin"
   bk_supplier_account: "0"
   timeout: 30s
+
+# bkrepo 只读账号配置（Tcaplus 表结构来源查询）
+bkrepo:
+  api_url: "https://bkrepo.example.com"
+  username: "bk-env-governance"
+  token: "" # 建议通过 BKREPO_TOKEN 环境变量注入
+  insecure_skip_verify: false
+  timeout: 30s
+
+# 蓝鲸标准运维(bksops) 开放接口（生命周期 Hook bksops-hook 实现 + 模板/常量动态查询）
+# api_url 留空时 bksops-hook 不注册、模板下拉返回 Unavailable
+# 操作人(bk_username)由运行时按真实用户传入，不再配置默认值；缺失时接口直接报错
+bksops:
+  api_url: ""        # APIGW 网关地址，如 https://bkapi.example.com/api/bk-sops/prod
+  app_code: "your-app-code"
+  app_secret: ""     # 建议通过环境变量注入
+  timeout: 60s
+  # create_task 的进程内令牌桶速率(次/秒)，规避批量 Hook 并发建单触发 bksops 资源策略限流
+  create_task_qps: 2
+
+tcaplus:
+  schema_source:
+    project: "bkenv"
+    repo: "custom"
+    top_prefix: "tcaplus"
+    segment_pattern: "^[a-zA-Z0-9._-]{1,64}$"
+    allowed_extensions:
+      - ".tgz"
+      - ".tar.gz"
+      - ".zip"
+    max_package_size: 52428800
+    max_file_count: 1000
+    max_single_file_size: 5242880
+    download_timeout: 60s
+  # OMS 基础连接配置，用于 set_id 下拉查询（ListTcaplusSets），签名密钥取自请求携带的空间级凭证
+  # api_url 留空时 ListTcaplusSets 返回 Unavailable，不影响其他接口
+  oms:
+    api_url: ""        # 填写 OMS 网关地址，如 https://tcaplus-oms.example.com
+    timeout: 30s
 
 log:
   level: info

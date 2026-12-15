@@ -1,61 +1,81 @@
 <template>
   <div
-    class="audit-step-node relative rounded-lg border bg-white flex items-center px-3 pl-3.5 box-border gap-2 cursor-pointer"
-    :class="stepStatus === 'failed' ? 'border-[#EA3636]' : isSelected ? 'border-2 border-primary' : 'border-border'"
+    v-bk-tooltips="noopTooltip"
+    class="audit-step-node relative rounded-[4px] border bg-white flex items-center px-3 box-border gap-2.5 cursor-pointer transition-all"
+    :class="[
+      stepStatus === 'failed'
+        ? 'border-[#EA3636]'
+        : stepStatus === 'warning'
+          ? 'border-[#FF9C01]'
+          : isSelected
+            ? 'border-primary shadow-[0_0_0_1px_#3A84FF]'
+            : 'border-border hover:border-[#C4C6CC]',
+      isDimmedStep ? 'opacity-50' : '',
+      isHookStepComputed ? 'border-dashed' : '',
+      isRowCleanupStepComputed ? 'bg-[#F5F7FA]' : '',
+    ]"
     :style="{ width: `${NODE_WIDTH}px`, height: `${NODE_HEIGHT}px` }"
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"
   >
-    <!-- 图标区域：按步骤状态着色 -->
+    <!-- 图标区域：按步骤状态着色，与环境拓扑节点保持统一的 4px 圆角底座 -->
     <div
-      class="size-8 rounded-[6px] flex-center [&_svg]:size-[18px] shrink-0"
+      class="size-8 rounded-[4px] flex-center [&_svg]:size-[18px] shrink-0"
       :style="{ backgroundColor: stepIconBg, color: stepIconFg }"
     >
       <component :is="resolveIcon(nodeData.type)" />
     </div>
-    <div class="flex flex-col flex-1 min-w-0">
-      <span class="mr-[16px] color-[#313238] text-[14px] font-weight-600 leading-[18px] truncate capitalize">{{
-        nodeData.displayName
-      }}</span>
+    <div class="flex flex-col flex-1 min-w-0 gap-0.5">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span
+          class="color-[#313238] text-[14px] font-weight-600 leading-[18px] truncate"
+          :title="nodeData.displayName"
+        >
+          {{ nodeData.displayName }}
+        </span>
+        <!-- Hook 徽章 -->
+        <span
+          v-if="isHookStepComputed"
+          class="text-[10px] px-1 py-0.5 rounded-[2px] bg-[#E1ECFF] text-[#3A84FF] leading-none shrink-0"
+          >Hook</span
+        >
+      </div>
       <!-- 第二行：操作类型 -->
-      <span class="color-[#979BA5] text-[10px] truncate leading-[18px]">{{ actionLabel }}</span>
+      <span class="color-[#979BA5] text-[12px] truncate leading-[16px]">{{ rowCleanupLabel || actionLabel }}</span>
       <!-- 第三行：状态图标 + 状态文字 + 时长 -->
-      <span class="inline-flex items-center gap-[4px] h-[18px]">
+      <span class="inline-flex items-center gap-[4px] h-[16px]">
         <CheckCircle
           v-if="stepStatus === 'success'"
-          class="size-3 text-[#2DCB8D] inline-flex"
+          class="size-3 text-[#2DCB8D] inline-flex shrink-0"
+        />
+        <AlertTriangle
+          v-else-if="stepStatus === 'warning'"
+          class="size-3 text-[#FF9C01] inline-flex shrink-0"
         />
         <XCircle
           v-else-if="stepStatus === 'failed'"
-          class="size-3 text-[#EA3636] inline-flex"
+          class="size-3 text-[#EA3636] inline-flex shrink-0"
         />
         <LoaderCircle
           v-else-if="stepStatus === 'running'"
-          class="size-3 text-[#3A84FF] inline-flex animate-spin"
+          class="size-3 text-[#3A84FF] inline-flex animate-spin shrink-0"
         />
         <Clock
           v-else
-          class="size-3 text-[#979BA5] inline-flex"
+          class="size-3 text-[#979BA5] inline-flex shrink-0"
         />
         <span
-          class="text-[10px] leading-none"
+          class="text-[12px] leading-none"
           :class="stepStatusTextClass"
           >{{ stepStatusLabel }}</span
         >
         <span
           v-if="durationText"
-          class="text-[10px] leading-none color-[#979BA5]"
+          class="ml-auto text-[11px] leading-none color-[#979BA5] shrink-0"
           >{{ durationText }}</span
         >
       </span>
     </div>
-    <!-- 右下角时长 -->
-    <span
-      v-if="durationText"
-      class="absolute right-[8px] bottom-[4px] text-[10px] leading-none color-[#C4C6CC]"
-    >
-      {{ durationText }}
-    </span>
 
     <!-- Tooltip -->
     <div
@@ -90,6 +110,15 @@
           <span class="issue-text break-all">{{ errorMessage }}</span>
         </div>
       </div>
+      <div
+        v-if="optionalHookFailureMessage"
+        class="mt-1.5 pt-1.5 border-t border-[#eaebf0]"
+      >
+        <div class="issue-row issue-row--warn">
+          <AlertTriangle class="issue-icon-warn" />
+          <span class="issue-text-warn break-all">{{ optionalHookFailureMessage }}</span>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -98,9 +127,27 @@
   import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
   import type { Component } from 'vue';
 
-  import { Boxes, CheckCircle, Clock, Database, HardDrive, LoaderCircle, Server, XCircle } from 'lucide-vue-next';
+  import {
+    AlertTriangle,
+    Boxes,
+    CheckCircle,
+    Clock,
+    Database,
+    HardDrive,
+    LoaderCircle,
+    Server,
+    XCircle,
+  } from 'lucide-vue-next';
   import { useI18n } from 'vue-i18n';
 
+  import {
+    getEffectiveStepDisplayStatus,
+    getOptionalHookFailureMessage,
+    isHookStep,
+    isIdempotentSkipStep,
+    isNoopStep,
+    isRowCleanupStep,
+  } from '../stepUtils';
   import { STEP_STATUS_COLORS } from '../taskStepAdapter';
   import InfoItem from '@/components/common/InfoItem.vue';
 
@@ -108,7 +155,7 @@
   import type { Cell } from '@antv/x6';
 
   const NODE_WIDTH = 200;
-  const NODE_HEIGHT = 70;
+  const NODE_HEIGHT = 76;
 
   const { t } = useI18n();
 
@@ -162,9 +209,59 @@
 
   const stepMeta = computed(() => (nodeData.value.metadata as Record<string, unknown>) || {});
 
+  // ─── Hook 步骤判断 ───
+
+  const stepData = computed(() => stepMeta.value.stepData as Record<string, unknown> | undefined);
+  const stepInputParams = computed(() => (stepData.value?.inputParams as Record<string, unknown>) ?? {});
+
+  const isHookStepComputed = computed(() =>
+    isHookStep((stepData.value?.stepId as string | undefined) ?? (stepData.value?.id as string | undefined)),
+  );
+
+  const isRowCleanupStepComputed = computed(() =>
+    isRowCleanupStep((stepData.value?.stepId as string | undefined) ?? (stepData.value?.id as string | undefined)),
+  );
+
+  const isNoopStepComputed = computed(() => isNoopStep(stepInputParams.value));
+  const isIdempotentSkipStepComputed = computed(() => isIdempotentSkipStep(stepInputParams.value));
+
+  /** Noop or idempotentSkip steps are visually dimmed. */
+  const isDimmedStep = computed(() => isNoopStepComputed.value || isIdempotentSkipStepComputed.value);
+
+  /** Tooltip content for noop / idempotentSkip steps. */
+  const noopTooltip = computed(() => {
+    if (isNoopStepComputed.value) {
+      return { content: t('此次部署仅 Hook 配置变更，宿主未实际更新'), disabled: false };
+    }
+    if (isIdempotentSkipStepComputed.value) {
+      return { content: t('此次重试跳过外部资源删除（上一轮已成功），仅重跑 afterDelete Hook'), disabled: false };
+    }
+    return { disabled: true };
+  });
+
+  /** Label override for row_cleanup steps. */
+  const rowCleanupLabel = computed(() => {
+    if (!isRowCleanupStepComputed.value) return '';
+    const status = (stepData.value?.status as string) || '';
+    if (status === 'success') return t('宿主记录已清理');
+    return t('等待 afterDelete 重试');
+  });
+
   const stepStatus = computed(() => {
     const raw = stepMeta.value.stepData as Record<string, unknown> | undefined;
-    return (raw?.status as string) || 'init';
+    if (!raw) return 'init';
+    return getEffectiveStepDisplayStatus({
+      status: raw.status as string | undefined,
+      outputResult: raw.outputResult as Record<string, unknown> | undefined,
+      stepId: raw.stepId as string | undefined,
+      id: raw.id as string | undefined,
+    });
+  });
+
+  const optionalHookFailureMessage = computed(() => {
+    if (stepStatus.value !== 'warning') return '';
+    const raw = stepMeta.value.stepData as Record<string, unknown> | undefined;
+    return getOptionalHookFailureMessage(raw?.outputResult as Record<string, unknown> | undefined);
   });
 
   const stepIconBg = computed(() => {
@@ -179,6 +276,7 @@
   const stepStatusLabel = computed(() => {
     const map: Record<string, string> = {
       success: t('成功'),
+      warning: t('告警'),
       failed: t('失败'),
       running: t('执行中'),
       pending: t('排队中'),
@@ -191,6 +289,7 @@
   const stepStatusTextClass = computed(() => {
     const map: Record<string, string> = {
       success: 'text-[#2DCB8D]',
+      warning: 'text-[#FF9C01]',
       failed: 'text-[#EA3636]',
       running: 'text-[#3A84FF]',
       pending: 'text-[#3A84FF]',
@@ -291,6 +390,23 @@
     flex: 1;
     min-width: 0;
     color: #ea3636;
+  }
+  .issue-row--warn {
+    align-items: flex-start;
+  }
+  .issue-icon-warn {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    margin-top: 3px;
+    color: #ff9c01;
+  }
+  .issue-text-warn {
+    flex: 1;
+    min-width: 0;
+    color: #d97900;
+    font-size: 12px;
+    line-height: 20px;
   }
   .node-tooltip {
     position: absolute;

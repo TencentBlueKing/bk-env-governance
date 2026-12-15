@@ -182,3 +182,37 @@ func (p *PluginClient) SearchCmdbBusinessLevel2(ctx context.Context, businessLev
 	q.Set("limit", "50")
 	return p.client.DoJSON(ctx, "GET", "/api/v1/plugin-resources/cmdb/business-level2?"+q.Encode(), nil)
 }
+
+// SelectTcaplusSchemaBranches 调用表单下拉的 Tcaplus 表结构分支查询（gateway select 端点，返回 [{label, value}]）。
+// params 可含 bk_biz_id / space_id / credential_id / project / repo。
+func (p *PluginClient) SelectTcaplusSchemaBranches(ctx context.Context, params map[string]string) (*Response, error) {
+	q := url.Values{}
+	for key, value := range params {
+		if value != "" {
+			q.Set(key, value)
+		}
+	}
+	return p.client.DoJSON(ctx, "GET", "/api/v1/plugin-resources/select/tcaplus-schema/branches?"+q.Encode(), nil)
+}
+
+// SelectTcaplusSets 调用表单下拉的 Tcaplus Set 查询（gateway select 端点，返回 [{label, value}]）。
+// params 可含 app_id / space_id / credential_id。
+func (p *PluginClient) SelectTcaplusSets(ctx context.Context, params map[string]string) (*Response, error) {
+	q := url.Values{}
+	for key, value := range params {
+		if value != "" {
+			q.Set(key, value)
+		}
+	}
+	return p.client.DoJSON(ctx, "GET", "/api/v1/plugin-resources/select/tcaplus-sets?"+q.Encode(), nil)
+}
+
+// GetTcaplusSetsLegacyRoute 请求已下线的 grpc-gateway Tcaplus Set 路由，用于断言不可访问。
+func (p *PluginClient) GetTcaplusSetsLegacyRoute(ctx context.Context, appID string) (*Response, error) {
+	return p.client.DoJSON(ctx, "GET", "/api/v1/plugin-resources/tcaplus/sets?appId="+url.QueryEscape(appID), nil)
+}
+
+// GetTcaplusSchemaLegacyRoute 请求已下线的 grpc-gateway Tcaplus 表结构路由（suffix 如 "branches?bkBizId=1"），用于断言不可访问。
+func (p *PluginClient) GetTcaplusSchemaLegacyRoute(ctx context.Context, suffix string) (*Response, error) {
+	return p.client.DoJSON(ctx, "GET", "/api/v1/plugin-resources/tcaplus-schema/"+suffix, nil)
+}

@@ -25,6 +25,8 @@
  */
 interface EnvConfig {
   BK_API_URL: string;
+  BK_CSRF_COOKIE_NAME: string;
+  BK_CSRF_HEADER_NAME: string;
   BK_ENABLE_LOGIN: string;
   BK_LOGIN_CALLBACK_URL: string;
   BK_LOGIN_URL: string;
@@ -48,4 +50,8 @@ export const env = {
   enableLogin: windowEnv?.BK_ENABLE_LOGIN || import.meta.env.VITE_ENABLE_LOGIN || '',
   /** 用户管理平台地址 */
   userWebUrl: windowEnv?.BK_USER_WEB_URL || import.meta.env.VITE_BK_USER_WEB_URL || '',
+  /** CSRF 令牌 Cookie 名，由 saas-server 经 /__env.js 下发，需与后端 auth.csrf_cookie_name 一致 */
+  csrfCookieName: windowEnv?.BK_CSRF_COOKIE_NAME || 'bkenv_csrftoken',
+  /** CSRF 令牌请求头名，需与后端 auth.csrf_header_name 一致 */
+  csrfHeaderName: windowEnv?.BK_CSRF_HEADER_NAME || 'X-CSRFToken',
 };

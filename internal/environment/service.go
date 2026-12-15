@@ -4,28 +4,41 @@ package environment
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"gorm.io/gorm"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/environment"
 	taskpb "github.com/Tencent/bk-env-governance/api/proto/task"
+	"github.com/Tencent/bk-env-governance/internal/application"
+	"github.com/Tencent/bk-env-governance/internal/component"
 	"github.com/Tencent/bk-env-governance/internal/componentconfig"
+	"github.com/Tencent/bk-env-governance/internal/envdag"
+	hooktemplate "github.com/Tencent/bk-env-governance/internal/hook/template"
+	"github.com/Tencent/bk-env-governance/internal/subresource"
 	"github.com/Tencent/bk-env-governance/pkg/audithelper"
 	"github.com/Tencent/bk-env-governance/pkg/auth"
+	"github.com/Tencent/bk-env-governance/pkg/configsetref"
 	"github.com/Tencent/bk-env-governance/pkg/depgraph"
 	"github.com/Tencent/bk-env-governance/pkg/idgen"
+	applog "github.com/Tencent/bk-env-governance/pkg/log"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 	componentStore "github.com/Tencent/bk-env-governance/pkg/store/component"
 	envStore "github.com/Tencent/bk-env-governance/pkg/store/environment"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	"github.com/Tencent/bk-env-governance/pkg/store/mysql"
 	"github.com/Tencent/bk-env-governance/pkg/store/space"
+	"github.com/Tencent/bk-env-governance/pkg/store/spacebcsproject"
 )
 
 // namePattern validates environment names (lowercase letters, numbers, hyphens).
@@ -69,6 +82,13 @@ func WithComponentTemplateStore(store componentStore.ComponentTemplateStore) Ser
 	}
 }
 
+// WithHookTemplateRegistry sets the lifecycle hook template registry.
+func WithHookTemplateRegistry(registry *hooktemplate.Registry) ServiceOption {
+	return func(s *Service) {
+		s.hookTemplateRegistry = registry
+	}
+}
+
 // WithDepValidator sets the dependency validator.
 func WithDepValidator(validator *depgraph.Validator) ServiceOption {
 	return func(s *Service) {
@@ -79,7 +99,9 @@ func WithDepValidator(validator *depgraph.Validator) ServiceOption {
 // WithDBClient sets the database client for transactions.
 func WithDBClient(db *mysql.Client) ServiceOption {
 	return func(s *Service) {
-		s.db = db
+		if db != nil {
+			s.db = db.DB()
+		}
 	}
 }
 
@@ -97,34 +119,47 @@ func WithAuditHelper(h *audithelper.Helper) ServiceOption {
 	}
 }
 
+// WithSpaceBcsProjectStore sets the 空间 BCS 项目关联存储。
+func WithSpaceBcsProjectStore(store spacebcsproject.Store) ServiceOption {
+	return func(s *Service) {
+		s.spaceBcsProjectStore = store
+	}
+}
+
 // Service provides environment business logic.
 type Service struct {
+	hookTemplateRegistry   *hooktemplate.Registry
+	secretCipher           subresource.SecretCipher
 	envStore               envStore.EnvironmentStore
 	templateStore          envStore.EnvironmentTemplateStore
 	spaceStore             space.SpaceStore
 	componentInstanceStore componentStore.ComponentInstanceStore
 	componentTemplateStore componentStore.ComponentTemplateStore
 	depValidator           *depgraph.Validator
-	db                     *mysql.Client
+	db                     *gorm.DB
 	taskClient             taskpb.TaskServiceClient
 	auditHelper            *audithelper.Helper
+	authorizer             auth.Authorizer
+	spaceBcsProjectStore   spacebcsproject.Store
+	subResourcePlanner     *subresource.Planner
+	// appValidator 经插件校验动态应用配置的流程语义
+	appValidator application.ConfigValidator
+	// configSetSource 读取配置集，在校验与依赖推导前展开 configSetFile 引用；未注入时含引用的配置报错
+	configSetSource configsetref.Source
+	// numberingStore 环境编号配置、号段与事务分配存储
+	numberingStore envStore.EnvironmentNumberingStore
 }
 
 // NewService creates a new environment service.
 func NewService(opts ...ServiceOption) *Service {
 	s := &Service{
-		depValidator: depgraph.NewValidator(), // Initialize default validator
+		depValidator:         depgraph.NewValidator(), // Initialize default validator
+		hookTemplateRegistry: hooktemplate.DefaultRegistry(),
 	}
 	for _, opt := range opts {
 		opt(s)
 	}
 	return s
-}
-
-// generateEnvID generates a unique environment ID.
-// Format: env-{8 random base36 chars}, e.g., env-p3q8n5yz
-func generateEnvID() string {
-	return idgen.EnvironmentID()
 }
 
 // resolveSpaceBusinessID resolves a space ID to the business ID.
@@ -177,10 +212,15 @@ func toGRPCError(err error) error {
 }
 
 // CreateEnvironment creates a new environment.
-// CreateEnvironment creates a new environment.
 func (s *Service) CreateEnvironment(
 	ctx context.Context,
 	req *pb.CreateEnvironmentRequest,
+) (*pb.CreateEnvironmentResponse, error) {
+	return s.createEnvironment(ctx, req, nil)
+}
+
+func (s *Service) createEnvironment(
+	ctx context.Context, req *pb.CreateEnvironmentRequest, origin *templateApply,
 ) (_ *pb.CreateEnvironmentResponse, retErr error) {
 	var auditOpts *audithelper.RecordOptions
 	var afterSnap any
@@ -235,17 +275,37 @@ func (s *Service) CreateEnvironment(
 		return nil, toGRPCError(ErrEnvironmentExists)
 	}
 
-	// 4. 创建环境模型（使用 Space 的业务 ID）
+	// 4. 解析 BCS 项目引用。校验放在落库之前，引用非法时环境不落库。
+	bcsProjectCode, err := s.resolveBcsProjectCode(ctx, spaceBusinessID, req.GetBcsProject())
+	if err != nil {
+		return nil, err
+	}
+
+	// 4.1 校验环境编号申请声明（若声明了 numbering，校验空间开关与上限；此时不消耗号段）。
+	requestedNumberCount, err := s.resolveRequestedNumberCount(ctx, spaceBusinessID, req.GetNumbering())
+	if err != nil {
+		return nil, err
+	}
+
+	// 5. 创建环境模型（使用 Space 的业务 ID）
 	operator := auth.GetOperator(ctx)
 	env := &model.Environment{
-		EnvironmentID: generateEnvID(),
-		SpaceID:       spaceBusinessID,
-		Name:          req.Name,
-		DisplayName:   req.DisplayName,
-		Description:   req.Description,
-		Type:          "blank",
-		Status:        model.StatusUndeployed,
-		Labels:        req.Labels,
+		EnvironmentID:        idgen.EnvironmentID(),
+		SpaceID:              spaceBusinessID,
+		Name:                 req.Name,
+		DisplayName:          req.DisplayName,
+		Description:          req.Description,
+		Type:                 "blank",
+		Status:               model.StatusUndeployed,
+		Labels:               req.Labels,
+		BcsProjectCode:       bcsProjectCode,
+		RequestedNumberCount: requestedNumberCount,
+	}
+	if origin != nil {
+		env.Type = "template"
+		env.TemplateID = origin.template.TemplateID
+		env.TemplateVersion = origin.template.Version
+		env.Annotations = origin.annotations
 	}
 	env.CreatedBy = operator
 	env.UpdatedBy = operator
@@ -258,19 +318,26 @@ func (s *Service) CreateEnvironment(
 	updated := makeSpaceLevelEnvironmentAuditOptions(spaceBusinessID, audithelper.ActionCreate, env)
 	auditOpts = &updated
 
-	// 5. 调用 Store.Create
+	// 6. 调用 Store.Create
 	if err := s.envStore.Create(ctx, env); err != nil {
+		if errors.Is(err, envStore.ErrDuplicateEnvironmentName) {
+			return nil, toGRPCError(ErrEnvironmentExists)
+		}
 		return nil, status.Errorf(codes.Internal, "failed to create environment: %v", err)
 	}
 
-	// 6. 更新 Space 的环境计数（使用业务 ID）
+	// 7. 更新 Space 的环境计数（使用业务 ID）
 	if s.spaceStore != nil {
-		_ = s.spaceStore.IncrementEnvironmentCountBySpaceID(ctx, spaceModel.SpaceID, 1)
+		if err := s.spaceStore.IncrementEnvironmentCountBySpaceID(ctx, spaceModel.SpaceID, 1); err != nil && origin != nil {
+			return nil, status.Errorf(codes.Internal, "failed to update environment count: %s", redact.SafeErrorMessage(err))
+		}
 	}
 
-	afterSnap = environmentAuditSnapshot(env)
+	afterSnap = environmentAuditMetadataSnapshot(env)
+	pbEnv := EnvironmentToProto(env)
+	pbEnv.Numbering = buildEnvironmentNumberingProto(env, nil)
 	return &pb.CreateEnvironmentResponse{
-		Environment: EnvironmentToProto(env),
+		Environment: pbEnv,
 	}, nil
 }
 
@@ -311,12 +378,19 @@ func (s *Service) GetEnvironment(
 	// 这解决了 FastFlow 在某些步骤失败后 workflow 状态可能仍为 "running" 的问题，
 	// 避免环境状态永久停留在部署中（尤其是用户刷新页面后前端轮询停止的情况）。
 	if isDeployingStatus(env.Status) && s.taskClient != nil && len(env.ActiveTasks) > 0 {
-		if updated := s.reconcileDeployingStatus(ctx, env); updated {
-			_ = s.envStore.Update(ctx, env)
+		env, err = s.reconcileDeployingStatus(ctx, env)
+		if err != nil {
+			return nil, err
+		}
+		if env == nil {
+			return nil, toGRPCError(ErrEnvironmentNotFound)
 		}
 	}
 
 	pbEnv := EnvironmentToProto(env)
+	if err := s.attachEnvironmentNumbering(ctx, env, pbEnv); err != nil {
+		return nil, err
+	}
 
 	// 获取组件实例列表（用于实时统计 + 可选的组件快照）
 	instances, _, err := s.componentInstanceStore.ListByEnvironment(ctx, env.ID, &componentStore.ListOptions{
@@ -348,106 +422,6 @@ func (s *Service) GetEnvironment(
 // that might benefit from active task status reconciliation.
 func isDeployingStatus(envStatus string) bool {
 	return envStatus == model.StatusDeploying || envStatus == model.StatusStopping
-}
-
-// reconcileDeployingStatus checks active task statuses via task client and updates env.Status
-// to reflect the actual terminal state (failed/running/undeployed) when all tasks have completed.
-// Returns true if env.Status was modified and should be persisted.
-func (s *Service) reconcileDeployingStatus(ctx context.Context, env *model.Environment) bool {
-	if s.taskClient == nil || len(env.ActiveTasks) == 0 {
-		return false
-	}
-
-	type taskResult struct {
-		taskType string
-		status   string // fastflow status: "success", "failed", "running", etc.
-	}
-
-	results := make([]taskResult, 0, len(env.ActiveTasks))
-	for _, at := range env.ActiveTasks {
-		resp, err := s.taskClient.GetTask(ctx, &taskpb.GetTaskRequest{TaskId: at.TaskID})
-		if err != nil || resp.GetTask() == nil {
-			// 无法查询任务状态，保守起见不修改环境状态
-			return false
-		}
-		results = append(results, taskResult{
-			taskType: at.TaskType,
-			status:   resp.GetTask().GetStatus(),
-		})
-	}
-
-	// 只有所有 active tasks 都处于终态才做状态推导（状态大小写不敏感，兼容 FastFlow 返回值）
-	isTerminal := func(status string) bool {
-		switch strings.ToLower(strings.TrimSpace(status)) {
-		case "success", "failed", "finished", "rolledback", "canceled", "cancelled":
-			return true
-		default:
-			return false
-		}
-	}
-	isNotStarted := func(status string) bool {
-		switch strings.ToLower(strings.TrimSpace(status)) {
-		case "", "init":
-			return true
-		default:
-			return false
-		}
-	}
-
-	// Backward-compatibility recovery for legacy environment rows created before ActiveTasks
-	// was narrowed to "currently running tasks only". Older rows may still contain
-	// [delete/rebuild_delete, sync(init)] together; once delete has already failed, that stale
-	// queued sync task should not block the environment from converging to failed.
-	hasBlockingDeleteFailure := false
-	remainingTasksNotStarted := true
-	for _, r := range results {
-		status := strings.ToLower(strings.TrimSpace(r.status))
-		if (r.taskType == model.TaskTypeDelete || r.taskType == model.TaskTypeRebuildDelete) &&
-			(status == "failed" || status == "canceled" || status == "cancelled") {
-			hasBlockingDeleteFailure = true
-			continue
-		}
-		if !isTerminal(status) && !isNotStarted(status) {
-			remainingTasksNotStarted = false
-			break
-		}
-	}
-	if hasBlockingDeleteFailure && remainingTasksNotStarted {
-		env.Status = model.StatusFailed
-		env.ActiveTasks = nil
-		return true
-	}
-
-	for _, r := range results {
-		if !isTerminal(r.status) {
-			return false
-		}
-	}
-
-	// 所有任务已终止，推导最终环境状态
-	hasFailed := false
-	for _, r := range results {
-		s := strings.ToLower(strings.TrimSpace(r.status))
-		if s == "failed" || s == "canceled" || s == "cancelled" {
-			hasFailed = true
-			break
-		}
-	}
-
-	if hasFailed {
-		env.Status = model.StatusFailed
-		env.ActiveTasks = nil
-		return true
-	}
-
-	// 所有任务成功，根据原始环境状态决定最终状态
-	if env.Status == model.StatusStopping {
-		env.Status = model.StatusUndeployed
-	} else {
-		env.Status = model.StatusRunning
-	}
-	env.ActiveTasks = nil
-	return true
 }
 
 // UpdateEnvironment updates an environment.
@@ -615,6 +589,12 @@ func (s *Service) DeleteEnvironment(ctx context.Context, req *pb.DeleteEnvironme
 		return status.Errorf(codes.Internal, "failed to delete environment: %v", err)
 	}
 
+	releaseReason := "delete_environment"
+	if req.Force {
+		releaseReason = "force_delete_environment"
+	}
+	s.releaseEnvironmentNumbering(ctx, env.SpaceID, env.EnvironmentID, auth.GetOperator(ctx), releaseReason)
+
 	// 5. 更新 Space 的环境计数（使用业务 ID）
 	if s.spaceStore != nil {
 		_ = s.spaceStore.IncrementEnvironmentCountBySpaceID(ctx, req.SpaceId, -1)
@@ -679,10 +659,25 @@ func (s *Service) ListEnvironments(
 		return nil, status.Errorf(codes.Internal, "failed to list environments: %v", err)
 	}
 
-	// 转换为 Proto
+	// 转换为 Proto，并按组件实例实时覆盖 statistics（与 GetEnvironment 一致）。
 	protoEnvs := make([]*pb.Environment, len(envs))
 	for i, env := range envs {
-		protoEnvs[i] = EnvironmentToProto(env)
+		pbEnv := EnvironmentToProto(env)
+		if s.componentInstanceStore != nil {
+			instances, _, listErr := s.componentInstanceStore.ListByEnvironment(ctx, env.ID, &componentStore.ListOptions{
+				Page:     1,
+				PageSize: 10000,
+			})
+			if listErr != nil {
+				return nil, status.Errorf(codes.Internal, "failed to list components: %v", listErr)
+			}
+			pbEnv.Statistics = computeStatisticsFromInstances(instances)
+		}
+		protoEnvs[i] = pbEnv
+	}
+
+	if err := s.attachEnvironmentNumberingBatch(ctx, envs, protoEnvs); err != nil {
+		return nil, err
 	}
 
 	return &pb.ListEnvironmentsResponse{
@@ -752,12 +747,18 @@ func (s *Service) ArchiveEnvironment(ctx context.Context, req *pb.ArchiveEnviron
 	// 5. 更新状态为 archived 并记录归档信息
 	now := time.Now()
 	userID := auth.GetOperator(ctx)
+	archived := *env
+	env = &archived
 	env.Status = model.StatusArchived
 	env.ArchivedAt = &now
 	env.ArchivedBy = userID
 
-	if err := s.envStore.Update(ctx, env); err != nil {
+	updated, err := s.envStore.UpdateArchiveStatus(ctx, env, model.StatusStopped)
+	if err != nil {
 		return status.Errorf(codes.Internal, "failed to archive environment: %v", err)
+	}
+	if !updated {
+		return toGRPCError(ErrCannotArchiveState)
 	}
 
 	afterSnap = environmentAuditSnapshot(env)
@@ -770,19 +771,6 @@ func (s *Service) CloneEnvironment(
 	req *pb.CloneEnvironmentRequest,
 ) (*pb.CreateEnvironmentResponse, error) {
 	return &pb.CreateEnvironmentResponse{}, nil
-}
-
-// CreateEnvironmentFromTemplate creates an environment from a template.
-func (s *Service) CreateEnvironmentFromTemplate(
-	ctx context.Context,
-	req *pb.CreateEnvironmentFromTemplateRequest,
-) (*pb.CreateEnvironmentResponse, error) {
-	return &pb.CreateEnvironmentResponse{}, nil
-}
-
-// DeleteTemplate deletes an environment template.
-func (s *Service) DeleteTemplate(ctx context.Context, req *pb.DeleteTemplateRequest) error {
-	return nil
 }
 
 // PreviewDeploy returns a preview of pending changes that will be deployed.
@@ -817,9 +805,47 @@ func (s *Service) PreviewDeploy(ctx context.Context, req *pb.PreviewDeployReques
 		return nil, status.Errorf(codes.Internal, "failed to list pending changes: %v", err)
 	}
 
+	// 展开配置集引用：草稿取最新版本（本次发布将使用的版本），生效配置按 configset_refs。
+	// 配置差异仍对比原始配置，配置集文件的版本变化单独列出。
+	expandedPending, pendingRefs, err := s.expandInstances(ctx, pendingInstances)
+	if err != nil {
+		return nil, err
+	}
+	envHasNumbering := env.RequestedNumberCount != nil && *env.RequestedNumberCount > 0
+	if err := validateInstancesEnvNumbering(expandedPending, envHasNumbering); err != nil {
+		return nil, err
+	}
+	hasEffectiveChanges := false
+	for _, inst := range pendingInstances {
+		if inst != nil && (inst.PendingChangeType == model.PendingChangeTypeAdd ||
+			inst.PendingChangeType == model.PendingChangeTypeConfigUpdate) {
+			hasEffectiveChanges = true
+			break
+		}
+	}
+	previewNumbering, err := s.previewEnvironmentNumbering(ctx, env, hasEffectiveChanges)
+	if err != nil {
+		return nil, err
+	}
+
+	var renderData map[string]any
+	if s.subResourcePlanner != nil {
+		allInstances, _, listErr := s.componentInstanceStore.ListByEnvironment(ctx, env.ID, &componentStore.ListOptions{
+			Page: 1, PageSize: 10000,
+		})
+		if listErr != nil {
+			return nil, status.Errorf(codes.Internal, "failed to list component instances: %v", listErr)
+		}
+		if allInstances, _, err = s.expandInstances(ctx, allInstances); err != nil {
+			return nil, err
+		}
+		renderData = persistedRenderData(allInstances)
+		s.mergeReferenceSourcesIntoRenderData(ctx, allInstances, renderData)
+	}
+
 	// Build change preview list
 	changes := make([]*pb.ComponentChangePreview, 0, len(pendingInstances))
-	for _, inst := range pendingInstances {
+	for i, inst := range pendingInstances {
 		change := &pb.ComponentChangePreview{
 			ComponentId: inst.ComponentID,
 			Name:        inst.Name,
@@ -831,12 +857,22 @@ func (s *Service) PreviewDeploy(ctx context.Context, req *pb.PreviewDeployReques
 		if inst.PendingChangeType == model.PendingChangeTypeConfigUpdate {
 			change.Diff = computeConfigDiff(inst.InputConfig, inst.DesiredConfig)
 		}
+		change.ComponentType = inst.ComponentType
+		change.PendingChangeType = string(inst.PendingChangeType)
+		change.ConfigSetChanges = configSetChangesPreview(inst, pendingRefs[inst.ComponentID])
+		s.previewSubResourcePlan(ctx, expandedPending[i], renderData, change)
 
 		changes = append(changes, change)
 	}
 
+	order, err := s.previewDeployOrder(ctx, env.ID)
+	if err != nil {
+		return nil, err
+	}
 	return &pb.PreviewDeployResponse{
-		Changes: changes,
+		Changes:     changes,
+		DeployOrder: order,
+		Numbering:   previewNumbering,
 	}, nil
 }
 
@@ -848,11 +884,13 @@ func (s *Service) PreviewDeploy(ctx context.Context, req *pb.PreviewDeployReques
 // The delete task is started immediately; the DAG task is created but not started
 // (to be triggered after the delete task completes).
 // Both task IDs are stored in env.ActiveTaskIDs for tracking.
-// DeployEnvironment deploys the environment by creating task(s) via the task service.
 func (s *Service) DeployEnvironment(
 	ctx context.Context,
 	req *pb.DeployEnvironmentRequest,
 ) (_ *pb.DeployEnvironmentResponse, retErr error) {
+	if len(req.GetOrderedSteps()) > 0 {
+		return s.deployOrdered(ctx, req)
+	}
 	var auditOpts *audithelper.RecordOptions
 	var beforeSnap, afterSnap any
 
@@ -895,6 +933,10 @@ func (s *Service) DeployEnvironment(
 	auditOpts = &opts
 	beforeSnap = environmentAuditSnapshot(env)
 
+	if isDeployingStatus(env.Status) || len(env.ActiveTasks) > 0 {
+		return nil, toGRPCError(ErrCannotDeployState)
+	}
+
 	// 2. Get ALL component instances in the environment (not just pending)
 	allInstances, _, err := s.componentInstanceStore.ListByEnvironment(ctx, env.ID, &componentStore.ListOptions{
 		Page:     1,
@@ -908,7 +950,7 @@ func (s *Service) DeployEnvironment(
 	// InputConfig 和 OutputValues 均为空，说明资源未实际部署到外部系统，无需下发 delete 任务。
 	filteredInstances := make([]*model.ComponentInstance, 0, len(allInstances))
 	for _, inst := range allInstances {
-		if !shouldPrunePendingRemoveInstance(inst) {
+		if !s.shouldPrunePendingRemove(ctx, inst) {
 			filteredInstances = append(filteredInstances, inst)
 			continue
 		}
@@ -931,14 +973,21 @@ func (s *Service) DeployEnvironment(
 	}
 	allInstances = filteredInstances
 
+	// 2c. Validate readiness of all space-scoped dependencies before deploying.
+	// Environment publish must not be silently blocked by a stale/unready shared dependency.
+	if err := s.validateSpaceScopedDependenciesReady(ctx, allInstances); err != nil {
+		return nil, err
+	}
+	if err := s.validateReferenceSourcesReady(ctx, allInstances); err != nil {
+		return nil, err
+	}
+
 	// If no instances, just update status and return (nothing to deploy)
 	if len(allInstances) == 0 {
-		now := time.Now()
-		env.Status = model.StatusRunning
-		env.LastDeployedAt = &now
-		env.DeployCount++
-		if err := s.envStore.Update(ctx, env); err != nil {
-			return nil, status.Errorf(codes.Internal, "failed to update environment: %v", err)
+		if err := s.acquireEnvironmentTask(ctx, env, model.StatusRunning, model.ActiveTask{
+			CountDeployment: true,
+		}); err != nil {
+			return nil, err
 		}
 		afterSnap = environmentAuditSnapshot(env)
 		return &pb.DeployEnvironmentResponse{
@@ -948,16 +997,27 @@ func (s *Service) DeployEnvironment(
 
 	// 3. Group instances: delete vs. DAG (add + config_update + unchanged)
 	groups := groupInstancesForDeploy(allInstances)
+	expandedDAG, _, err := s.expandInstances(ctx, groups.dagInstances)
+	if err != nil {
+		return nil, err
+	}
+	envHasNumbering := env.RequestedNumberCount != nil && *env.RequestedNumberCount > 0
+	if err := validateInstancesEnvNumbering(expandedDAG, envHasNumbering); err != nil {
+		return nil, err
+	}
+	if err := envdag.FromInstances(expandedDAG).Validate(); err != nil {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+
+	// 3b. 首次有效发布（包含新增或配置更新）前，在独立事务内分配环境编号。
+	// 已绑定环境直接复用原编号；若后续创建任务或部署失败，保留已提交绑定供重试复用，直到环境删除时释放。
+	allocatedBinding, err := s.ensureEnvironmentNumberingAllocated(ctx, env, groups, auth.GetOperator(ctx))
+	if err != nil {
+		return nil, err
+	}
 
 	// Task variables shared across both tasks
-	baseTaskVars := map[string]interface{}{
-		"environment_id": env.EnvironmentID,
-		"space_id":       env.SpaceID,
-	}
-	// Inject space's BkBizID for plugins that need CMDB business ID (e.g., BCS cluster)
-	if space, _ := s.spaceStore.GetBySpaceID(ctx, env.SpaceID); space != nil && space.BkBizID != nil {
-		baseTaskVars["bk_biz_id"] = fmt.Sprintf("%d", *space.BkBizID)
-	}
+	baseTaskVars := s.environmentTaskVars(ctx, env)
 
 	var deleteTaskID string
 	var dagTaskID string
@@ -968,17 +1028,22 @@ func (s *Service) DeployEnvironment(
 	if len(groups.dagInstances) > 0 {
 		dagSteps := buildDAGTaskSteps(groups.dagInstances)
 		taskName := fmt.Sprintf("deploy-%s-dag", env.EnvironmentID)
+		dagTaskVars := withEnvironmentTaskMeta(baseTaskVars, model.TaskTypeSync, model.StatusDeploying)
 
 		dagTaskID, err = createTaskViaClient(ctx, s.taskClient,
 			taskName,
 			fmt.Sprintf("Deploy %d component(s) in environment %s", len(groups.dagInstances), env.Name),
 			"component_instance",
 			dagSteps,
-			baseTaskVars,
+			dagTaskVars,
 		)
 		if err != nil {
 			auditOpts.Labels = environmentAuditLabels(env.EnvironmentID, "", deleteTaskID)
-			return nil, status.Errorf(codes.Internal, "failed to create DAG task: %v", err)
+			return nil, status.Errorf(
+				codes.Internal,
+				"failed to create DAG task: %s",
+				redact.SafeErrorMessage(err),
+			)
 		}
 		if len(groups.deleteInstances) == 0 {
 			activeTasks = append(activeTasks, model.ActiveTask{
@@ -993,10 +1058,7 @@ func (s *Service) DeployEnvironment(
 	if len(groups.deleteInstances) > 0 {
 		deleteSteps := buildDeleteTaskSteps(groups.deleteInstances, allInstances)
 		taskName := fmt.Sprintf("deploy-%s-delete", env.EnvironmentID)
-		deleteTaskVars := make(map[string]interface{}, len(baseTaskVars)+1)
-		for k, v := range baseTaskVars {
-			deleteTaskVars[k] = v
-		}
+		deleteTaskVars := withEnvironmentTaskMeta(baseTaskVars, model.TaskTypeDelete, model.StatusDeploying)
 		if dagTaskID != "" {
 			deleteTaskVars["next_sync_task_id"] = dagTaskID
 		}
@@ -1010,7 +1072,19 @@ func (s *Service) DeployEnvironment(
 		)
 		if err != nil {
 			auditOpts.Labels = environmentAuditLabels(env.EnvironmentID, dagTaskID, "")
-			return nil, status.Errorf(codes.Internal, "failed to create delete task: %v", err)
+			s.discardInitEnvironmentTask(ctx, dagTaskID)
+			applog.FromContext(ctx).Error(
+				"failed to create delete task after sync task",
+				zap.String("environment_id", env.EnvironmentID),
+				zap.String("sync_task_id", dagTaskID),
+				zap.String("error", redact.SafeErrorMessage(err)),
+			)
+			return nil, status.Errorf(
+				codes.Internal,
+				"failed to create delete task (syncTaskId=%s): %s",
+				dagTaskID,
+				redact.SafeErrorMessage(err),
+			)
 		}
 		activeTasks = append(activeTasks, model.ActiveTask{
 			TaskID:   deleteTaskID,
@@ -1022,29 +1096,46 @@ func (s *Service) DeployEnvironment(
 	auditOpts.Labels = environmentAuditLabels(env.EnvironmentID, dagTaskID, deleteTaskID)
 
 	// 6. 先落库环境状态，再启动任务，避免快速结束的 delete workflow 读到旧的 ActiveTasks/status。
-	now := time.Now()
-	env.Status = model.StatusDeploying
-	env.ActiveTasks = activeTasks
-	env.LastDeployedAt = &now
-	env.DeployCount++
-
-	startTaskID := deleteTaskID
-	if startTaskID == "" {
-		startTaskID = dagTaskID
+	if len(activeTasks) != 1 {
+		return nil, status.Error(codes.Internal, "没有可启动的部署任务")
 	}
-	if err := s.persistEnvironmentStateAndStartTask(ctx, env, startTaskID, func(target *model.Environment) {
-		target.Status = model.StatusFailed
-		target.ActiveTasks = nil
-	}); err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to prepare and start deployment task: %v", err)
+	startTask := activeTasks[0]
+	startTask.CountDeployment = true
+	startTask.FallbackStatus = model.StatusFailed
+	if err := s.acquireEnvironmentTask(ctx, env, model.StatusDeploying, startTask); err != nil {
+		if deleteTaskID != "" && status.Code(err) == codes.FailedPrecondition {
+			s.discardInitEnvironmentTask(ctx, dagTaskID)
+		}
+		return nil, err
+	}
+	if err := s.startEnvironmentTask(ctx, env, startTask.TaskID, model.StatusFailed); err != nil {
+		auditOpts.Labels = environmentAuditLabels(env.EnvironmentID, dagTaskID, deleteTaskID)
+		if deleteTaskID != "" && status.Code(err) == codes.Internal {
+			s.discardInitEnvironmentTask(ctx, dagTaskID)
+		}
+		applog.FromContext(ctx).Error(
+			"failed to start deployment task after task creation",
+			zap.String("environment_id", env.EnvironmentID),
+			zap.String("sync_task_id", dagTaskID),
+			zap.String("delete_task_id", deleteTaskID),
+			zap.String("error", redact.SafeErrorMessage(err)),
+		)
+		return nil, status.Errorf(
+			status.Code(err),
+			"failed to prepare and start deployment task (syncTaskId=%s): %s",
+			dagTaskID,
+			status.Convert(err).Message(),
+		)
 	}
 
 	// 7. Return response
 	afterSnap = environmentAuditSnapshot(env)
+	pbEnv := EnvironmentToProto(env)
+	pbEnv.Numbering = buildEnvironmentNumberingProto(env, allocatedBinding)
 	return &pb.DeployEnvironmentResponse{
 		TaskId:       dagTaskID,
 		DeleteTaskId: deleteTaskID,
-		Environment:  EnvironmentToProto(env),
+		Environment:  pbEnv,
 	}, nil
 }
 
@@ -1056,7 +1147,14 @@ func shouldPrunePendingRemoveInstance(inst *model.ComponentInstance) bool {
 	}
 
 	// Imported instances are external resources; deploy delete should not call plugin.
+	// However, if the instance has beforeDelete or afterDelete hooks, it must go through
+	// the full task chain (with a noop host-delete step) so the hooks can execute.
 	if strings.EqualFold(inst.InstanceType, model.InstanceTypeImported) {
+		for _, h := range inst.GetInputHooks() {
+			if h.HookEvent == model.HookEventBeforeDelete || h.HookEvent == model.HookEventAfterDelete {
+				return false
+			}
+		}
 		return true
 	}
 
@@ -1067,57 +1165,6 @@ func shouldPrunePendingRemoveInstance(inst *model.ComponentInstance) bool {
 	return len(inst.InputConfig) == 0 && len(inst.OutputValues) == 0
 }
 
-func cloneEnvironmentState(env *model.Environment) model.Environment {
-	cloned := *env
-	if len(env.ActiveTasks) > 0 {
-		cloned.ActiveTasks = append(model.ActiveTaskSlice(nil), env.ActiveTasks...)
-	}
-	return cloned
-}
-
-func restoreEnvironmentState(env *model.Environment, snapshot model.Environment) {
-	*env = snapshot
-	if len(snapshot.ActiveTasks) > 0 {
-		env.ActiveTasks = append(model.ActiveTaskSlice(nil), snapshot.ActiveTasks...)
-	}
-}
-
-func (s *Service) persistEnvironmentStateAndStartTask(
-	ctx context.Context,
-	env *model.Environment,
-	taskID string,
-	onStartFailure func(*model.Environment),
-) error {
-	if env == nil {
-		return fmt.Errorf("environment is nil")
-	}
-
-	if err := s.envStore.Update(ctx, env); err != nil {
-		return err
-	}
-
-	if taskID == "" {
-		return nil
-	}
-
-	if err := startTaskViaClient(ctx, s.taskClient, taskID); err != nil {
-		if onStartFailure != nil {
-			onStartFailure(env)
-		}
-		if updateErr := s.envStore.Update(ctx, env); updateErr != nil {
-			return fmt.Errorf(
-				"failed to start task %s: %w (update environment after start failure failed: %v)",
-				taskID,
-				err,
-				updateErr,
-			)
-		}
-		return err
-	}
-
-	return nil
-}
-
 // DeprecateTemplate marks an environment template as deprecated.
 func (s *Service) DeprecateTemplate(
 	ctx context.Context,
@@ -1126,13 +1173,7 @@ func (s *Service) DeprecateTemplate(
 	return nil
 }
 
-// DestroyEnvironment destroys an environment and its runtime resources.
-func (s *Service) DestroyEnvironment(
-	ctx context.Context,
-	req *pb.DestroyEnvironmentRequest,
-) (*pb.DestroyEnvironmentResponse, error) {
-	return &pb.DestroyEnvironmentResponse{}, nil
-}
+// DestroyEnvironment is implemented in destroy.go.
 
 // GetEnvironmentStatistics returns aggregate statistics for environments.
 func (s *Service) GetEnvironmentStatistics(
@@ -1150,14 +1191,6 @@ func (s *Service) GetEnvironmentTopology(
 	return &pb.GetEnvironmentTopologyResponse{}, nil
 }
 
-// GetTemplate returns a single environment template.
-func (s *Service) GetTemplate(
-	ctx context.Context,
-	req *pb.GetTemplateRequest,
-) (*pb.GetTemplateResponse, error) {
-	return &pb.GetTemplateResponse{}, nil
-}
-
 // ListEnvironmentComponents lists components in an environment.
 func (s *Service) ListEnvironmentComponents(
 	ctx context.Context,
@@ -1166,25 +1199,9 @@ func (s *Service) ListEnvironmentComponents(
 	return &pb.ListEnvironmentComponentsResponse{}, nil
 }
 
-// ListTemplates lists available environment templates.
-func (s *Service) ListTemplates(
-	ctx context.Context,
-	req *pb.ListTemplatesRequest,
-) (*pb.ListTemplatesResponse, error) {
-	return &pb.ListTemplatesResponse{}, nil
-}
-
 // PublishTemplate publishes an environment template.
 func (s *Service) PublishTemplate(ctx context.Context, req *pb.PublishTemplateRequest) error {
 	return nil
-}
-
-// RegisterTemplate registers a new environment template.
-func (s *Service) RegisterTemplate(
-	ctx context.Context,
-	req *pb.RegisterTemplateRequest,
-) (*pb.RegisterTemplateResponse, error) {
-	return &pb.RegisterTemplateResponse{}, nil
 }
 
 // RestartEnvironment rebuilds an environment by first deleting all runtime resources
@@ -1222,7 +1239,7 @@ func (s *Service) RestartEnvironment(
 	}
 
 	// 3. Check state constraint
-	if !env.CanRebuild() {
+	if !env.CanRebuild() || len(env.ActiveTasks) > 0 {
 		return nil, toGRPCError(ErrCannotRebuildState)
 	}
 
@@ -1254,7 +1271,7 @@ func (s *Service) RestartEnvironment(
 	// Filter out instances that have no deployed resources to avoid sending delete with empty config.
 	var instancesToDelete []*model.ComponentInstance
 	for _, inst := range allInstances {
-		if shouldPrunePendingRemoveInstance(inst) {
+		if s.shouldPrunePendingRemove(ctx, inst) {
 			continue
 		}
 		instancesToDelete = append(instancesToDelete, inst)
@@ -1262,22 +1279,17 @@ func (s *Service) RestartEnvironment(
 	deleteSteps := buildDeleteTaskSteps(instancesToDelete, allInstances)
 	dagSteps := buildDAGTaskSteps(allInstances)
 
-	baseTaskVars := map[string]interface{}{
-		"environment_id": env.EnvironmentID,
-		"space_id":       env.SpaceID,
-	}
-	if space, _ := s.spaceStore.GetBySpaceID(ctx, env.SpaceID); space != nil && space.BkBizID != nil {
-		baseTaskVars["bk_biz_id"] = fmt.Sprintf("%d", *space.BkBizID)
-	}
+	baseTaskVars := s.environmentTaskVars(ctx, env)
 
 	// 7. Create sync task first so rebuild_delete can carry the follow-up sync task ID.
 	syncTaskName := fmt.Sprintf("rebuild-%s-dag", env.EnvironmentID)
+	syncTaskVars := withEnvironmentTaskMeta(baseTaskVars, model.TaskTypeSync, model.StatusDeploying)
 	syncTaskID, err := createTaskViaClient(ctx, s.taskClient,
 		syncTaskName,
 		fmt.Sprintf("Rebuild environment %s: deploy %d component(s)", env.Name, len(allInstances)),
 		"component_instance",
 		dagSteps,
-		baseTaskVars,
+		syncTaskVars,
 	)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to create rebuild sync task: %v", err)
@@ -1285,10 +1297,7 @@ func (s *Service) RestartEnvironment(
 
 	// 8. Create rebuild_delete task
 	deleteTaskName := fmt.Sprintf("rebuild-%s-delete", env.EnvironmentID)
-	deleteTaskVars := make(map[string]interface{}, len(baseTaskVars)+1)
-	for k, v := range baseTaskVars {
-		deleteTaskVars[k] = v
-	}
+	deleteTaskVars := withEnvironmentTaskMeta(baseTaskVars, model.TaskTypeRebuildDelete, model.StatusDeploying)
 	deleteTaskVars["next_sync_task_id"] = syncTaskID
 	deleteTaskID, err := createTaskViaClient(ctx, s.taskClient,
 		deleteTaskName,
@@ -1298,45 +1307,31 @@ func (s *Service) RestartEnvironment(
 		deleteTaskVars,
 	)
 	if err != nil {
+		s.discardInitEnvironmentTask(ctx, syncTaskID)
 		return nil, status.Errorf(codes.Internal, "failed to create rebuild delete task: %v", err)
 	}
 
 	// 9. 先更新环境任务元数据，再启动 delete task，避免回调抢跑读到旧状态。
-	now := time.Now()
-	env.Status = model.StatusDeploying
-	env.ActiveTasks = model.ActiveTaskSlice{
-		{TaskID: deleteTaskID, TaskType: model.TaskTypeRebuildDelete},
-	}
-	env.LastDeployedAt = &now
-	env.DeployCount++
-
-	if err := s.persistEnvironmentStateAndStartTask(ctx, env, deleteTaskID, func(target *model.Environment) {
-		target.Status = model.StatusFailed
-		target.ActiveTasks = nil
+	if err := s.acquireEnvironmentTask(ctx, env, model.StatusDeploying, model.ActiveTask{
+		TaskID: deleteTaskID, TaskType: model.TaskTypeRebuildDelete,
+		CountDeployment: true, FallbackStatus: model.StatusFailed,
 	}); err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to prepare and start rebuild delete task: %v", err)
+		if status.Code(err) == codes.FailedPrecondition {
+			s.discardInitEnvironmentTask(ctx, syncTaskID)
+		}
+		return nil, err
+	}
+	if err := s.startEnvironmentTask(ctx, env, deleteTaskID, model.StatusFailed); err != nil {
+		if status.Code(err) == codes.Internal {
+			s.discardInitEnvironmentTask(ctx, syncTaskID)
+		}
+		return nil, err
 	}
 
 	return &pb.RestartEnvironmentResponse{
 		TaskId:      deleteTaskID,
 		Environment: EnvironmentToProto(env),
 	}, nil
-}
-
-// SaveEnvironmentAsTemplate saves an environment as a reusable template.
-func (s *Service) SaveEnvironmentAsTemplate(
-	ctx context.Context,
-	req *pb.SaveEnvironmentAsTemplateRequest,
-) (*pb.SaveEnvironmentAsTemplateResponse, error) {
-	return &pb.SaveEnvironmentAsTemplateResponse{}, nil
-}
-
-// SetTemplateEnabled enables or disables an environment template.
-func (s *Service) SetTemplateEnabled(
-	ctx context.Context,
-	req *pb.SetTemplateEnabledRequest,
-) error {
-	return nil
 }
 
 // StopEnvironment stops a running environment by marking all component instances for removal
@@ -1372,7 +1367,7 @@ func (s *Service) StopEnvironment(
 	}
 
 	// 3. Check state constraint
-	if !env.CanStop() {
+	if !env.CanStop() || len(env.ActiveTasks) > 0 {
 		return nil, toGRPCError(ErrCannotStopState)
 	}
 
@@ -1387,9 +1382,8 @@ func (s *Service) StopEnvironment(
 
 	// 5. If no instances, just update status to undeployed and return
 	if len(allInstances) == 0 {
-		env.Status = model.StatusUndeployed
-		if err := s.envStore.Update(ctx, env); err != nil {
-			return nil, status.Errorf(codes.Internal, "failed to update environment: %v", err)
+		if err := s.acquireEnvironmentTask(ctx, env, model.StatusUndeployed, model.ActiveTask{}); err != nil {
+			return nil, err
 		}
 		return &pb.StopEnvironmentResponse{
 			Environment: EnvironmentToProto(env),
@@ -1411,19 +1405,17 @@ func (s *Service) StopEnvironment(
 	// Filter out instances that have no deployed resources to avoid sending delete with empty config.
 	var instancesToDelete []*model.ComponentInstance
 	for _, inst := range allInstances {
-		if shouldPrunePendingRemoveInstance(inst) {
+		if s.shouldPrunePendingRemove(ctx, inst) {
 			continue
 		}
 		instancesToDelete = append(instancesToDelete, inst)
 	}
 	deleteSteps := buildDeleteTaskSteps(instancesToDelete, allInstances)
-	taskVars := map[string]interface{}{
-		"environment_id": env.EnvironmentID,
-		"space_id":       env.SpaceID,
-	}
-	if space, _ := s.spaceStore.GetBySpaceID(ctx, env.SpaceID); space != nil && space.BkBizID != nil {
-		taskVars["bk_biz_id"] = fmt.Sprintf("%d", *space.BkBizID)
-	}
+	taskVars := withEnvironmentTaskMeta(
+		s.environmentTaskVars(ctx, env),
+		model.TaskTypeDelete,
+		model.StatusStopping,
+	)
 
 	taskName := fmt.Sprintf("stop-%s-delete", env.EnvironmentID)
 	deleteTaskID, err := createTaskViaClient(ctx, s.taskClient,
@@ -1438,15 +1430,14 @@ func (s *Service) StopEnvironment(
 	}
 
 	// 8. 先更新环境任务元数据，再启动 delete task，避免 stop 回调读到旧状态。
-	previousState := cloneEnvironmentState(env)
-	env.Status = model.StatusStopping
-	env.ActiveTasks = model.ActiveTaskSlice{
-		{TaskID: deleteTaskID, TaskType: model.TaskTypeDelete},
-	}
-	if err := s.persistEnvironmentStateAndStartTask(ctx, env, deleteTaskID, func(target *model.Environment) {
-		restoreEnvironmentState(target, previousState)
+	previousStatus := env.Status
+	if err := s.acquireEnvironmentTask(ctx, env, model.StatusStopping, model.ActiveTask{
+		TaskID: deleteTaskID, TaskType: model.TaskTypeDelete,
 	}); err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to prepare and start delete task: %v", err)
+		return nil, err
+	}
+	if err := s.startEnvironmentTask(ctx, env, deleteTaskID, previousStatus); err != nil {
+		return nil, err
 	}
 
 	return &pb.StopEnvironmentResponse{
@@ -1500,23 +1491,21 @@ func (s *Service) UnarchiveEnvironment(ctx context.Context, req *pb.UnarchiveEnv
 	}
 
 	// 5. 更新状态为 stopped 并清除归档信息
+	restored := *env
+	env = &restored
 	env.Status = model.StatusStopped
 	env.ArchivedAt = nil
 	env.ArchivedBy = ""
 
-	if err := s.envStore.Update(ctx, env); err != nil {
+	updated, err := s.envStore.UpdateArchiveStatus(ctx, env, model.StatusArchived)
+	if err != nil {
 		return status.Errorf(codes.Internal, "failed to unarchive environment: %v", err)
+	}
+	if !updated {
+		return toGRPCError(ErrCannotUnarchiveState)
 	}
 
 	return nil
-}
-
-// UpdateTemplate updates an environment template.
-func (s *Service) UpdateTemplate(
-	ctx context.Context,
-	req *pb.UpdateTemplateRequest,
-) (*pb.UpdateTemplateResponse, error) {
-	return &pb.UpdateTemplateResponse{}, nil
 }
 
 // ExportEnvironment exports an environment as declarative YAML manifest.
@@ -1533,6 +1522,10 @@ func (s *Service) ExportEnvironment(
 	}
 	if req.EnvironmentId == "" {
 		return nil, toGRPCError(ErrInvalidID)
+	}
+	version, err := resolveManifestVersion(req.GetManifestVersion())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	spaceBusinessID, err := s.resolveSpaceBusinessID(ctx, req.SpaceId)
@@ -1559,175 +1552,91 @@ func (s *Service) ExportEnvironment(
 		return nil, status.Errorf(codes.Internal, "failed to list component instances: %v", err)
 	}
 
-	manifest := buildManifestFromEnvironment(env, instances)
-	yamlText, err := MarshalManifest(manifest)
+	templateByID := make(map[string]*model.ComponentTemplate)
+	for _, instance := range instances {
+		if instance == nil || instance.IsPendingRemove() {
+			continue
+		}
+		if _, exists := templateByID[instance.TemplateID]; exists {
+			continue
+		}
+		template, templateErr := s.componentTemplateStore.GetByTemplateID(ctx, instance.TemplateID)
+		if templateErr != nil {
+			return nil, status.Errorf(codes.Internal, "failed to resolve component template: %v", templateErr)
+		}
+		if template == nil {
+			return nil, status.Errorf(codes.FailedPrecondition, "component template %s not found", instance.TemplateID)
+		}
+		templateByID[instance.TemplateID] = template
+	}
+	manifest, err := buildApplyExportManifest(env, instances, templateByID, version)
+	if errors.Is(err, errManifestLayerUndeclared) {
+		return nil, status.Errorf(codes.FailedPrecondition, "%v; export with manifestVersion=%s instead",
+			err, manifestVersion1)
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to build manifest: %v", err)
+	}
+	yamlText, err := MarshalApplyManifest(manifest)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to marshal manifest: %v", err)
 	}
 	return &pb.ExportEnvironmentResponse{YamlContent: yamlText}, nil
 }
 
-// ImportEnvironment creates a new environment from a YAML manifest.
-// ImportEnvironment creates a new environment from a YAML manifest.
-func (s *Service) ImportEnvironment(
+// ListLifecycleHookTemplates returns registered hook templates for a component type and optional hook event.
+func (s *Service) ListLifecycleHookTemplates(
 	ctx context.Context,
-	req *pb.ImportEnvironmentRequest,
-) (*pb.ImportEnvironmentResponse, error) {
-	if req == nil {
-		return nil, status.Error(codes.InvalidArgument, "request is nil")
-	}
-	if req.SpaceId == "" {
+	req *pb.ListLifecycleHookTemplatesRequest,
+) (*pb.ListLifecycleHookTemplatesResponse, error) {
+	if req.GetSpaceId() == "" {
 		return nil, toGRPCError(ErrSpaceRequired)
 	}
-	if strings.TrimSpace(req.YamlContent) == "" {
-		return nil, status.Error(codes.InvalidArgument, "yaml_content is required")
+	if strings.TrimSpace(req.GetComponentType()) == "" {
+		return nil, status.Errorf(codes.InvalidArgument, "componentType is required")
 	}
-	if s.componentTemplateStore == nil {
-		return nil, status.Error(codes.FailedPrecondition, "component template store is not configured")
-	}
-
-	manifest, err := ParseManifest(req.YamlContent)
-	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "manifest: %v", err)
-	}
-
-	if req.Name != "" {
-		manifest.Environment.Name = req.Name
-	}
-	if req.DisplayName != "" {
-		manifest.Environment.DisplayName = req.DisplayName
-	}
-
-	if manifest.Environment.DisplayName == "" {
-		manifest.Environment.DisplayName = manifest.Environment.Name
-	}
-
-	if !namePattern.MatchString(manifest.Environment.Name) {
-		return nil, toGRPCError(ErrInvalidName)
-	}
-
-	templateByRef, err := resolveTemplates(ctx, s.componentTemplateStore, manifest.Components)
-	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "template resolution: %v", err)
-	}
-
-	spaceBusinessID, err := s.resolveSpaceBusinessID(ctx, req.SpaceId)
-	if err != nil {
+	if _, err := s.resolveSpaceBusinessID(ctx, req.GetSpaceId()); err != nil {
 		return nil, err
 	}
-
-	exists, err := s.envStore.Exists(ctx, spaceBusinessID, manifest.Environment.Name)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to check environment existence: %v", err)
-	}
-	if exists {
-		return nil, toGRPCError(ErrEnvironmentExists)
-	}
-
-	createReq := manifestToCreateRequest(req.SpaceId, &manifest.Environment)
-	createResp, err := s.CreateEnvironment(ctx, createReq)
-	if err != nil {
-		return nil, err
-	}
-
-	envModel, err := s.envStore.GetByEnvironmentID(ctx, createResp.Environment.EnvironmentId)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to load created environment: %v", err)
-	}
-	if envModel == nil {
-		return nil, status.Errorf(codes.Internal, "created environment not found")
-	}
-
-	if len(manifest.Environment.Annotations) > 0 {
-		_, uerr := s.UpdateEnvironment(ctx, &pb.UpdateEnvironmentRequest{
-			SpaceId:       req.SpaceId,
-			EnvironmentId: createResp.Environment.EnvironmentId,
-			Annotations:   manifest.Environment.Annotations,
-		})
-		if uerr != nil {
-			s.rollbackImportedEnvironment(ctx, envModel)
-			return nil, uerr
+	templates := s.hookTemplateRegistry.ListForComponent(req.GetComponentType(), req.GetHookEvent())
+	out := make([]*pb.LifecycleHookTemplateItem, 0, len(templates))
+	for _, tpl := range templates {
+		inSt, err := mapToProtoStruct(hookTemplateInputToIface(tpl.InputSchema))
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "hook template %s input_schema: %v", tpl.Name, err)
 		}
+		defSt, err := mapToProtoStruct(hookTemplateInputToIface(tpl.DefaultBindings))
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "hook template %s default_bindings: %v", tpl.Name, err)
+		}
+		out = append(out, &pb.LifecycleHookTemplateItem{
+			Name:                tpl.Name,
+			DisplayName:         tpl.DisplayName,
+			ComponentType:       tpl.ComponentType,
+			SupportedEvents:     append([]string(nil), tpl.SupportedEvents...),
+			Implementation:      tpl.Implementation,
+			InputSchema:         inSt,
+			DefaultBindings:     defSt,
+			AllowUserEditFields: append([]string(nil), tpl.AllowUserEditFields...),
+			Version:             tpl.Version,
+		})
 	}
-
-	canvasSpecs, err := buildSaveCanvasRequest(manifest, templateByRef)
-	if err != nil {
-		s.rollbackImportedEnvironment(ctx, envModel)
-		return nil, status.Errorf(codes.InvalidArgument, "build canvas: %v", err)
-	}
-
-	saveResp, err := s.SaveCanvas(ctx, &pb.SaveCanvasRequest{
-		SpaceId:       req.SpaceId,
-		EnvironmentId: createResp.Environment.EnvironmentId,
-		Components:    canvasSpecs,
-	})
-	if err != nil {
-		s.rollbackImportedEnvironment(ctx, envModel)
-		return nil, err
-	}
-
-	if !saveCanvasFullySucceeded(saveResp, len(canvasSpecs)) {
-		s.rollbackImportedEnvironment(ctx, envModel)
-		return nil, status.Errorf(codes.Internal, "SaveCanvas did not complete successfully for all components")
-	}
-
-	finalEnv, err := s.envStore.GetByEnvironmentID(ctx, createResp.Environment.EnvironmentId)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to reload environment: %v", err)
-	}
-	if finalEnv == nil {
-		return nil, status.Errorf(codes.Internal, "environment missing after import")
-	}
-
-	return &pb.ImportEnvironmentResponse{
-		Environment: EnvironmentToProto(finalEnv),
-	}, nil
+	return &pb.ListLifecycleHookTemplatesResponse{Templates: out}, nil
 }
 
-func saveCanvasFullySucceeded(resp *pb.SaveCanvasResponse, expectedCreates int) bool {
-	if resp == nil {
-		return false
+func hookTemplateInputToIface(m map[string]any) map[string]interface{} {
+	if len(m) == 0 {
+		return nil
 	}
-	for _, r := range resp.Results {
-		if r != nil && !r.Success {
-			return false
-		}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return nil
 	}
-	if expectedCreates > 0 {
-		if resp.Summary == nil || resp.Summary.CreatedCount != int32(expectedCreates) {
-			return false
-		}
+	var out map[string]interface{}
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil
 	}
-	return true
-}
-
-// rollbackImportedEnvironment deletes component instances and the environment created during a failed import.
-func (s *Service) rollbackImportedEnvironment(ctx context.Context, env *model.Environment) {
-	if env == nil {
-		return
-	}
-	if s.componentInstanceStore != nil {
-		insts, _, err := s.componentInstanceStore.ListByEnvironment(ctx, env.ID, &componentStore.ListOptions{
-			Page:     1,
-			PageSize: 10000,
-		})
-		if err == nil {
-			deletedCount := 0
-			for _, inst := range insts {
-				if derr := s.componentInstanceStore.Delete(ctx, inst.ID); derr == nil {
-					deletedCount++
-				}
-			}
-			if deletedCount > 0 && s.spaceStore != nil {
-				_ = s.adjustSpaceComponentCountBySpaceID(ctx, env.SpaceID, -deletedCount)
-			}
-		}
-	}
-	if s.envStore != nil {
-		if err := s.envStore.Delete(ctx, env.ID); err == nil && s.spaceStore != nil {
-			_ = s.spaceStore.IncrementEnvironmentCountBySpaceID(ctx, env.SpaceID, -1)
-		}
-	}
+	return out
 }
 
 // ==================== 画布保存 ====================
@@ -1767,6 +1676,8 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 		return nil, toGRPCError(ErrCannotSaveCanvasLocked)
 	}
 
+	normalizeCanvasHooks(req.Components)
+
 	// Get user ID from context (fallback to "system" if not available)
 	userID := auth.GetOperator(ctx)
 
@@ -1779,11 +1690,22 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 		return nil, status.Errorf(codes.Internal, "failed to list components: %v", err)
 	}
 
+	backfillCanvasSpecComponentIDs(existing, req.Components)
+
 	// 4. Compute enhanced diff with detailed change information
 	enhancedDiff := computeEnhancedCanvasDiff(existing, req.Components)
 	diff := enhancedDiff.CanvasDiff
 
-	// 5. Validate templates and build type map
+	refToID := make(map[string]string)
+	existingByID := make(map[string]*model.ComponentInstance, len(existing))
+	for _, inst := range existing {
+		existingByID[inst.ComponentID] = inst
+		if name := canvasNameFromInstance(inst); name != "" {
+			refToID[name] = inst.ComponentID
+		}
+	}
+
+	// 5. 校验模板，已停止新建的模板仅放行存量实例。
 	templateTypes := make(map[string]string)
 	templateCache := make(map[string]*model.ComponentTemplate)
 	for _, spec := range req.Components {
@@ -1798,39 +1720,59 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 			if template == nil {
 				return nil, status.Errorf(codes.NotFound, "template %s not found", spec.TemplateId)
 			}
-			if template.Status != model.StatusPublished {
-				return nil, status.Errorf(codes.FailedPrecondition, "template %s is not published", spec.TemplateId)
+			// 其他非 published/deprecated 状态不可用；deprecated 由下方新建校验决定是否放行存量实例。
+			if template.Status != model.StatusPublished && template.Status != model.StatusDeprecated {
+				return nil, status.Errorf(codes.FailedPrecondition, "template %s is unavailable", spec.TemplateId)
 			}
 			templateTypes[spec.TemplateId] = template.ComponentType
 			templateCache[spec.TemplateId] = template
 		}
+		template := templateCache[spec.TemplateId]
+		if !template.AllowsNewInstance() && existingByID[spec.ComponentId] == nil {
+			return nil, status.Errorf(
+				codes.FailedPrecondition,
+				"template %s 已停止新建，请改用推荐替代方案: %s",
+				spec.TemplateId, template.Description,
+			)
+		}
 	}
 
-	// 6. Build and validate dependency graph
-	graph := buildCanvasGraph(req.Components, templateTypes)
-	dagResult := validateCanvasDAG(graph, s.depValidator)
+	// 6.0 展开配置集引用：JSON Schema 校验原始配置（引用表达式是字符串），依赖图、引用校验与插件校验使用展开后的配置；
+	// 草稿保存原始引用。
+	expandedSpecs, err := s.expandCanvasSpecs(ctx, spaceBusinessID, req.Components)
+	if err != nil {
+		return nil, err
+	}
+
+	// 6.1 组件级依赖图（显式依赖与配置引用合并）不得成环
+	dagResult := validateCanvasDAG(expandedSpecs, existingPolicies(existingByID))
 
 	// 6.2 Validate variable references in desired_config
-	refResult := validateCanvasReferences(req.Components, s.depValidator)
+	refResult := validateCanvasReferences(expandedSpecs, s.depValidator)
 	dagResult.Merge(refResult)
 
 	// 6.3 Validate component_ref uniqueness
 	refUniqueResult := validateCanvasComponentRefs(req.Components)
 	dagResult.Merge(refUniqueResult)
 
-	// 6.4 Build existing component indexes
-	refToID := make(map[string]string)
-	existingByID := make(map[string]*model.ComponentInstance, len(existing))
-	for _, inst := range existing {
-		existingByID[inst.ComponentID] = inst
-		if name := canvasNamespaceFromInstance(inst); name != "" {
-			refToID[name] = inst.ComponentID
-		}
-	}
-
 	// 6.5 Validate input configs against template schemas (concurrent)
 	configResult := validateCanvasInputConfigs(req.Components, templateCache, existingByID)
 	dagResult.Merge(configResult)
+	dagResult.Merge(s.validateCanvasApplications(ctx, expandedSpecs, templateCache, existingByID))
+
+	hookResult := validateCanvasHooks(req.Components, templateTypes, s.hookTemplateRegistry)
+	dagResult.Merge(hookResult)
+
+	// 6.6 Validate variable references in hook inputConfig values.
+	// Hooks can reference upstream deps and (for non-beforeCreate events) the host component itself.
+	hookRefResult := validateCanvasHookReferences(req.Components, s.depValidator)
+	dagResult.Merge(hookRefResult)
+
+	// 6.7 校验展开配置集后的组件参数与 Hook 中的 .__env 引用
+	envHasNumbering := env.RequestedNumberCount != nil && *env.RequestedNumberCount > 0
+	if err := validateCanvasEnvNumbering(expandedSpecs, envHasNumbering); err != nil {
+		return nil, err
+	}
 
 	if !dagResult.IsValid {
 		errMsgs := make([]string, 0, len(dagResult.Errors))
@@ -1844,6 +1786,28 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 		return nil, err
 	}
 
+	// 7. 预校验并缓存所有 Creates 和 Updates 的自定义属性；任一非法则整个 RPC 失败。
+	// 使用指针为 key 避免重复转换，且 nil spec.CustomAttributes 不写入 map（表示字段缺失）。
+	customAttrsCache := make(map[*pb.CanvasComponentSpec]model.JSON)
+	for _, spec := range slices.Concat(diff.Creates, diff.Updates) {
+		if spec.CustomAttributes == nil {
+			continue
+		}
+		attrs, err := component.CustomAttributesFromProto(spec.CustomAttributes)
+		if err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "组件 [%s] 自定义属性校验失败: %v", spec.Name, err)
+		}
+		customAttrsCache[spec] = attrs
+	}
+
+	// 7.1 解析环境引用实例绑定的空间级组件；已部署的引用实例不允许改绑。
+	referenceSources, err := s.resolveCanvasReferenceSources(
+		ctx, spaceBusinessID, slices.Concat(diff.Creates, diff.Updates), templateTypes, existingByID,
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	// 8. Execute changes as drafts (without transaction for now)
 	resultBuilder := NewCanvasSaveResultBuilder()
 	newComponentIDs := make(map[string]string) // tempRef -> newComponentID
@@ -1851,8 +1815,8 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 
 	// 8.1 Create new components as pending add (draft)
 	for _, spec := range diff.Creates {
-		componentID := generateComponentID()
-		namespace := canvasNamespaceFromSpec(spec)
+		componentID := idgen.ComponentID()
+		namespace := canvasNameFromSpec(spec)
 		newComponentIDs[namespace] = componentID
 
 		desiredConfig, _ := specToInputConfig(spec)
@@ -1866,21 +1830,23 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 		}
 
 		instance := &model.ComponentInstance{
-			ComponentID:     componentID,
-			SpaceID:         spaceBusinessID,
-			EnvironmentID:   &env.ID,
-			TemplateID:      spec.TemplateId,
-			TemplateVersion: "latest",
-			Name:            spec.Name,
-			DisplayName:     spec.DisplayName,
-			Description:     spec.Description,
-			InstanceType:    resolveInstanceType(spec.InstanceType),
-			Category:        "",
-			Provider:        spec.Provider,
-			ComponentType:   templateTypes[spec.TemplateId],
+			ComponentID:       componentID,
+			SpaceID:           spaceBusinessID,
+			EnvironmentID:     &env.ID,
+			TemplateID:        spec.TemplateId,
+			TemplateVersion:   "latest",
+			Name:              spec.Name,
+			DisplayName:       spec.DisplayName,
+			Description:       spec.Description,
+			InstanceType:      resolveInstanceType(spec.InstanceType),
+			SourceComponentID: referenceSources[spec],
+			Category:          "",
+			Provider:          spec.Provider,
+			ComponentType:     templateTypes[spec.TemplateId],
 			// Draft: write to desired_config, not input_config
 			InputConfig:       nil, // No deployed config yet
 			DesiredConfig:     desiredConfig,
+			CustomAttributes:  customAttrsCache[spec], // nil when spec omits the field
 			HasPendingChanges: true,
 			PendingChangeType: model.PendingChangeTypeAdd,
 			LastEditedAt:      &now,
@@ -1929,6 +1895,10 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 			resultBuilder.AddUpdate(spec.ComponentId, spec.Name, false, configErr.Error())
 			continue
 		}
+		if desiredConfig, configErr = carryOverPolicies(desiredConfig, instance.GetEffectiveConfig()); configErr != nil {
+			resultBuilder.AddUpdate(spec.ComponentId, spec.Name, false, configErr.Error())
+			continue
+		}
 		if instance.GetCreateCommitted() {
 			template := templateCache[spec.TemplateId]
 			schema, err := componentconfig.ResolveInputSchema(template, spec.InstanceType, true)
@@ -1936,11 +1906,21 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 				return nil, status.Errorf(codes.InvalidArgument, "组件 [%s] update_schema 解析失败: %v", instance.Name, err)
 			}
 			if schema == nil {
-				if hasConfigChanged(instance.GetEffectiveConfig(), desiredConfig) {
+				changed, err := componentconfig.HasResourceConfigChanged(instance.GetEffectiveConfig(), desiredConfig)
+				if err != nil {
+					return nil, status.Errorf(codes.InvalidArgument, "组件 [%s] 输入配置解析失败: %v", instance.Name, err)
+				}
+				if changed {
 					return nil, status.Errorf(codes.FailedPrecondition, "组件 [%s] 当前实例已成功部署，不支持编辑配置或者修改依赖", instance.Name)
 				}
-			} else if spec.InputConfig != nil {
-				merged, err := componentconfig.MergeSchemaFields(instance.GetEffectiveConfig(), spec.InputConfig.AsMap(), schema)
+			} else {
+				desiredConfigMap, err := componentconfig.DecodeObject(desiredConfig)
+				if err != nil {
+					return nil, status.Errorf(codes.InvalidArgument, "组件 [%s] 输入配置解析失败: %v", instance.Name, err)
+				}
+				merged, err := componentconfig.MergeSchemaFieldsReplacingLifecycleHooks(
+					instance.GetEffectiveConfig(), desiredConfigMap, schema,
+				)
 				if err != nil {
 					return nil, status.Errorf(codes.InvalidArgument, "组件 [%s] 输入配置解析失败: %v", instance.Name, err)
 				}
@@ -1966,28 +1946,38 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 		if spec.InstanceType != "" {
 			instance.InstanceType = resolveInstanceType(spec.InstanceType)
 		}
-
-		// Draft: write config to desired_config, not input_config
-		if configErr == nil {
-			instance.DesiredConfig = desiredConfig
-			// Check if config actually changed compared to input_config
-			if hasConfigChanged(instance.InputConfig, desiredConfig) {
-				instance.HasPendingChanges = true
-				if len(instance.InputConfig) > 0 {
-					instance.PendingChangeType = model.PendingChangeTypeConfigUpdate
-				} else {
-					instance.PendingChangeType = model.PendingChangeTypeAdd
-				}
-				instance.LastEditedAt = &now
-				instance.LastEditedBy = userID
-			} else if restoringPendingRemove {
-				instance.DesiredConfig = nil
-				instance.LastEditedAt = &now
-				instance.LastEditedBy = userID
-			}
+		if sourceID, ok := referenceSources[spec]; ok {
+			instance.SourceComponentID = sourceID
 		}
 
-		if depsBytes, err := specToModelDeps(spec, refToID); err == nil {
+		// Draft: write config to desired_config, not input_config
+		if hasConfigChanged(instance.DesiredConfig, desiredConfig) {
+			instance.SpecVersion++
+		}
+		instance.DesiredConfig = desiredConfig
+		// Check if config actually changed compared to input_config
+		if hasConfigChanged(instance.InputConfig, desiredConfig) {
+			instance.HasPendingChanges = true
+			if len(instance.InputConfig) > 0 {
+				instance.PendingChangeType = model.PendingChangeTypeConfigUpdate
+			} else {
+				instance.PendingChangeType = model.PendingChangeTypeAdd
+			}
+			instance.LastEditedAt = &now
+			instance.LastEditedBy = userID
+		} else if restoringPendingRemove {
+			instance.DesiredConfig = nil
+			instance.LastEditedAt = &now
+			instance.LastEditedBy = userID
+		}
+
+		// 8.2a 写入自定义属性：spec 携带字段（含空对象）则覆写；省略（nil）则不赋值，
+		// 避免把 nil 写入 db.Save 全行写时将列打为 NULL。
+		if spec.CustomAttributes != nil {
+			instance.CustomAttributes = customAttrsCache[spec]
+		}
+
+		if depsBytes, err := marshalCanvasDependencies(spec, instance.Dependencies, refToID); err == nil {
 			instance.Dependencies = depsBytes
 		}
 
@@ -2002,16 +1992,16 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 	for _, inst := range diff.Deletes {
 		// Skip if already marked for removal
 		if inst.IsPendingRemove() {
-			resultBuilder.AddDelete(inst.ComponentID, canvasNamespaceFromInstance(inst), inst.Name, true, "")
+			resultBuilder.AddDelete(inst.ComponentID, canvasNameFromInstance(inst), inst.Name, true, "")
 			continue
 		}
 
 		// Mark for removal instead of deleting
 		if err := s.componentInstanceStore.MarkForRemoval(ctx, inst.ID, userID); err != nil {
-			resultBuilder.AddDelete(inst.ComponentID, canvasNamespaceFromInstance(inst), inst.Name, false, err.Error())
+			resultBuilder.AddDelete(inst.ComponentID, canvasNameFromInstance(inst), inst.Name, false, err.Error())
 			continue
 		}
-		resultBuilder.AddDelete(inst.ComponentID, canvasNamespaceFromInstance(inst), inst.Name, true, "")
+		resultBuilder.AddDelete(inst.ComponentID, canvasNameFromInstance(inst), inst.Name, true, "")
 	}
 
 	// 8.3.1 Components previously marked for removal but now resubmitted unchanged
@@ -2038,8 +2028,8 @@ func (s *Service) SaveCanvas(ctx context.Context, req *pb.SaveCanvasRequest) (*p
 			continue
 		}
 
-		componentID := newComponentIDs[canvasNamespaceFromSpec(spec)]
-		depsBytes, err := specToModelDeps(spec, refToID)
+		componentID := newComponentIDs[canvasNameFromSpec(spec)]
+		depsBytes, err := marshalCanvasDependencies(spec, nil, refToID)
 		if err != nil {
 			continue
 		}
@@ -2113,7 +2103,11 @@ func validateCommittedCanvasUpdates(
 			return status.Errorf(codes.InvalidArgument, "组件 [%s] update_schema 解析失败: %v", instance.Name, err)
 		}
 		if schema == nil {
-			if hasConfigChanged(instance.GetEffectiveConfig(), desiredConfig) {
+			changed, err := componentconfig.HasResourceConfigChanged(instance.GetEffectiveConfig(), desiredConfig)
+			if err != nil {
+				return status.Errorf(codes.InvalidArgument, "组件 [%s] 输入配置解析失败: %v", instance.Name, err)
+			}
+			if changed {
 				return status.Errorf(codes.FailedPrecondition, "组件 [%s] 当前实例已成功部署，不支持编辑配置或者修改依赖", instance.Name)
 			}
 		}
@@ -2127,12 +2121,6 @@ func validateCommittedCanvasUpdates(
 	}
 
 	return nil
-}
-
-// generateComponentID generates a unique component ID.
-// Format: cmp-{8 random base36 chars}, e.g., cmp-j4w6r1cd
-func generateComponentID() string {
-	return idgen.ComponentID()
 }
 
 // resolveInstanceType returns the instance_type to use for a component.

@@ -24,7 +24,14 @@ func TestEnvironment_Create_List(t testctx.T) {
 
 	createResp, err := client.Environment.Create(ctx, spaceID, fixtures.NewEnvironmentPayload())
 	require.NoError(t, err)
-	require.NotNil(t, createResp.JSON)
+	// 默认可选设置直接创建未部署的环境，供向导跳转详情。
+	envID := getString(t, getMap(t, createResp.JSON, "environment"), "environmentId")
+	t.Cleanup(func() {
+		_, _ = client.Environment.DeleteWithForce(ctx, spaceID, envID, true)
+	})
+	detail, err := client.Environment.Get(ctx, spaceID, envID)
+	require.NoError(t, err)
+	require.Equal(t, "undeployed", getString(t, getMap(t, detail.JSON, "environment"), "status"))
 
 	listResp, err := client.Environment.List(ctx, spaceID)
 	require.NoError(t, err)

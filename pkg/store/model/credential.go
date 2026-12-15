@@ -3,6 +3,12 @@ package model
 
 import "time"
 
+// Built-in credential type codes (credential_types.code).
+const (
+	CredTypeGeneric = "generic"
+	CredTypeRainbow = "rainbow"
+)
+
 // CredentialScope 凭证使用范围
 type CredentialScope struct {
 	Type           string      `gorm:"size:32;default:'space'" json:"type"` // space, environment
@@ -41,9 +47,11 @@ type Credential struct {
 	// Description describes the credential
 	Description string `gorm:"type:text" json:"description,omitempty"`
 
-	// Type is the credential type code
+	// Type is the credential type code; logically references credential_types.code (CredentialType.Code).
+	// Immutable after creation (enforced in CredentialStore.Update).
 	Type string `gorm:"size:64;index;not null" json:"type"`
-	// Provider indicates the credential provider
+	// Provider is denormalized from credential_types.provider at create time for list/filter; not user-supplied.
+	// Immutable after creation (enforced in CredentialStore.Update).
 	Provider string `gorm:"size:64;index" json:"provider,omitempty"`
 
 	// Status indicates if the credential is usable
@@ -99,13 +107,15 @@ func (c *Credential) NeedsRotation() bool {
 type CredentialType struct {
 	BaseModel
 
-	// Code is the unique identifier
+	// Code is the unique type identifier; referenced by credentials.type (Credential.Type).
+	// Immutable after creation (enforced in CredentialTypeStore.Update).
 	Code string `gorm:"size:64;uniqueIndex;not null" json:"code"`
 	// Name is the display name
 	Name string `gorm:"size:128;not null" json:"name"`
 	// Description describes the credential type
 	Description string `gorm:"type:text" json:"description,omitempty"`
-	// Provider indicates the provider
+	// Provider is the cloud vendor / platform tag; copied to credentials.provider when a credential is created.
+	// Immutable after creation (enforced in CredentialTypeStore.Update).
 	Provider string `gorm:"size:64;index" json:"provider,omitempty"`
 
 	// Schema defines the credential fields (JSON Schema)

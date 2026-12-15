@@ -143,6 +143,10 @@ var _ = Describe("space", Label("service:space"), func() {
 			TestSpace_List_FilterByDisabled(t)
 		})
 
+		It("支持按名称等值筛选", func(ctx SpecContext) {
+			TestSpace_List_FilterByName(t)
+		})
+
 		It("支持组合筛选", func(ctx SpecContext) {
 			TestSpace_List_CombinedFilters(t)
 		})
@@ -313,6 +317,60 @@ var _ = Describe("space", Label("service:space"), func() {
 
 		It("零增量检查保持允许", func(ctx SpecContext) {
 			TestSpace_CheckQuota_ZeroIncrement(t)
+		})
+	})
+
+	When("管理空间 BCS 容器项目", Label("feature:bcs-project"), func() {
+		It("缺 bkBizId 时拒绝授权列表", func(ctx SpecContext) {
+			TestSpace_ListAuthorizedBcsProjects_MissingBkBizId(t)
+		})
+
+		It("授权列表按业务过滤", func(ctx SpecContext) {
+			TestSpace_ListAuthorizedBcsProjects_FilterByBiz(t)
+		})
+
+		It("创建空间时不指定 BCS", func(ctx SpecContext) {
+			TestSpace_Create_OmitBcsProject(t)
+		})
+
+		It("创建空间时绑定已有 BCS 项目", func(ctx SpecContext) {
+			TestSpace_Create_BindExisting(t)
+		})
+
+		It("新建 BCS 标识占用时拒绝且空间不落库", func(ctx SpecContext) {
+			TestSpace_Create_OccupiedProjectCodeRejected(t)
+		}, SpecTimeout(20*time.Second))
+
+		It("新建 BCS 后绑定业务并同步 IAM", func(ctx SpecContext) {
+			TestSpace_Create_NewBcsProject_UpdateProjectAndIAM(t)
+		}, SpecTimeout(30*time.Second))
+
+		It("UpdateProject 失败仍返回空间", func(ctx SpecContext) {
+			TestSpace_Create_UpdateProjectFailStillReturnsSpace(t)
+		}, SpecTimeout(20*time.Second))
+
+		It("IAM 失败仍返回空间", func(ctx SpecContext) {
+			TestSpace_Create_IAMFailStillReturnsSpace(t)
+		}, SpecTimeout(20*time.Second))
+
+		It("加空间管理员后同步 IAM 用户组", func(ctx SpecContext) {
+			TestSpace_AddMember_SyncsIAMUserGroup(t)
+		}, SpecTimeout(30*time.Second))
+
+		It("环境引用或不指定 BCS，更新无法改引用", func(ctx SpecContext) {
+			TestEnvironment_BcsProjectRefAndUpdateRejected(t)
+		})
+	})
+
+	When("经蓝鲸网关透传用户凭证", func() {
+		It("Cookie 登录忽略伪造透传头", func(ctx SpecContext) {
+			TestSpace_SearchBkcc_CookieIgnoresForgedPassthrough(t)
+		})
+	})
+
+	When("托管用户 access_token", Label("story:139574130-user-access-token"), func() {
+		It("Cookie 登录后换取并托管用户令牌，Bearer 请求不触发", func(ctx SpecContext) {
+			TestUserToken_CookieLoginExchangesAccessToken(t)
 		})
 	})
 

@@ -244,6 +244,12 @@ service PluginResourceService {
       get: "/api/v1/plugin-resources/zones"
     };
   }
+  // 查询业务下可用云账号列表（用于组件创建时选择云账号）
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/accounts"
+    };
+  }
   // 查询 CMDB 事业群列表
   rpc ListBusinessGroups(ListBusinessGroupsRequest) returns (ListBusinessGroupsResponse) {
     option (google.api.http) = {
@@ -296,6 +302,28 @@ service PluginResourceService {
   rpc ListCommonISPs(ListCommonISPsRequest) returns (ListCommonISPsResponse) {
     option (google.api.http) = {
       get: "/api/v1/plugin-resources/common/isps"
+    };
+  }
+  // 查询 Tcaplus 表结构 branch 目录列表。
+  // 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：携带 credentialId 时由 gateway 先校验空间读权限。
+  rpc ListTcaplusSchemaBranches(ListTcaplusSchemaBranchesRequest) returns (ListTcaplusSchemaNodesResponse);
+  // 查询 Tcaplus 表结构 version 目录列表，调用约束同 ListTcaplusSchemaBranches。
+  rpc ListTcaplusSchemaVersions(ListTcaplusSchemaVersionsRequest) returns (ListTcaplusSchemaNodesResponse);
+  // 查询 Tcaplus 表结构 artifact 文件列表，调用约束同 ListTcaplusSchemaBranches。
+  rpc ListTcaplusSchemaArtifacts(ListTcaplusSchemaArtifactsRequest) returns (ListTcaplusSchemaNodesResponse);
+  // 查询 Tcaplus OMS Set（集群）列表，用于 set_id 下拉选择。
+  // 仅供 gateway 表单下拉内部调用（不暴露 HTTP 路由）：由 gateway 先校验空间读权限，再按请求中的空间级凭证访问 OMS。
+  rpc ListTcaplusSets(ListTcaplusSetsRequest) returns (ListTcaplusSetsResponse);
+  // 查询标准运维(bksops)业务下的流程模板列表，用于 bksops-hook 模板下拉
+  rpc ListBkSopsTemplates(ListBkSopsTemplatesRequest) returns (ListBkSopsTemplatesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/bksops/templates"
+    };
+  }
+  // 查询标准运维(bksops)模板的自定义全局变量，用于 bksops-hook 常量表单渲染
+  rpc GetBkSopsTemplateInfo(GetBkSopsTemplateInfoRequest) returns (GetBkSopsTemplateInfoResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plugin-resources/bksops/template-info"
     };
   }
 }
@@ -982,7 +1010,9 @@ message ComponentStatusInfo {
 // ==================== 插件资源查询 请求与响应 ====================
 
 // ListRegionsRequest 查询云区域列表请求
-message ListRegionsRequest {}
+message ListRegionsRequest {
+  string vendor = 1;                              // 云厂商（可选，默认使用配置 vendor）
+}
 
 // CloudRegion 云区域信息
 message CloudRegion {
@@ -1052,6 +1082,26 @@ message CloudZone {
 message ListZonesResponse {
   repeated CloudZone zones = 1;
   int32 total = 2;
+}
+
+// ListAccountsRequest 查询业务下云账号列表请求
+message ListAccountsRequest {
+  int64 bkBizId = 1;                              // 蓝鲸业务 ID（必填）
+  string vendor = 2;                              // 云厂商过滤（可选，如 tcloud；由调用方按组件类型指定）
+}
+
+// CloudAccount 云账号信息
+message CloudAccount {
+  string accountId = 1;                           // 账号 ID
+  string name = 2;                                // 账号名称
+  string vendor = 3;                              // 云厂商
+  string memo = 4;                                // 账号备注
+}
+
+// ListAccountsResponse 查询云账号列表响应
+message ListAccountsResponse {
+  repeated CloudAccount accounts = 1;             // 账号列表
+  int32 total = 2;                                // 总数
 }
 
 // ==================== CMDB: 事业群（BG） ====================
@@ -1295,4 +1345,127 @@ message CommonISP {
 message ListCommonISPsResponse {
   repeated CommonISP isps = 1;                    // 运营商列表
   int32 total = 2;                                // 总数
+}
+
+// ==================== Tcaplus 表结构来源 ====================
+
+// ListTcaplusSchemaBranchesRequest 查询 Tcaplus branch 目录请求。
+message ListTcaplusSchemaBranchesRequest {
+  int64 bkBizId = 1;                              // 蓝鲸业务 ID，对应 /tcaplus/{bk_biz_id}
+  int64 pageNumber = 2;                           // BKRepo 页码，默认由服务端设置
+  int64 pageSize = 3;                             // BKRepo 每页数量，默认由服务端设置
+  string spaceId = 4;                            // 空间 ID，credentialId 非空时必填
+  string credentialId = 5;                       // 空间级 generic 凭证 ID，为空时使用平台默认仓库
+  string project = 6;                            // 业务 bkrepo 项目，与 credentialId 同时填写
+  string repo = 7;                               // 业务 bkrepo 仓库，与 credentialId 同时填写
+}
+
+// ListTcaplusSchemaVersionsRequest 查询 Tcaplus version 目录请求。
+message ListTcaplusSchemaVersionsRequest {
+  int64 bkBizId = 1;                              // 蓝鲸业务 ID
+  string branch = 2;                              // 业务分支目录
+  int64 pageNumber = 3;                           // BKRepo 页码，默认由服务端设置
+  int64 pageSize = 4;                             // BKRepo 每页数量，默认由服务端设置
+  string spaceId = 5;                            // 空间 ID，credentialId 非空时必填
+  string credentialId = 6;                       // 空间级 generic 凭证 ID，为空时使用平台默认仓库
+  string project = 7;                            // 业务 bkrepo 项目，与 credentialId 同时填写
+  string repo = 8;                               // 业务 bkrepo 仓库，与 credentialId 同时填写
+}
+
+// ListTcaplusSchemaArtifactsRequest 查询 Tcaplus artifact 文件请求。
+message ListTcaplusSchemaArtifactsRequest {
+  int64 bkBizId = 1;                              // 蓝鲸业务 ID
+  string branch = 2;                              // 业务分支目录
+  string version = 3;                             // 版本目录
+  int64 pageNumber = 4;                           // BKRepo 页码，默认由服务端设置
+  int64 pageSize = 5;                             // BKRepo 每页数量，默认由服务端设置
+  string spaceId = 6;                            // 空间 ID，credentialId 非空时必填
+  string credentialId = 7;                       // 空间级 generic 凭证 ID，为空时使用平台默认仓库
+  string project = 8;                            // 业务 bkrepo 项目，与 credentialId 同时填写
+  string repo = 9;                               // 业务 bkrepo 仓库，与 credentialId 同时填写
+}
+
+// TcaplusSchemaNode 是对表单下拉暴露的 BKRepo 节点字段。
+message TcaplusSchemaNode {
+  string name = 1;                                // 节点名称
+  bool folder = 2;                                // 是否目录
+  string lastModifiedDate = 3;                    // 最近修改时间
+  string lastModifiedBy = 4;                      // 最近修改人
+  int64 size = 5;                                 // 文件大小
+  string sha256 = 6;                              // 文件 sha256
+}
+
+// ListTcaplusSchemaNodesResponse 查询 Tcaplus 表结构节点分页响应。
+message ListTcaplusSchemaNodesResponse {
+  repeated TcaplusSchemaNode nodes = 1;           // 节点列表
+  int64 pageNumber = 2;                           // 当前页码
+  int64 pageSize = 3;                             // 每页数量
+  int64 total = 4;                                // BKRepo 原始总数
+}
+
+// ==================== Tcaplus OMS 集群 ====================
+
+// ListTcaplusSetsRequest 查询 Tcaplus OMS Set 列表请求。
+message ListTcaplusSetsRequest {
+  int64 appId = 1;                                // Tcaplus App ID（项目 ID）
+  string spaceId = 2;                             // 空间 ID，凭证所属空间
+  string credentialId = 3;                        // 空间级 generic 凭证 ID：key 为 OMS SecretId，value 为 SecretKey
+}
+
+// TcaplusSet 是 OMS Set（集群）摘要。
+message TcaplusSet {
+  int64 setId = 1;                                // 集群 ID
+  string setName = 2;                             // 集群名称
+}
+
+// ListTcaplusSetsResponse 查询 Tcaplus OMS Set 列表响应。
+message ListTcaplusSetsResponse {
+  repeated TcaplusSet sets = 1;                   // 集群列表
+}
+
+// ==================== 标准运维(bksops) ====================
+
+// ListBkSopsTemplatesRequest 查询 bksops 业务模板列表请求
+message ListBkSopsTemplatesRequest {
+  string bkBizId = 1;                             // 业务 ID（必填）
+  string templateSource = 2;                      // 模板来源: business(默认)/common
+  string scope = 3;                               // 检索作用域: cmdb_biz(默认)/project
+  string operator = 4;                            // 操作人 bk_username（必填，用于网关鉴权）
+}
+
+// BkSopsTemplate 标准运维流程模板摘要
+message BkSopsTemplate {
+  int64 id = 1;                                   // 模板 ID
+  string name = 2;                                // 模板名称
+  int64 bkBizId = 3;                              // 业务 ID
+  string bkBizName = 4;                           // 业务名称
+  string creator = 5;                             // 创建人
+  string editor = 6;                              // 最后修改人
+}
+
+// ListBkSopsTemplatesResponse 查询 bksops 业务模板列表响应
+message ListBkSopsTemplatesResponse {
+  repeated BkSopsTemplate templates = 1;          // 模板列表
+}
+
+// GetBkSopsTemplateInfoRequest 查询 bksops 模板全局变量请求
+message GetBkSopsTemplateInfoRequest {
+  string bkBizId = 1;                             // 业务 ID（必填）
+  string templateId = 2;                          // 模板 ID（必填）
+  string operator = 3;                            // 操作人 bk_username（必填，用于网关鉴权）
+}
+
+// BkSopsConstant 标准运维模板自定义全局变量
+message BkSopsConstant {
+  string key = 1;                                 // 变量 KEY
+  string name = 2;                                // 变量名称
+  int32 index = 3;                                // 显示顺序
+  string desc = 4;                                // 变量说明
+  string sourceType = 5;                          // 变量来源: custom/component_inputs/component_outputs
+  string customType = 6;                          // 自定义类型: input/textarea/datetime/int
+}
+
+// GetBkSopsTemplateInfoResponse 查询 bksops 模板全局变量响应
+message GetBkSopsTemplateInfoResponse {
+  repeated BkSopsConstant constants = 1;          // 自定义全局变量列表
 }

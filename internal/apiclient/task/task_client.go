@@ -27,6 +27,7 @@ type CancelTaskRequest struct {
 type CreateTaskRequest struct {
 	Description *string `json:"description,omitempty"`
 	Name        *string `json:"name,omitempty"`
+	Ordering    *int    `json:"ordering,omitempty"`
 	Priority    *string `json:"priority,omitempty"`
 
 	// RetryConfig RetryConfig 任务级重试配置
@@ -259,9 +260,13 @@ type TaskStep struct {
 //
 //	自动填充完整信息
 type TaskStepSpec struct {
-	ActionType     *string                 `json:"actionType,omitempty"`
-	OverrideParams *map[string]interface{} `json:"overrideParams,omitempty"`
-	ResourceId     *string                 `json:"resourceId,omitempty"`
+	ActionParams        *map[string]interface{} `json:"actionParams,omitempty"`
+	ActionType          *string                 `json:"actionType,omitempty"`
+	ExpectedAction      *string                 `json:"expectedAction,omitempty"`
+	ExpectedSpecVersion *string                 `json:"expectedSpecVersion,omitempty"`
+	Operation           *string                 `json:"operation,omitempty"`
+	OverrideParams      *map[string]interface{} `json:"overrideParams,omitempty"`
+	ResourceId          *string                 `json:"resourceId,omitempty"`
 
 	// RetryConfig StepRetryConfig 单步重试上限与已重试次数
 	RetryConfig    *StepRetryConfig `json:"retryConfig,omitempty"`
@@ -278,6 +283,7 @@ type TaskTrigger struct {
 
 // TaskServiceListTasksParams defines parameters for TaskServiceListTasks.
 type TaskServiceListTasksParams struct {
+	SpaceId       *string    `form:"spaceId,omitempty" json:"spaceId,omitempty"`
 	EnvironmentId *string    `form:"environmentId,omitempty" json:"environmentId,omitempty"`
 	Type          *string    `form:"type,omitempty" json:"type,omitempty"`
 	Status        *string    `form:"status,omitempty" json:"status,omitempty"`
@@ -680,6 +686,22 @@ func NewTaskServiceListTasksRequest(server string, params *TaskServiceListTasksP
 
 	if params != nil {
 		queryValues := queryURL.Query()
+
+		if params.SpaceId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "spaceId", *params.SpaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
 
 		if params.EnvironmentId != nil {
 

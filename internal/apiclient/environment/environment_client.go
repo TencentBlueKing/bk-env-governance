@@ -23,18 +23,75 @@ type ActiveTask struct {
 	TaskType *string `json:"taskType,omitempty"`
 }
 
+// ApplyEnvironmentDiff defines model for ApplyEnvironmentDiff.
+type ApplyEnvironmentDiff struct {
+	Create    *[]ApplyEnvironmentDiffItem `json:"create,omitempty"`
+	Delete    *[]ApplyEnvironmentDiffItem `json:"delete,omitempty"`
+	Unchanged *[]ApplyEnvironmentDiffItem `json:"unchanged,omitempty"`
+	Update    *[]ApplyEnvironmentDiffItem `json:"update,omitempty"`
+}
+
+// ApplyEnvironmentDiffItem defines model for ApplyEnvironmentDiffItem.
+type ApplyEnvironmentDiffItem struct {
+	ChangedBlocks *[]string `json:"changedBlocks,omitempty"`
+	Name          *string   `json:"name,omitempty"`
+	Pending       *bool     `json:"pending,omitempty"`
+}
+
+// ApplyEnvironmentRequest 声明式应用环境请求
+type ApplyEnvironmentRequest struct {
+	Deploy      *bool   `json:"deploy,omitempty"`
+	DryRun      *bool   `json:"dryRun,omitempty"`
+	SpaceId     *string `json:"spaceId,omitempty"`
+	YamlContent *string `json:"yamlContent,omitempty"`
+}
+
+// ApplyEnvironmentResponse 声明式应用环境响应
+type ApplyEnvironmentResponse struct {
+	DeleteTaskId                  *string                  `json:"deleteTaskId,omitempty"`
+	Diff                          *ApplyEnvironmentDiff    `json:"diff,omitempty"`
+	DryRun                        *bool                    `json:"dryRun,omitempty"`
+	EnvironmentId                 *string                  `json:"environmentId,omitempty"`
+	EnvironmentMetadataWillUpdate *bool                    `json:"environmentMetadataWillUpdate,omitempty"`
+	EnvironmentName               *string                  `json:"environmentName,omitempty"`
+	Summary                       *ApplyEnvironmentSummary `json:"summary,omitempty"`
+	TaskId                        *string                  `json:"taskId,omitempty"`
+}
+
+// ApplyEnvironmentSummary defines model for ApplyEnvironmentSummary.
+type ApplyEnvironmentSummary struct {
+	Create                        *int32 `json:"create,omitempty"`
+	Delete                        *int32 `json:"delete,omitempty"`
+	EnvironmentMetadataWillUpdate *bool  `json:"environmentMetadataWillUpdate,omitempty"`
+	Unchanged                     *int32 `json:"unchanged,omitempty"`
+	Update                        *int32 `json:"update,omitempty"`
+}
+
+// BcsProject 空间已关联的 BCS 容器项目
+type BcsProject struct {
+	ProjectCode *string `json:"projectCode,omitempty"`
+	ProjectName *string `json:"projectName,omitempty"`
+}
+
+// BcsProjectRef 环境对空间已挂 BCS 容器项目的引用
+type BcsProjectRef struct {
+	ProjectCode *string `json:"projectCode,omitempty"`
+}
+
 // CanvasComponentSpec 画布组件规格（用于提交）
 type CanvasComponentSpec struct {
-	ComponentId  *string                 `json:"componentId,omitempty"`
-	ComponentRef *string                 `json:"componentRef,omitempty"`
-	Dependencies *[]CanvasDependency     `json:"dependencies,omitempty"`
-	Description  *string                 `json:"description,omitempty"`
-	DisplayName  *string                 `json:"displayName,omitempty"`
-	InputConfig  *map[string]interface{} `json:"inputConfig,omitempty"`
-	InstanceType *string                 `json:"instanceType,omitempty"`
-	Name         *string                 `json:"name,omitempty"`
-	Provider     *string                 `json:"provider,omitempty"`
-	TemplateId   *string                 `json:"templateId,omitempty"`
+	ComponentId      *string                 `json:"componentId,omitempty"`
+	ComponentRef     *string                 `json:"componentRef,omitempty"`
+	CustomAttributes *map[string]interface{} `json:"customAttributes,omitempty"`
+	Dependencies     *[]CanvasDependency     `json:"dependencies,omitempty"`
+	Description      *string                 `json:"description,omitempty"`
+	DisplayName      *string                 `json:"displayName,omitempty"`
+	Hooks            *[]ComponentHookSpec    `json:"hooks,omitempty"`
+	InputConfig      *map[string]interface{} `json:"inputConfig,omitempty"`
+	InstanceType     *string                 `json:"instanceType,omitempty"`
+	Name             *string                 `json:"name,omitempty"`
+	Provider         *string                 `json:"provider,omitempty"`
+	TemplateId       *string                 `json:"templateId,omitempty"`
 }
 
 // CanvasDependency 画布依赖定义（简化版，支持通过 ref 引用）
@@ -86,11 +143,17 @@ type ComponentChange struct {
 
 // ComponentChangePreview 组件变更预览
 type ComponentChangePreview struct {
-	Category    *string           `json:"category,omitempty"`
-	ComponentId *string           `json:"componentId,omitempty"`
-	Diff        *[]ConfigDiffItem `json:"diff,omitempty"`
-	DisplayName *string           `json:"displayName,omitempty"`
-	Name        *string           `json:"name,omitempty"`
+	BaseOp            *string                       `json:"baseOp,omitempty"`
+	Category          *string                       `json:"category,omitempty"`
+	ComponentId       *string                       `json:"componentId,omitempty"`
+	ComponentType     *string                       `json:"componentType,omitempty"`
+	ConfigSetChanges  *[]ConfigSetFileVersionChange `json:"configSetChanges,omitempty"`
+	Diff              *[]ConfigDiffItem             `json:"diff,omitempty"`
+	DisplayName       *string                       `json:"displayName,omitempty"`
+	Name              *string                       `json:"name,omitempty"`
+	PendingChangeType *string                       `json:"pendingChangeType,omitempty"`
+	PlanError         *string                       `json:"planError,omitempty"`
+	SubPlan           *[]SubResourceOperation       `json:"subPlan,omitempty"`
 }
 
 // ComponentDependency 组件依赖定义
@@ -98,6 +161,20 @@ type ComponentDependency struct {
 	Mapping  *map[string]string `json:"mapping,omitempty"`
 	RefName  *string            `json:"refName,omitempty"`
 	Required *bool              `json:"required,omitempty"`
+}
+
+// ComponentHookSpec 生命周期 Hook 配置（内嵌在组件配置中）
+type ComponentHookSpec struct {
+	DisplayName     *string                 `json:"displayName,omitempty"`
+	HookEvent       *string                 `json:"hookEvent,omitempty"`
+	InputConfig     *map[string]interface{} `json:"inputConfig,omitempty"`
+	Name            *string                 `json:"name,omitempty"`
+	OrderIndex      *int32                  `json:"orderIndex,omitempty"`
+	Required        *bool                   `json:"required,omitempty"`
+	RetryCount      *int32                  `json:"retryCount,omitempty"`
+	TemplateRef     *string                 `json:"templateRef,omitempty"`
+	TemplateVersion *string                 `json:"templateVersion,omitempty"`
+	TimeoutSeconds  *int32                  `json:"timeoutSeconds,omitempty"`
 }
 
 // ComponentPendingChange 组件待部署变更详情
@@ -122,39 +199,132 @@ type ConfigDiffItem struct {
 	OldValue   *string `json:"oldValue,omitempty"`
 }
 
+// ConfigSet 配置集
+type ConfigSet struct {
+	ConfigSetId      *string          `json:"configSetId,omitempty"`
+	CreatedAt        *time.Time       `json:"createdAt,omitempty"`
+	CreatedBy        *string          `json:"createdBy,omitempty"`
+	Description      *string          `json:"description,omitempty"`
+	DisplayName      *string          `json:"displayName,omitempty"`
+	FileCount        *int32           `json:"fileCount,omitempty"`
+	Files            *[]ConfigSetFile `json:"files,omitempty"`
+	LatestVersion    *int32           `json:"latestVersion,omitempty"`
+	Memo             *string          `json:"memo,omitempty"`
+	Name             *string          `json:"name,omitempty"`
+	ReferenceCount   *int32           `json:"referenceCount,omitempty"`
+	SpaceId          *string          `json:"spaceId,omitempty"`
+	TotalBytes       *int32           `json:"totalBytes,omitempty"`
+	UpdatedAt        *time.Time       `json:"updatedAt,omitempty"`
+	UpdatedBy        *string          `json:"updatedBy,omitempty"`
+	Version          *int32           `json:"version,omitempty"`
+	VersionCreatedAt *time.Time       `json:"versionCreatedAt,omitempty"`
+	VersionCreatedBy *string          `json:"versionCreatedBy,omitempty"`
+}
+
+// ConfigSetFile 配置集文件
+type ConfigSetFile struct {
+	Content     *string `json:"content,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Group       *string `json:"group,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Sha256      *string `json:"sha256,omitempty"`
+	Size        *int32  `json:"size,omitempty"`
+}
+
+// ConfigSetFileChange 配置集文件变化
+type ConfigSetFileChange struct {
+	FromSha256 *string `json:"fromSha256,omitempty"`
+	Name       *string `json:"name,omitempty"`
+	Op         *string `json:"op,omitempty"`
+	ToSha256   *string `json:"toSha256,omitempty"`
+}
+
+// ConfigSetFileVersionChange 发布预览中的配置集文件版本变化
+type ConfigSetFileVersionChange struct {
+	ConfigSet   *string `json:"configSet,omitempty"`
+	File        *string `json:"file,omitempty"`
+	FromVersion *int32  `json:"fromVersion,omitempty"`
+	ToVersion   *int32  `json:"toVersion,omitempty"`
+}
+
+// ConfigSetReference 配置集引用方
+type ConfigSetReference struct {
+	ComponentId     *string `json:"componentId,omitempty"`
+	ComponentName   *string `json:"componentName,omitempty"`
+	EnvironmentId   *string `json:"environmentId,omitempty"`
+	EnvironmentName *string `json:"environmentName,omitempty"`
+}
+
+// CreateConfigSetRequest 创建配置集请求
+type CreateConfigSetRequest struct {
+	Description *string          `json:"description,omitempty"`
+	DisplayName *string          `json:"displayName,omitempty"`
+	Files       *[]ConfigSetFile `json:"files,omitempty"`
+	Memo        *string          `json:"memo,omitempty"`
+	Name        *string          `json:"name,omitempty"`
+	SpaceId     *string          `json:"spaceId,omitempty"`
+}
+
+// CreateConfigSetResponse 创建配置集响应
+type CreateConfigSetResponse struct {
+	// ConfigSet 配置集
+	ConfigSet *ConfigSet `json:"configSet,omitempty"`
+}
+
 // CreateEnvironmentFromTemplateRequest 基于模板创建环境请求
 type CreateEnvironmentFromTemplateRequest struct {
-	AutoDeploy         *bool                              `json:"autoDeploy,omitempty"`
+	AutoDeploy *bool `json:"autoDeploy,omitempty"`
+
+	// BcsProject 环境对空间已挂 BCS 容器项目的引用
+	BcsProject         *BcsProjectRef                     `json:"bcsProject,omitempty"`
 	ComponentOverrides *map[string]map[string]interface{} `json:"componentOverrides,omitempty"`
 
 	// Config 环境配置
-	Config          *EnvironmentConfig `json:"config,omitempty"`
-	Description     *string            `json:"description,omitempty"`
-	DisplayName     *string            `json:"displayName,omitempty"`
-	Labels          *map[string]string `json:"labels,omitempty"`
-	Name            *string            `json:"name,omitempty"`
-	SpaceId         *string            `json:"spaceId,omitempty"`
-	TemplateId      *string            `json:"templateId,omitempty"`
-	TemplateVersion *string            `json:"templateVersion,omitempty"`
-	Variables       *map[string]string `json:"variables,omitempty"`
+	Config      *EnvironmentConfig `json:"config,omitempty"`
+	Deploy      *bool              `json:"deploy,omitempty"`
+	Description *string            `json:"description,omitempty"`
+	DisplayName *string            `json:"displayName,omitempty"`
+	DryRun      *bool              `json:"dryRun,omitempty"`
+	Labels      *map[string]string `json:"labels,omitempty"`
+	Name        *string            `json:"name,omitempty"`
+
+	// Numbering 环境编号申请声明，供创建环境时指定需要分配的连续编号数量
+	Numbering       *EnvironmentNumberingSpec `json:"numbering,omitempty"`
+	SpaceId         *string                   `json:"spaceId,omitempty"`
+	TemplateId      *string                   `json:"templateId,omitempty"`
+	TemplateVersion *string                   `json:"templateVersion,omitempty"`
+	Variables       *map[string]string        `json:"variables,omitempty"`
 }
 
 // CreateEnvironmentRequest 创建环境请求
 type CreateEnvironmentRequest struct {
+	// BcsProject 环境对空间已挂 BCS 容器项目的引用
+	BcsProject *BcsProjectRef `json:"bcsProject,omitempty"`
+
 	// Config 环境配置
 	Config      *EnvironmentConfig `json:"config,omitempty"`
 	Description *string            `json:"description,omitempty"`
 	DisplayName *string            `json:"displayName,omitempty"`
 	Labels      *map[string]string `json:"labels,omitempty"`
 	Name        *string            `json:"name,omitempty"`
-	SpaceId     *string            `json:"spaceId,omitempty"`
+
+	// Numbering 环境编号申请声明，供创建环境时指定需要分配的连续编号数量
+	Numbering *EnvironmentNumberingSpec `json:"numbering,omitempty"`
+	SpaceId   *string                   `json:"spaceId,omitempty"`
 }
 
 // CreateEnvironmentResponse 创建环境响应
 type CreateEnvironmentResponse struct {
+	DeleteTaskId *string               `json:"deleteTaskId,omitempty"`
+	DeployError  *string               `json:"deployError,omitempty"`
+	Diff         *ApplyEnvironmentDiff `json:"diff,omitempty"`
+	DryRun       *bool                 `json:"dryRun,omitempty"`
+
 	// Environment 环境
-	Environment *Environment `json:"environment,omitempty"`
-	TaskId      *string      `json:"taskId,omitempty"`
+	Environment  *Environment             `json:"environment,omitempty"`
+	RenderedYaml *string                  `json:"renderedYaml,omitempty"`
+	Summary      *ApplyEnvironmentSummary `json:"summary,omitempty"`
+	TaskId       *string                  `json:"taskId,omitempty"`
 }
 
 // DeployEnvironmentRequest 部署环境请求
@@ -168,7 +338,10 @@ type DeployEnvironmentRequest struct {
 	EnvironmentId       *string   `json:"environmentId,omitempty"`
 	Force               *bool     `json:"force,omitempty"`
 	IncludeDependencies *bool     `json:"includeDependencies,omitempty"`
-	SpaceId             *string   `json:"spaceId,omitempty"`
+
+	// OrderedSteps 方式3：按给定顺序执行部署和组件自定义动作
+	OrderedSteps *[]OrderedDeployStep `json:"orderedSteps,omitempty"`
+	SpaceId      *string              `json:"spaceId,omitempty"`
 }
 
 // DeployEnvironmentResponse 部署环境响应
@@ -193,8 +366,9 @@ type DeprecateTemplateRequest struct {
 	TemplateId *string `json:"templateId,omitempty"`
 }
 
-// DestroyEnvironmentRequest 销毁环境请求
+// DestroyEnvironmentRequest 销毁环境请求（完整拆除：先删环境内组件，成功后再删环境）
 type DestroyEnvironmentRequest struct {
+	DryRun        *bool   `json:"dryRun,omitempty"`
 	EnvironmentId *string `json:"environmentId,omitempty"`
 	Force         *bool   `json:"force,omitempty"`
 	KeepData      *bool   `json:"keepData,omitempty"`
@@ -203,7 +377,13 @@ type DestroyEnvironmentRequest struct {
 
 // DestroyEnvironmentResponse 销毁环境响应
 type DestroyEnvironmentResponse struct {
-	TaskId *string `json:"taskId,omitempty"`
+	ComponentCount  *int32    `json:"componentCount,omitempty"`
+	ComponentNames  *[]string `json:"componentNames,omitempty"`
+	Deleted         *bool     `json:"deleted,omitempty"`
+	DryRun          *bool     `json:"dryRun,omitempty"`
+	EnvironmentId   *string   `json:"environmentId,omitempty"`
+	EnvironmentName *string   `json:"environmentName,omitempty"`
+	TaskId          *string   `json:"taskId,omitempty"`
 }
 
 // DiscardConfigDraftRequest 丢弃配置草稿请求
@@ -221,9 +401,10 @@ type DiscardConfigDraftResponse struct {
 
 // Environment 环境
 type Environment struct {
-	ActiveTasks *[]ActiveTask           `json:"activeTasks,omitempty"`
-	Annotations *map[string]string      `json:"annotations,omitempty"`
-	Components  *[]EnvironmentComponent `json:"components,omitempty"`
+	ActiveTasks    *[]ActiveTask           `json:"activeTasks,omitempty"`
+	Annotations    *map[string]string      `json:"annotations,omitempty"`
+	BcsProjectCode *string                 `json:"bcsProjectCode,omitempty"`
+	Components     *[]EnvironmentComponent `json:"components,omitempty"`
 
 	// Config 环境配置
 	Config        *EnvironmentConfig `json:"config,omitempty"`
@@ -236,10 +417,13 @@ type Environment struct {
 	Labels        *map[string]string `json:"labels,omitempty"`
 
 	// Metadata 环境元数据
-	Metadata    *EnvironmentMetadata `json:"metadata,omitempty"`
-	Name        *string              `json:"name,omitempty"`
-	SourceEnvId *string              `json:"sourceEnvId,omitempty"`
-	SpaceId     *string              `json:"spaceId,omitempty"`
+	Metadata *EnvironmentMetadata `json:"metadata,omitempty"`
+	Name     *string              `json:"name,omitempty"`
+
+	// Numbering 环境编号状态与分配结果
+	Numbering   *EnvironmentNumbering `json:"numbering,omitempty"`
+	SourceEnvId *string               `json:"sourceEnvId,omitempty"`
+	SpaceId     *string               `json:"spaceId,omitempty"`
 
 	// Statistics 环境统计
 	Statistics      *EnvironmentStatistics `json:"statistics,omitempty"`
@@ -303,6 +487,19 @@ type EnvironmentMetadata struct {
 	LastDeployedBy *string    `json:"lastDeployedBy,omitempty"`
 }
 
+// EnvironmentNumbering 环境编号状态与分配结果
+type EnvironmentNumbering struct {
+	Number         *int32   `json:"number,omitempty"`
+	Numbers        *[]int32 `json:"numbers,omitempty"`
+	RequestedCount *int32   `json:"requestedCount,omitempty"`
+	Status         *string  `json:"status,omitempty"`
+}
+
+// EnvironmentNumberingSpec 环境编号申请声明，供创建环境时指定需要分配的连续编号数量
+type EnvironmentNumberingSpec struct {
+	Count *int32 `json:"count,omitempty"`
+}
+
 // EnvironmentStatistics 环境统计
 type EnvironmentStatistics struct {
 	FailedComponents  *int32 `json:"failedComponents,omitempty"`
@@ -313,17 +510,19 @@ type EnvironmentStatistics struct {
 
 // EnvironmentTemplate 环境模板
 type EnvironmentTemplate struct {
-	Category      *string                 `json:"category,omitempty"`
-	Components    *[]TemplateComponent    `json:"components,omitempty"`
-	ConfigSchema  *map[string]interface{} `json:"configSchema,omitempty"`
-	CreatedAt     *time.Time              `json:"createdAt,omitempty"`
-	CreatedBy     *string                 `json:"createdBy,omitempty"`
-	DefaultConfig *map[string]interface{} `json:"defaultConfig,omitempty"`
-	Description   *string                 `json:"description,omitempty"`
-	DisplayName   *string                 `json:"displayName,omitempty"`
-	Enabled       *bool                   `json:"enabled,omitempty"`
-	Icon          *string                 `json:"icon,omitempty"`
-	Id            *string                 `json:"id,omitempty"`
+	Category       *string                 `json:"category,omitempty"`
+	ComponentCount *int32                  `json:"componentCount,omitempty"`
+	Components     *[]TemplateComponent    `json:"components,omitempty"`
+	ConfigSchema   *map[string]interface{} `json:"configSchema,omitempty"`
+	CreatedAt      *time.Time              `json:"createdAt,omitempty"`
+	CreatedBy      *string                 `json:"createdBy,omitempty"`
+	DefaultConfig  *map[string]interface{} `json:"defaultConfig,omitempty"`
+	Description    *string                 `json:"description,omitempty"`
+	DisplayName    *string                 `json:"displayName,omitempty"`
+	Enabled        *bool                   `json:"enabled,omitempty"`
+	Icon           *string                 `json:"icon,omitempty"`
+	Id             *string                 `json:"id,omitempty"`
+	ManifestYaml   *string                 `json:"manifestYaml,omitempty"`
 
 	// Metadata 模板元数据
 	Metadata   *TemplateMetadata   `json:"metadata,omitempty"`
@@ -333,6 +532,7 @@ type EnvironmentTemplate struct {
 	Tags       *[]string           `json:"tags,omitempty"`
 	TemplateId *string             `json:"templateId,omitempty"`
 	UpdatedAt  *time.Time          `json:"updatedAt,omitempty"`
+	UpdatedBy  *string             `json:"updatedBy,omitempty"`
 	UsageCount *int32              `json:"usageCount,omitempty"`
 	Variables  *[]TemplateVariable `json:"variables,omitempty"`
 	Version    *string             `json:"version,omitempty"`
@@ -349,6 +549,12 @@ type EnvironmentTopology struct {
 // ExportEnvironmentResponse 导出环境为 YAML 响应
 type ExportEnvironmentResponse struct {
 	YamlContent *string `json:"yamlContent,omitempty"`
+}
+
+// GetConfigSetResponse 查询配置集响应
+type GetConfigSetResponse struct {
+	// ConfigSet 配置集
+	ConfigSet *ConfigSet `json:"configSet,omitempty"`
 }
 
 // GetEnvironmentResponse 获取环境响应
@@ -398,18 +604,35 @@ type GoogleProtobufAny struct {
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
-// ImportEnvironmentRequest 从 YAML 导入创建环境请求
-type ImportEnvironmentRequest struct {
-	DisplayName *string `json:"displayName,omitempty"`
-	Name        *string `json:"name,omitempty"`
-	SpaceId     *string `json:"spaceId,omitempty"`
-	YamlContent *string `json:"yamlContent,omitempty"`
+// LifecycleHookTemplateItem 单个 Hook 模板定义（供前端渲染）
+type LifecycleHookTemplateItem struct {
+	AllowUserEditFields *[]string               `json:"allowUserEditFields,omitempty"`
+	ComponentType       *string                 `json:"componentType,omitempty"`
+	DefaultBindings     *map[string]interface{} `json:"defaultBindings,omitempty"`
+	DisplayName         *string                 `json:"displayName,omitempty"`
+	Implementation      *string                 `json:"implementation,omitempty"`
+	InputSchema         *map[string]interface{} `json:"inputSchema,omitempty"`
+	Name                *string                 `json:"name,omitempty"`
+	SupportedEvents     *[]string               `json:"supportedEvents,omitempty"`
+	Version             *string                 `json:"version,omitempty"`
 }
 
-// ImportEnvironmentResponse 从 YAML 导入创建环境响应
-type ImportEnvironmentResponse struct {
-	// Environment 环境
-	Environment *Environment `json:"environment,omitempty"`
+// ListBcsProjectsResponse 列出空间已挂 BCS 容器项目响应
+type ListBcsProjectsResponse struct {
+	Projects *[]BcsProject `json:"projects,omitempty"`
+}
+
+// ListConfigSetReferencesResponse 查询配置集引用响应
+type ListConfigSetReferencesResponse struct {
+	References *[]ConfigSetReference `json:"references,omitempty"`
+}
+
+// ListConfigSetsResponse 配置集列表响应
+type ListConfigSetsResponse struct {
+	ConfigSets *[]ConfigSet `json:"configSets,omitempty"`
+	Page       *int32       `json:"page,omitempty"`
+	PageSize   *int32       `json:"pageSize,omitempty"`
+	Total      *string      `json:"total,omitempty"`
 }
 
 // ListEnvironmentComponentsResponse 获取环境组件列表响应
@@ -426,12 +649,34 @@ type ListEnvironmentsResponse struct {
 	Total        *int32         `json:"total,omitempty"`
 }
 
+// ListLifecycleHookTemplatesResponse 列出生命周期 Hook 模板响应
+type ListLifecycleHookTemplatesResponse struct {
+	Templates *[]LifecycleHookTemplateItem `json:"templates,omitempty"`
+}
+
 // ListTemplatesResponse 查询模板列表响应
 type ListTemplatesResponse struct {
 	Page      *int32                 `json:"page,omitempty"`
 	PageSize  *int32                 `json:"pageSize,omitempty"`
 	Templates *[]EnvironmentTemplate `json:"templates,omitempty"`
 	Total     *int32                 `json:"total,omitempty"`
+}
+
+// OrderedDeployOptions 有序步骤的组件部署选项
+type OrderedDeployOptions struct {
+	ExpectedAction      *string `json:"expectedAction,omitempty"`
+	ExpectedSpecVersion *string `json:"expectedSpecVersion,omitempty"`
+}
+
+// OrderedDeployStep 有序部署步骤
+type OrderedDeployStep struct {
+	ActionParams *map[string]interface{} `json:"actionParams,omitempty"`
+	ComponentId  *string                 `json:"componentId,omitempty"`
+
+	// Deploy 有序步骤的组件部署选项
+	Deploy         *OrderedDeployOptions `json:"deploy,omitempty"`
+	Operation      *string               `json:"operation,omitempty"`
+	TimeoutSeconds *int32                `json:"timeoutSeconds,omitempty"`
 }
 
 // PreviewDeployRequest 预览部署请求
@@ -446,6 +691,9 @@ type PreviewDeployResponse struct {
 	AffectedDependents *[]string                 `json:"affectedDependents,omitempty"`
 	Changes            *[]ComponentChangePreview `json:"changes,omitempty"`
 	DeployOrder        *[]DeployLevel            `json:"deployOrder,omitempty"`
+
+	// Numbering 环境编号状态与分配结果
+	Numbering *EnvironmentNumbering `json:"numbering,omitempty"`
 }
 
 // RegisterTemplateRequest 注册模板请求
@@ -456,7 +704,9 @@ type RegisterTemplateRequest struct {
 	DefaultConfig *map[string]interface{} `json:"defaultConfig,omitempty"`
 	Description   *string                 `json:"description,omitempty"`
 	DisplayName   *string                 `json:"displayName,omitempty"`
+	Enabled       *bool                   `json:"enabled,omitempty"`
 	Icon          *string                 `json:"icon,omitempty"`
+	ManifestYaml  *string                 `json:"manifestYaml,omitempty"`
 
 	// Metadata 模板元数据
 	Metadata  *TemplateMetadata   `json:"metadata,omitempty"`
@@ -518,14 +768,16 @@ type SaveCanvasResponse struct {
 
 // SaveEnvironmentAsTemplateRequest 将环境保存为模板请求
 type SaveEnvironmentAsTemplateRequest struct {
-	Category      *string   `json:"category,omitempty"`
-	Description   *string   `json:"description,omitempty"`
-	DisplayName   *string   `json:"displayName,omitempty"`
-	EnvironmentId *string   `json:"environmentId,omitempty"`
-	Name          *string   `json:"name,omitempty"`
-	SpaceId       *string   `json:"spaceId,omitempty"`
-	Tags          *[]string `json:"tags,omitempty"`
-	Version       *string   `json:"version,omitempty"`
+	Category         *string   `json:"category,omitempty"`
+	Description      *string   `json:"description,omitempty"`
+	DisplayName      *string   `json:"displayName,omitempty"`
+	DryRun           *bool     `json:"dryRun,omitempty"`
+	EnvironmentId    *string   `json:"environmentId,omitempty"`
+	ExtractVariables *bool     `json:"extractVariables,omitempty"`
+	Name             *string   `json:"name,omitempty"`
+	SpaceId          *string   `json:"spaceId,omitempty"`
+	Tags             *[]string `json:"tags,omitempty"`
+	Version          *string   `json:"version,omitempty"`
 }
 
 // SaveEnvironmentAsTemplateResponse 将环境保存为模板响应
@@ -566,6 +818,16 @@ type StopEnvironmentResponse struct {
 	// Environment 环境
 	Environment *Environment `json:"environment,omitempty"`
 	TaskId      *string      `json:"taskId,omitempty"`
+}
+
+// SubResourceOperation 子资源逐项操作
+type SubResourceOperation struct {
+	Op         *string `json:"op,omitempty"`
+	ParentKey  *string `json:"parentKey,omitempty"`
+	ParentType *string `json:"parentType,omitempty"`
+	PolicyKey  *string `json:"policyKey,omitempty"`
+	SlotKey    *string `json:"slotKey,omitempty"`
+	SubType    *string `json:"subType,omitempty"`
 }
 
 // SyncEnvironmentStatusResponse 同步环境状态响应
@@ -629,6 +891,26 @@ type TopologyNode struct {
 	Status       *string `json:"status,omitempty"`
 }
 
+// UpdateConfigSetRequest 更新配置集请求
+type UpdateConfigSetRequest struct {
+	Description     *string          `json:"description,omitempty"`
+	DisplayName     *string          `json:"displayName,omitempty"`
+	ExpectedVersion *int32           `json:"expectedVersion,omitempty"`
+	Files           *[]ConfigSetFile `json:"files,omitempty"`
+	Memo            *string          `json:"memo,omitempty"`
+	Name            *string          `json:"name,omitempty"`
+	SpaceId         *string          `json:"spaceId,omitempty"`
+}
+
+// UpdateConfigSetResponse 更新配置集响应
+type UpdateConfigSetResponse struct {
+	Changes *[]ConfigSetFileChange `json:"changes,omitempty"`
+
+	// ConfigSet 配置集
+	ConfigSet      *ConfigSet `json:"configSet,omitempty"`
+	VersionCreated *bool      `json:"versionCreated,omitempty"`
+}
+
 // UpdateEnvironmentRequest 更新环境请求
 type UpdateEnvironmentRequest struct {
 	Annotations *map[string]string `json:"annotations,omitempty"`
@@ -656,20 +938,32 @@ type UpdateTemplateRequest struct {
 	DefaultConfig *map[string]interface{} `json:"defaultConfig,omitempty"`
 	Description   *string                 `json:"description,omitempty"`
 	DisplayName   *string                 `json:"displayName,omitempty"`
+	Enabled       *bool                   `json:"enabled,omitempty"`
 	Icon          *string                 `json:"icon,omitempty"`
+	ManifestYaml  *string                 `json:"manifestYaml,omitempty"`
 
 	// Metadata 模板元数据
-	Metadata   *TemplateMetadata   `json:"metadata,omitempty"`
-	SpaceId    *string             `json:"spaceId,omitempty"`
-	Tags       *[]string           `json:"tags,omitempty"`
-	TemplateId *string             `json:"templateId,omitempty"`
-	Variables  *[]TemplateVariable `json:"variables,omitempty"`
+	Metadata         *TemplateMetadata   `json:"metadata,omitempty"`
+	Name             *string             `json:"name,omitempty"`
+	ReplaceVariables *bool               `json:"replaceVariables,omitempty"`
+	SpaceId          *string             `json:"spaceId,omitempty"`
+	Tags             *[]string           `json:"tags,omitempty"`
+	TemplateId       *string             `json:"templateId,omitempty"`
+	Variables        *[]TemplateVariable `json:"variables,omitempty"`
+	Version          *string             `json:"version,omitempty"`
 }
 
 // UpdateTemplateResponse 更新模板响应
 type UpdateTemplateResponse struct {
 	// Template 环境模板
 	Template *EnvironmentTemplate `json:"template,omitempty"`
+}
+
+// ConfigSetServiceListConfigSetsParams defines parameters for ConfigSetServiceListConfigSets.
+type ConfigSetServiceListConfigSetsParams struct {
+	Page     *int32  `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int32  `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	Keyword  *string `form:"keyword,omitempty" json:"keyword,omitempty"`
 }
 
 // EnvironmentServiceListTemplatesParams defines parameters for EnvironmentServiceListTemplates.
@@ -722,6 +1016,23 @@ type EnvironmentServiceListEnvironmentComponentsParams struct {
 	Status   *string `form:"status,omitempty" json:"status,omitempty"`
 }
 
+// EnvironmentServiceExportEnvironmentParams defines parameters for EnvironmentServiceExportEnvironment.
+type EnvironmentServiceExportEnvironmentParams struct {
+	ManifestVersion *string `form:"manifestVersion,omitempty" json:"manifestVersion,omitempty"`
+}
+
+// EnvironmentServiceListLifecycleHookTemplatesParams defines parameters for EnvironmentServiceListLifecycleHookTemplates.
+type EnvironmentServiceListLifecycleHookTemplatesParams struct {
+	ComponentType *string `form:"componentType,omitempty" json:"componentType,omitempty"`
+	HookEvent     *string `form:"hookEvent,omitempty" json:"hookEvent,omitempty"`
+}
+
+// ConfigSetServiceCreateConfigSetJSONRequestBody defines body for ConfigSetServiceCreateConfigSet for application/json ContentType.
+type ConfigSetServiceCreateConfigSetJSONRequestBody = CreateConfigSetRequest
+
+// ConfigSetServiceUpdateConfigSetJSONRequestBody defines body for ConfigSetServiceUpdateConfigSet for application/json ContentType.
+type ConfigSetServiceUpdateConfigSetJSONRequestBody = UpdateConfigSetRequest
+
 // EnvironmentServiceRegisterTemplateJSONRequestBody defines body for EnvironmentServiceRegisterTemplate for application/json ContentType.
 type EnvironmentServiceRegisterTemplateJSONRequestBody = RegisterTemplateRequest
 
@@ -737,14 +1048,14 @@ type EnvironmentServiceSetTemplateEnabledJSONRequestBody = SetTemplateEnabledReq
 // EnvironmentServiceCreateEnvironmentJSONRequestBody defines body for EnvironmentServiceCreateEnvironment for application/json ContentType.
 type EnvironmentServiceCreateEnvironmentJSONRequestBody = CreateEnvironmentRequest
 
+// EnvironmentServiceApplyEnvironmentJSONRequestBody defines body for EnvironmentServiceApplyEnvironment for application/json ContentType.
+type EnvironmentServiceApplyEnvironmentJSONRequestBody = ApplyEnvironmentRequest
+
 // EnvironmentServiceCloneEnvironmentJSONRequestBody defines body for EnvironmentServiceCloneEnvironment for application/json ContentType.
 type EnvironmentServiceCloneEnvironmentJSONRequestBody = CloneEnvironmentRequest
 
 // EnvironmentServiceCreateEnvironmentFromTemplateJSONRequestBody defines body for EnvironmentServiceCreateEnvironmentFromTemplate for application/json ContentType.
 type EnvironmentServiceCreateEnvironmentFromTemplateJSONRequestBody = CreateEnvironmentFromTemplateRequest
-
-// EnvironmentServiceImportEnvironmentJSONRequestBody defines body for EnvironmentServiceImportEnvironment for application/json ContentType.
-type EnvironmentServiceImportEnvironmentJSONRequestBody = ImportEnvironmentRequest
 
 // EnvironmentServiceUpdateEnvironmentJSONRequestBody defines body for EnvironmentServiceUpdateEnvironment for application/json ContentType.
 type EnvironmentServiceUpdateEnvironmentJSONRequestBody = UpdateEnvironmentRequest
@@ -914,6 +1225,31 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+	// EnvironmentServiceListBcsProjects request
+	EnvironmentServiceListBcsProjects(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfigSetServiceListConfigSets request
+	ConfigSetServiceListConfigSets(ctx context.Context, spaceId string, params *ConfigSetServiceListConfigSetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfigSetServiceCreateConfigSetWithBody request with any body
+	ConfigSetServiceCreateConfigSetWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ConfigSetServiceCreateConfigSet(ctx context.Context, spaceId string, body ConfigSetServiceCreateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfigSetServiceDeleteConfigSet request
+	ConfigSetServiceDeleteConfigSet(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfigSetServiceGetConfigSet request
+	ConfigSetServiceGetConfigSet(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfigSetServiceUpdateConfigSetWithBody request with any body
+	ConfigSetServiceUpdateConfigSetWithBody(ctx context.Context, spaceId string, name string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ConfigSetServiceUpdateConfigSet(ctx context.Context, spaceId string, name string, body ConfigSetServiceUpdateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfigSetServiceListConfigSetReferences request
+	ConfigSetServiceListConfigSetReferences(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// EnvironmentServiceListTemplates request
 	EnvironmentServiceListTemplates(ctx context.Context, spaceId string, params *EnvironmentServiceListTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -954,6 +1290,11 @@ type ClientInterface interface {
 
 	EnvironmentServiceCreateEnvironment(ctx context.Context, spaceId string, body EnvironmentServiceCreateEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// EnvironmentServiceApplyEnvironmentWithBody request with any body
+	EnvironmentServiceApplyEnvironmentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	EnvironmentServiceApplyEnvironment(ctx context.Context, spaceId string, body EnvironmentServiceApplyEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// EnvironmentServiceCloneEnvironmentWithBody request with any body
 	EnvironmentServiceCloneEnvironmentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -963,11 +1304,6 @@ type ClientInterface interface {
 	EnvironmentServiceCreateEnvironmentFromTemplateWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	EnvironmentServiceCreateEnvironmentFromTemplate(ctx context.Context, spaceId string, body EnvironmentServiceCreateEnvironmentFromTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// EnvironmentServiceImportEnvironmentWithBody request with any body
-	EnvironmentServiceImportEnvironmentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	EnvironmentServiceImportEnvironment(ctx context.Context, spaceId string, body EnvironmentServiceImportEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EnvironmentServiceGetEnvironmentStatistics request
 	EnvironmentServiceGetEnvironmentStatistics(ctx context.Context, spaceId string, params *EnvironmentServiceGetEnvironmentStatisticsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1005,7 +1341,7 @@ type ClientInterface interface {
 	EnvironmentServiceDiscardConfigDraft(ctx context.Context, spaceId string, environmentId string, body EnvironmentServiceDiscardConfigDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EnvironmentServiceExportEnvironment request
-	EnvironmentServiceExportEnvironment(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	EnvironmentServiceExportEnvironment(ctx context.Context, spaceId string, environmentId string, params *EnvironmentServiceExportEnvironmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EnvironmentServiceGetPendingChanges request
 	EnvironmentServiceGetPendingChanges(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1043,6 +1379,117 @@ type ClientInterface interface {
 
 	// EnvironmentServiceUnarchiveEnvironment request
 	EnvironmentServiceUnarchiveEnvironment(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnvironmentServiceListLifecycleHookTemplates request
+	EnvironmentServiceListLifecycleHookTemplates(ctx context.Context, spaceId string, params *EnvironmentServiceListLifecycleHookTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+func (c *Client) EnvironmentServiceListBcsProjects(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnvironmentServiceListBcsProjectsRequest(c.Server, spaceId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceListConfigSets(ctx context.Context, spaceId string, params *ConfigSetServiceListConfigSetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceListConfigSetsRequest(c.Server, spaceId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceCreateConfigSetWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceCreateConfigSetRequestWithBody(c.Server, spaceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceCreateConfigSet(ctx context.Context, spaceId string, body ConfigSetServiceCreateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceCreateConfigSetRequest(c.Server, spaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceDeleteConfigSet(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceDeleteConfigSetRequest(c.Server, spaceId, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceGetConfigSet(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceGetConfigSetRequest(c.Server, spaceId, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceUpdateConfigSetWithBody(ctx context.Context, spaceId string, name string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceUpdateConfigSetRequestWithBody(c.Server, spaceId, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceUpdateConfigSet(ctx context.Context, spaceId string, name string, body ConfigSetServiceUpdateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceUpdateConfigSetRequest(c.Server, spaceId, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConfigSetServiceListConfigSetReferences(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfigSetServiceListConfigSetReferencesRequest(c.Server, spaceId, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 func (c *Client) EnvironmentServiceListTemplates(ctx context.Context, spaceId string, params *EnvironmentServiceListTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1225,6 +1672,30 @@ func (c *Client) EnvironmentServiceCreateEnvironment(ctx context.Context, spaceI
 	return c.Client.Do(req)
 }
 
+func (c *Client) EnvironmentServiceApplyEnvironmentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnvironmentServiceApplyEnvironmentRequestWithBody(c.Server, spaceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) EnvironmentServiceApplyEnvironment(ctx context.Context, spaceId string, body EnvironmentServiceApplyEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnvironmentServiceApplyEnvironmentRequest(c.Server, spaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) EnvironmentServiceCloneEnvironmentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEnvironmentServiceCloneEnvironmentRequestWithBody(c.Server, spaceId, contentType, body)
 	if err != nil {
@@ -1263,30 +1734,6 @@ func (c *Client) EnvironmentServiceCreateEnvironmentFromTemplateWithBody(ctx con
 
 func (c *Client) EnvironmentServiceCreateEnvironmentFromTemplate(ctx context.Context, spaceId string, body EnvironmentServiceCreateEnvironmentFromTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEnvironmentServiceCreateEnvironmentFromTemplateRequest(c.Server, spaceId, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) EnvironmentServiceImportEnvironmentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewEnvironmentServiceImportEnvironmentRequestWithBody(c.Server, spaceId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) EnvironmentServiceImportEnvironment(ctx context.Context, spaceId string, body EnvironmentServiceImportEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewEnvironmentServiceImportEnvironmentRequest(c.Server, spaceId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1453,8 +1900,8 @@ func (c *Client) EnvironmentServiceDiscardConfigDraft(ctx context.Context, space
 	return c.Client.Do(req)
 }
 
-func (c *Client) EnvironmentServiceExportEnvironment(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewEnvironmentServiceExportEnvironmentRequest(c.Server, spaceId, environmentId)
+func (c *Client) EnvironmentServiceExportEnvironment(ctx context.Context, spaceId string, environmentId string, params *EnvironmentServiceExportEnvironmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnvironmentServiceExportEnvironmentRequest(c.Server, spaceId, environmentId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1631,6 +2078,364 @@ func (c *Client) EnvironmentServiceUnarchiveEnvironment(ctx context.Context, spa
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+func (c *Client) EnvironmentServiceListLifecycleHookTemplates(ctx context.Context, spaceId string, params *EnvironmentServiceListLifecycleHookTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnvironmentServiceListLifecycleHookTemplatesRequest(c.Server, spaceId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NewEnvironmentServiceListBcsProjectsRequest generates requests for EnvironmentServiceListBcsProjects
+func NewEnvironmentServiceListBcsProjectsRequest(server string, spaceId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/bcs-projects", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConfigSetServiceListConfigSetsRequest generates requests for ConfigSetServiceListConfigSets
+func NewConfigSetServiceListConfigSetsRequest(server string, spaceId string, params *ConfigSetServiceListConfigSetsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/configsets", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.PageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "pageSize", *params.PageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Keyword != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "keyword", *params.Keyword, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConfigSetServiceCreateConfigSetRequest calls the generic ConfigSetServiceCreateConfigSet builder with application/json body
+func NewConfigSetServiceCreateConfigSetRequest(server string, spaceId string, body ConfigSetServiceCreateConfigSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfigSetServiceCreateConfigSetRequestWithBody(server, spaceId, "application/json", bodyReader)
+}
+
+// NewConfigSetServiceCreateConfigSetRequestWithBody generates requests for ConfigSetServiceCreateConfigSet with any type of body
+func NewConfigSetServiceCreateConfigSetRequestWithBody(server string, spaceId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/configsets", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewConfigSetServiceDeleteConfigSetRequest generates requests for ConfigSetServiceDeleteConfigSet
+func NewConfigSetServiceDeleteConfigSetRequest(server string, spaceId string, name string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/configsets/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConfigSetServiceGetConfigSetRequest generates requests for ConfigSetServiceGetConfigSet
+func NewConfigSetServiceGetConfigSetRequest(server string, spaceId string, name string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/configsets/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConfigSetServiceUpdateConfigSetRequest calls the generic ConfigSetServiceUpdateConfigSet builder with application/json body
+func NewConfigSetServiceUpdateConfigSetRequest(server string, spaceId string, name string, body ConfigSetServiceUpdateConfigSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfigSetServiceUpdateConfigSetRequestWithBody(server, spaceId, name, "application/json", bodyReader)
+}
+
+// NewConfigSetServiceUpdateConfigSetRequestWithBody generates requests for ConfigSetServiceUpdateConfigSet with any type of body
+func NewConfigSetServiceUpdateConfigSetRequestWithBody(server string, spaceId string, name string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/configsets/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewConfigSetServiceListConfigSetReferencesRequest generates requests for ConfigSetServiceListConfigSetReferences
+func NewConfigSetServiceListConfigSetReferencesRequest(server string, spaceId string, name string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/configsets/%s/references", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewEnvironmentServiceListTemplatesRequest generates requests for EnvironmentServiceListTemplates
@@ -2354,6 +3159,53 @@ func NewEnvironmentServiceCreateEnvironmentRequestWithBody(server string, spaceI
 	return req, nil
 }
 
+// NewEnvironmentServiceApplyEnvironmentRequest calls the generic EnvironmentServiceApplyEnvironment builder with application/json body
+func NewEnvironmentServiceApplyEnvironmentRequest(server string, spaceId string, body EnvironmentServiceApplyEnvironmentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEnvironmentServiceApplyEnvironmentRequestWithBody(server, spaceId, "application/json", bodyReader)
+}
+
+// NewEnvironmentServiceApplyEnvironmentRequestWithBody generates requests for EnvironmentServiceApplyEnvironment with any type of body
+func NewEnvironmentServiceApplyEnvironmentRequestWithBody(server string, spaceId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/environments/apply", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewEnvironmentServiceCloneEnvironmentRequest calls the generic EnvironmentServiceCloneEnvironment builder with application/json body
 func NewEnvironmentServiceCloneEnvironmentRequest(server string, spaceId string, body EnvironmentServiceCloneEnvironmentJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2429,53 +3281,6 @@ func NewEnvironmentServiceCreateEnvironmentFromTemplateRequestWithBody(server st
 	}
 
 	operationPath := fmt.Sprintf("/api/v1/spaces/%s/environments/from-template", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("POST", queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewEnvironmentServiceImportEnvironmentRequest calls the generic EnvironmentServiceImportEnvironment builder with application/json body
-func NewEnvironmentServiceImportEnvironmentRequest(server string, spaceId string, body EnvironmentServiceImportEnvironmentJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewEnvironmentServiceImportEnvironmentRequestWithBody(server, spaceId, "application/json", bodyReader)
-}
-
-// NewEnvironmentServiceImportEnvironmentRequestWithBody generates requests for EnvironmentServiceImportEnvironment with any type of body
-func NewEnvironmentServiceImportEnvironmentRequestWithBody(server string, spaceId string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/v1/spaces/%s/environments/import-yaml", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -3030,7 +3835,7 @@ func NewEnvironmentServiceDiscardConfigDraftRequestWithBody(server string, space
 }
 
 // NewEnvironmentServiceExportEnvironmentRequest generates requests for EnvironmentServiceExportEnvironment
-func NewEnvironmentServiceExportEnvironmentRequest(server string, spaceId string, environmentId string) (*http.Request, error) {
+func NewEnvironmentServiceExportEnvironmentRequest(server string, spaceId string, environmentId string, params *EnvironmentServiceExportEnvironmentParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -3060,6 +3865,28 @@ func NewEnvironmentServiceExportEnvironmentRequest(server string, spaceId string
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.ManifestVersion != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "manifestVersion", *params.ManifestVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -3504,6 +4331,78 @@ func NewEnvironmentServiceUnarchiveEnvironmentRequest(server string, spaceId str
 	return req, nil
 }
 
+// NewEnvironmentServiceListLifecycleHookTemplatesRequest generates requests for EnvironmentServiceListLifecycleHookTemplates
+func NewEnvironmentServiceListLifecycleHookTemplatesRequest(server string, spaceId string, params *EnvironmentServiceListLifecycleHookTemplatesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/lifecycle-hook-templates", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.ComponentType != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "componentType", *params.ComponentType, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.HookEvent != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "hookEvent", *params.HookEvent, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -3547,6 +4446,31 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+	// EnvironmentServiceListBcsProjectsWithResponse request
+	EnvironmentServiceListBcsProjectsWithResponse(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*EnvironmentServiceListBcsProjectsResponse, error)
+
+	// ConfigSetServiceListConfigSetsWithResponse request
+	ConfigSetServiceListConfigSetsWithResponse(ctx context.Context, spaceId string, params *ConfigSetServiceListConfigSetsParams, reqEditors ...RequestEditorFn) (*ConfigSetServiceListConfigSetsResponse, error)
+
+	// ConfigSetServiceCreateConfigSetWithBodyWithResponse request with any body
+	ConfigSetServiceCreateConfigSetWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfigSetServiceCreateConfigSetResponse, error)
+
+	ConfigSetServiceCreateConfigSetWithResponse(ctx context.Context, spaceId string, body ConfigSetServiceCreateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfigSetServiceCreateConfigSetResponse, error)
+
+	// ConfigSetServiceDeleteConfigSetWithResponse request
+	ConfigSetServiceDeleteConfigSetWithResponse(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*ConfigSetServiceDeleteConfigSetResponse, error)
+
+	// ConfigSetServiceGetConfigSetWithResponse request
+	ConfigSetServiceGetConfigSetWithResponse(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*ConfigSetServiceGetConfigSetResponse, error)
+
+	// ConfigSetServiceUpdateConfigSetWithBodyWithResponse request with any body
+	ConfigSetServiceUpdateConfigSetWithBodyWithResponse(ctx context.Context, spaceId string, name string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfigSetServiceUpdateConfigSetResponse, error)
+
+	ConfigSetServiceUpdateConfigSetWithResponse(ctx context.Context, spaceId string, name string, body ConfigSetServiceUpdateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfigSetServiceUpdateConfigSetResponse, error)
+
+	// ConfigSetServiceListConfigSetReferencesWithResponse request
+	ConfigSetServiceListConfigSetReferencesWithResponse(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*ConfigSetServiceListConfigSetReferencesResponse, error)
+
 	// EnvironmentServiceListTemplatesWithResponse request
 	EnvironmentServiceListTemplatesWithResponse(ctx context.Context, spaceId string, params *EnvironmentServiceListTemplatesParams, reqEditors ...RequestEditorFn) (*EnvironmentServiceListTemplatesResponse, error)
 
@@ -3587,6 +4511,11 @@ type ClientWithResponsesInterface interface {
 
 	EnvironmentServiceCreateEnvironmentWithResponse(ctx context.Context, spaceId string, body EnvironmentServiceCreateEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentServiceCreateEnvironmentResponse, error)
 
+	// EnvironmentServiceApplyEnvironmentWithBodyWithResponse request with any body
+	EnvironmentServiceApplyEnvironmentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnvironmentServiceApplyEnvironmentResponse, error)
+
+	EnvironmentServiceApplyEnvironmentWithResponse(ctx context.Context, spaceId string, body EnvironmentServiceApplyEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentServiceApplyEnvironmentResponse, error)
+
 	// EnvironmentServiceCloneEnvironmentWithBodyWithResponse request with any body
 	EnvironmentServiceCloneEnvironmentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnvironmentServiceCloneEnvironmentResponse, error)
 
@@ -3596,11 +4525,6 @@ type ClientWithResponsesInterface interface {
 	EnvironmentServiceCreateEnvironmentFromTemplateWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnvironmentServiceCreateEnvironmentFromTemplateResponse, error)
 
 	EnvironmentServiceCreateEnvironmentFromTemplateWithResponse(ctx context.Context, spaceId string, body EnvironmentServiceCreateEnvironmentFromTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentServiceCreateEnvironmentFromTemplateResponse, error)
-
-	// EnvironmentServiceImportEnvironmentWithBodyWithResponse request with any body
-	EnvironmentServiceImportEnvironmentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnvironmentServiceImportEnvironmentResponse, error)
-
-	EnvironmentServiceImportEnvironmentWithResponse(ctx context.Context, spaceId string, body EnvironmentServiceImportEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentServiceImportEnvironmentResponse, error)
 
 	// EnvironmentServiceGetEnvironmentStatisticsWithResponse request
 	EnvironmentServiceGetEnvironmentStatisticsWithResponse(ctx context.Context, spaceId string, params *EnvironmentServiceGetEnvironmentStatisticsParams, reqEditors ...RequestEditorFn) (*EnvironmentServiceGetEnvironmentStatisticsResponse, error)
@@ -3638,7 +4562,7 @@ type ClientWithResponsesInterface interface {
 	EnvironmentServiceDiscardConfigDraftWithResponse(ctx context.Context, spaceId string, environmentId string, body EnvironmentServiceDiscardConfigDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentServiceDiscardConfigDraftResponse, error)
 
 	// EnvironmentServiceExportEnvironmentWithResponse request
-	EnvironmentServiceExportEnvironmentWithResponse(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*EnvironmentServiceExportEnvironmentResponse, error)
+	EnvironmentServiceExportEnvironmentWithResponse(ctx context.Context, spaceId string, environmentId string, params *EnvironmentServiceExportEnvironmentParams, reqEditors ...RequestEditorFn) (*EnvironmentServiceExportEnvironmentResponse, error)
 
 	// EnvironmentServiceGetPendingChangesWithResponse request
 	EnvironmentServiceGetPendingChangesWithResponse(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*EnvironmentServiceGetPendingChangesResponse, error)
@@ -3676,6 +4600,169 @@ type ClientWithResponsesInterface interface {
 
 	// EnvironmentServiceUnarchiveEnvironmentWithResponse request
 	EnvironmentServiceUnarchiveEnvironmentWithResponse(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*EnvironmentServiceUnarchiveEnvironmentResponse, error)
+
+	// EnvironmentServiceListLifecycleHookTemplatesWithResponse request
+	EnvironmentServiceListLifecycleHookTemplatesWithResponse(ctx context.Context, spaceId string, params *EnvironmentServiceListLifecycleHookTemplatesParams, reqEditors ...RequestEditorFn) (*EnvironmentServiceListLifecycleHookTemplatesResponse, error)
+}
+
+type EnvironmentServiceListBcsProjectsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListBcsProjectsResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r EnvironmentServiceListBcsProjectsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnvironmentServiceListBcsProjectsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ConfigSetServiceListConfigSetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListConfigSetsResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfigSetServiceListConfigSetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfigSetServiceListConfigSetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ConfigSetServiceCreateConfigSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CreateConfigSetResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfigSetServiceCreateConfigSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfigSetServiceCreateConfigSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ConfigSetServiceDeleteConfigSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfigSetServiceDeleteConfigSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfigSetServiceDeleteConfigSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ConfigSetServiceGetConfigSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetConfigSetResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfigSetServiceGetConfigSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfigSetServiceGetConfigSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ConfigSetServiceUpdateConfigSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UpdateConfigSetResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfigSetServiceUpdateConfigSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfigSetServiceUpdateConfigSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ConfigSetServiceListConfigSetReferencesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListConfigSetReferencesResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfigSetServiceListConfigSetReferencesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfigSetServiceListConfigSetReferencesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
 }
 
 type EnvironmentServiceListTemplatesResponse struct {
@@ -3904,6 +4991,29 @@ func (r EnvironmentServiceCreateEnvironmentResponse) StatusCode() int {
 	return 0
 }
 
+type EnvironmentServiceApplyEnvironmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ApplyEnvironmentResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r EnvironmentServiceApplyEnvironmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnvironmentServiceApplyEnvironmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type EnvironmentServiceCloneEnvironmentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3944,29 +5054,6 @@ func (r EnvironmentServiceCreateEnvironmentFromTemplateResponse) Status() string
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r EnvironmentServiceCreateEnvironmentFromTemplateResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-type EnvironmentServiceImportEnvironmentResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *ImportEnvironmentResponse
-	JSONDefault  *Status
-}
-
-// Status returns HTTPResponse.Status
-func (r EnvironmentServiceImportEnvironmentResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r EnvironmentServiceImportEnvironmentResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4407,6 +5494,108 @@ func (r EnvironmentServiceUnarchiveEnvironmentResponse) StatusCode() int {
 	return 0
 }
 
+type EnvironmentServiceListLifecycleHookTemplatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListLifecycleHookTemplatesResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r EnvironmentServiceListLifecycleHookTemplatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnvironmentServiceListLifecycleHookTemplatesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// EnvironmentServiceListBcsProjectsWithResponse request returning *EnvironmentServiceListBcsProjectsResponse
+func (c *ClientWithResponses) EnvironmentServiceListBcsProjectsWithResponse(ctx context.Context, spaceId string, reqEditors ...RequestEditorFn) (*EnvironmentServiceListBcsProjectsResponse, error) {
+	rsp, err := c.EnvironmentServiceListBcsProjects(ctx, spaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnvironmentServiceListBcsProjectsResponse(rsp)
+}
+
+// ConfigSetServiceListConfigSetsWithResponse request returning *ConfigSetServiceListConfigSetsResponse
+func (c *ClientWithResponses) ConfigSetServiceListConfigSetsWithResponse(ctx context.Context, spaceId string, params *ConfigSetServiceListConfigSetsParams, reqEditors ...RequestEditorFn) (*ConfigSetServiceListConfigSetsResponse, error) {
+	rsp, err := c.ConfigSetServiceListConfigSets(ctx, spaceId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceListConfigSetsResponse(rsp)
+}
+
+// ConfigSetServiceCreateConfigSetWithBodyWithResponse request with arbitrary body returning *ConfigSetServiceCreateConfigSetResponse
+func (c *ClientWithResponses) ConfigSetServiceCreateConfigSetWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfigSetServiceCreateConfigSetResponse, error) {
+	rsp, err := c.ConfigSetServiceCreateConfigSetWithBody(ctx, spaceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceCreateConfigSetResponse(rsp)
+}
+
+func (c *ClientWithResponses) ConfigSetServiceCreateConfigSetWithResponse(ctx context.Context, spaceId string, body ConfigSetServiceCreateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfigSetServiceCreateConfigSetResponse, error) {
+	rsp, err := c.ConfigSetServiceCreateConfigSet(ctx, spaceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceCreateConfigSetResponse(rsp)
+}
+
+// ConfigSetServiceDeleteConfigSetWithResponse request returning *ConfigSetServiceDeleteConfigSetResponse
+func (c *ClientWithResponses) ConfigSetServiceDeleteConfigSetWithResponse(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*ConfigSetServiceDeleteConfigSetResponse, error) {
+	rsp, err := c.ConfigSetServiceDeleteConfigSet(ctx, spaceId, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceDeleteConfigSetResponse(rsp)
+}
+
+// ConfigSetServiceGetConfigSetWithResponse request returning *ConfigSetServiceGetConfigSetResponse
+func (c *ClientWithResponses) ConfigSetServiceGetConfigSetWithResponse(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*ConfigSetServiceGetConfigSetResponse, error) {
+	rsp, err := c.ConfigSetServiceGetConfigSet(ctx, spaceId, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceGetConfigSetResponse(rsp)
+}
+
+// ConfigSetServiceUpdateConfigSetWithBodyWithResponse request with arbitrary body returning *ConfigSetServiceUpdateConfigSetResponse
+func (c *ClientWithResponses) ConfigSetServiceUpdateConfigSetWithBodyWithResponse(ctx context.Context, spaceId string, name string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfigSetServiceUpdateConfigSetResponse, error) {
+	rsp, err := c.ConfigSetServiceUpdateConfigSetWithBody(ctx, spaceId, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceUpdateConfigSetResponse(rsp)
+}
+
+func (c *ClientWithResponses) ConfigSetServiceUpdateConfigSetWithResponse(ctx context.Context, spaceId string, name string, body ConfigSetServiceUpdateConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfigSetServiceUpdateConfigSetResponse, error) {
+	rsp, err := c.ConfigSetServiceUpdateConfigSet(ctx, spaceId, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceUpdateConfigSetResponse(rsp)
+}
+
+// ConfigSetServiceListConfigSetReferencesWithResponse request returning *ConfigSetServiceListConfigSetReferencesResponse
+func (c *ClientWithResponses) ConfigSetServiceListConfigSetReferencesWithResponse(ctx context.Context, spaceId string, name string, reqEditors ...RequestEditorFn) (*ConfigSetServiceListConfigSetReferencesResponse, error) {
+	rsp, err := c.ConfigSetServiceListConfigSetReferences(ctx, spaceId, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSetServiceListConfigSetReferencesResponse(rsp)
+}
+
 // EnvironmentServiceListTemplatesWithResponse request returning *EnvironmentServiceListTemplatesResponse
 func (c *ClientWithResponses) EnvironmentServiceListTemplatesWithResponse(ctx context.Context, spaceId string, params *EnvironmentServiceListTemplatesParams, reqEditors ...RequestEditorFn) (*EnvironmentServiceListTemplatesResponse, error) {
 	rsp, err := c.EnvironmentServiceListTemplates(ctx, spaceId, params, reqEditors...)
@@ -4537,6 +5726,23 @@ func (c *ClientWithResponses) EnvironmentServiceCreateEnvironmentWithResponse(ct
 	return ParseEnvironmentServiceCreateEnvironmentResponse(rsp)
 }
 
+// EnvironmentServiceApplyEnvironmentWithBodyWithResponse request with arbitrary body returning *EnvironmentServiceApplyEnvironmentResponse
+func (c *ClientWithResponses) EnvironmentServiceApplyEnvironmentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnvironmentServiceApplyEnvironmentResponse, error) {
+	rsp, err := c.EnvironmentServiceApplyEnvironmentWithBody(ctx, spaceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnvironmentServiceApplyEnvironmentResponse(rsp)
+}
+
+func (c *ClientWithResponses) EnvironmentServiceApplyEnvironmentWithResponse(ctx context.Context, spaceId string, body EnvironmentServiceApplyEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentServiceApplyEnvironmentResponse, error) {
+	rsp, err := c.EnvironmentServiceApplyEnvironment(ctx, spaceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnvironmentServiceApplyEnvironmentResponse(rsp)
+}
+
 // EnvironmentServiceCloneEnvironmentWithBodyWithResponse request with arbitrary body returning *EnvironmentServiceCloneEnvironmentResponse
 func (c *ClientWithResponses) EnvironmentServiceCloneEnvironmentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnvironmentServiceCloneEnvironmentResponse, error) {
 	rsp, err := c.EnvironmentServiceCloneEnvironmentWithBody(ctx, spaceId, contentType, body, reqEditors...)
@@ -4569,23 +5775,6 @@ func (c *ClientWithResponses) EnvironmentServiceCreateEnvironmentFromTemplateWit
 		return nil, err
 	}
 	return ParseEnvironmentServiceCreateEnvironmentFromTemplateResponse(rsp)
-}
-
-// EnvironmentServiceImportEnvironmentWithBodyWithResponse request with arbitrary body returning *EnvironmentServiceImportEnvironmentResponse
-func (c *ClientWithResponses) EnvironmentServiceImportEnvironmentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnvironmentServiceImportEnvironmentResponse, error) {
-	rsp, err := c.EnvironmentServiceImportEnvironmentWithBody(ctx, spaceId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseEnvironmentServiceImportEnvironmentResponse(rsp)
-}
-
-func (c *ClientWithResponses) EnvironmentServiceImportEnvironmentWithResponse(ctx context.Context, spaceId string, body EnvironmentServiceImportEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentServiceImportEnvironmentResponse, error) {
-	rsp, err := c.EnvironmentServiceImportEnvironment(ctx, spaceId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseEnvironmentServiceImportEnvironmentResponse(rsp)
 }
 
 // EnvironmentServiceGetEnvironmentStatisticsWithResponse request returning *EnvironmentServiceGetEnvironmentStatisticsResponse
@@ -4702,8 +5891,8 @@ func (c *ClientWithResponses) EnvironmentServiceDiscardConfigDraftWithResponse(c
 }
 
 // EnvironmentServiceExportEnvironmentWithResponse request returning *EnvironmentServiceExportEnvironmentResponse
-func (c *ClientWithResponses) EnvironmentServiceExportEnvironmentWithResponse(ctx context.Context, spaceId string, environmentId string, reqEditors ...RequestEditorFn) (*EnvironmentServiceExportEnvironmentResponse, error) {
-	rsp, err := c.EnvironmentServiceExportEnvironment(ctx, spaceId, environmentId, reqEditors...)
+func (c *ClientWithResponses) EnvironmentServiceExportEnvironmentWithResponse(ctx context.Context, spaceId string, environmentId string, params *EnvironmentServiceExportEnvironmentParams, reqEditors ...RequestEditorFn) (*EnvironmentServiceExportEnvironmentResponse, error) {
+	rsp, err := c.EnvironmentServiceExportEnvironment(ctx, spaceId, environmentId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -4829,6 +6018,239 @@ func (c *ClientWithResponses) EnvironmentServiceUnarchiveEnvironmentWithResponse
 		return nil, err
 	}
 	return ParseEnvironmentServiceUnarchiveEnvironmentResponse(rsp)
+}
+
+// EnvironmentServiceListLifecycleHookTemplatesWithResponse request returning *EnvironmentServiceListLifecycleHookTemplatesResponse
+func (c *ClientWithResponses) EnvironmentServiceListLifecycleHookTemplatesWithResponse(ctx context.Context, spaceId string, params *EnvironmentServiceListLifecycleHookTemplatesParams, reqEditors ...RequestEditorFn) (*EnvironmentServiceListLifecycleHookTemplatesResponse, error) {
+	rsp, err := c.EnvironmentServiceListLifecycleHookTemplates(ctx, spaceId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnvironmentServiceListLifecycleHookTemplatesResponse(rsp)
+}
+
+// ParseEnvironmentServiceListBcsProjectsResponse parses an HTTP response from a EnvironmentServiceListBcsProjectsWithResponse call
+func ParseEnvironmentServiceListBcsProjectsResponse(rsp *http.Response) (*EnvironmentServiceListBcsProjectsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnvironmentServiceListBcsProjectsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListBcsProjectsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfigSetServiceListConfigSetsResponse parses an HTTP response from a ConfigSetServiceListConfigSetsWithResponse call
+func ParseConfigSetServiceListConfigSetsResponse(rsp *http.Response) (*ConfigSetServiceListConfigSetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfigSetServiceListConfigSetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListConfigSetsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfigSetServiceCreateConfigSetResponse parses an HTTP response from a ConfigSetServiceCreateConfigSetWithResponse call
+func ParseConfigSetServiceCreateConfigSetResponse(rsp *http.Response) (*ConfigSetServiceCreateConfigSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfigSetServiceCreateConfigSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreateConfigSetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfigSetServiceDeleteConfigSetResponse parses an HTTP response from a ConfigSetServiceDeleteConfigSetWithResponse call
+func ParseConfigSetServiceDeleteConfigSetResponse(rsp *http.Response) (*ConfigSetServiceDeleteConfigSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfigSetServiceDeleteConfigSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfigSetServiceGetConfigSetResponse parses an HTTP response from a ConfigSetServiceGetConfigSetWithResponse call
+func ParseConfigSetServiceGetConfigSetResponse(rsp *http.Response) (*ConfigSetServiceGetConfigSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfigSetServiceGetConfigSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetConfigSetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfigSetServiceUpdateConfigSetResponse parses an HTTP response from a ConfigSetServiceUpdateConfigSetWithResponse call
+func ParseConfigSetServiceUpdateConfigSetResponse(rsp *http.Response) (*ConfigSetServiceUpdateConfigSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfigSetServiceUpdateConfigSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateConfigSetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfigSetServiceListConfigSetReferencesResponse parses an HTTP response from a ConfigSetServiceListConfigSetReferencesWithResponse call
+func ParseConfigSetServiceListConfigSetReferencesResponse(rsp *http.Response) (*ConfigSetServiceListConfigSetReferencesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfigSetServiceListConfigSetReferencesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListConfigSetReferencesResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseEnvironmentServiceListTemplatesResponse parses an HTTP response from a EnvironmentServiceListTemplatesWithResponse call
@@ -5133,6 +6555,39 @@ func ParseEnvironmentServiceCreateEnvironmentResponse(rsp *http.Response) (*Envi
 	return response, nil
 }
 
+// ParseEnvironmentServiceApplyEnvironmentResponse parses an HTTP response from a EnvironmentServiceApplyEnvironmentWithResponse call
+func ParseEnvironmentServiceApplyEnvironmentResponse(rsp *http.Response) (*EnvironmentServiceApplyEnvironmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnvironmentServiceApplyEnvironmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApplyEnvironmentResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseEnvironmentServiceCloneEnvironmentResponse parses an HTTP response from a EnvironmentServiceCloneEnvironmentWithResponse call
 func ParseEnvironmentServiceCloneEnvironmentResponse(rsp *http.Response) (*EnvironmentServiceCloneEnvironmentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5182,39 +6637,6 @@ func ParseEnvironmentServiceCreateEnvironmentFromTemplateResponse(rsp *http.Resp
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CreateEnvironmentResponse
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Status
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseEnvironmentServiceImportEnvironmentResponse parses an HTTP response from a EnvironmentServiceImportEnvironmentWithResponse call
-func ParseEnvironmentServiceImportEnvironmentResponse(rsp *http.Response) (*EnvironmentServiceImportEnvironmentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &EnvironmentServiceImportEnvironmentResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ImportEnvironmentResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -5826,6 +7248,39 @@ func ParseEnvironmentServiceUnarchiveEnvironmentResponse(rsp *http.Response) (*E
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEnvironmentServiceListLifecycleHookTemplatesResponse parses an HTTP response from a EnvironmentServiceListLifecycleHookTemplatesWithResponse call
+func ParseEnvironmentServiceListLifecycleHookTemplatesResponse(rsp *http.Response) (*EnvironmentServiceListLifecycleHookTemplatesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnvironmentServiceListLifecycleHookTemplatesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListLifecycleHookTemplatesResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Status
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {

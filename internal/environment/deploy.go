@@ -8,8 +8,12 @@ import (
 
 	taskpb "github.com/Tencent/bk-env-governance/api/proto/task"
 	"github.com/Tencent/bk-env-governance/pkg/log"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 
+	"github.com/samber/lo"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -36,6 +40,56 @@ func groupInstancesForDeploy(allInstances []*model.ComponentInstance) *deployIns
 		}
 	}
 	return groups
+}
+
+// validateSpaceScopedDependenciesReady 校验 instances 依赖的空间级组件均已就绪。
+// 只检查环境外部的依赖目标（环境内部依赖由 DAG 构建器校验），是否为空间级由
+// IsSpaceScoped 权威判定，非空间级目标不阻断发布。
+func (s *Service) validateSpaceScopedDependenciesReady(
+	ctx context.Context,
+	instances []*model.ComponentInstance,
+) error {
+	// Dependencies 恒由本服务对已校验依赖 json.Marshal 写入，解析失败或目标 ID 为空
+	// 均意味着数据损坏，返回 ErrDependencyDataCorrupted 阻断发布。
+	instances = lo.Compact(instances)
+	// ownIDs 为本环境自身组件，用于排除环境内部依赖。
+	ownIDs := lo.Map(instances, func(inst *model.ComponentInstance, _ int) string {
+		return inst.ComponentID
+	})
+	var allDepIDs []string
+	for _, inst := range instances {
+		deps, err := inst.GetDependencies()
+		if err != nil {
+			return status.Errorf(codes.Internal, "%v: 组件 [%s] 依赖数据无法解析: %v",
+				ErrDependencyDataCorrupted, inst.ComponentID, err)
+		}
+		for _, d := range deps {
+			if d.ComponentID == "" {
+				return status.Errorf(codes.Internal, "%v: 组件 [%s] 存在空的依赖目标 ID",
+					ErrDependencyDataCorrupted, inst.ComponentID)
+			}
+			allDepIDs = append(allDepIDs, d.ComponentID)
+		}
+	}
+	depIDs := lo.Without(lo.Uniq(allDepIDs), ownIDs...)
+	if len(depIDs) == 0 {
+		return nil
+	}
+
+	depInstances, err := s.componentInstanceStore.ListByComponentIDs(ctx, depIDs)
+	if err != nil {
+		return status.Errorf(codes.Internal, "failed to query space-scoped dependency status: %v", err)
+	}
+
+	notReady, found := lo.Find(depInstances, func(inst *model.ComponentInstance) bool {
+		return inst.IsSpaceScoped() && !inst.IsRunning()
+	})
+	if found {
+		return status.Errorf(codes.FailedPrecondition,
+			"ENV-DEP-003: 依赖的空间级组件 [%s] 未就绪（当前状态：%s）", notReady.Name, notReady.Status)
+	}
+
+	return nil
 }
 
 // buildDeleteTaskSteps converts delete instances into TaskStepSpec list.
@@ -114,6 +168,41 @@ func buildDAGTaskSteps(instances []*model.ComponentInstance) []*taskpb.TaskStepS
 	return steps
 }
 
+// environmentTaskVars 构造环境生命周期任务共用的 variables。
+// environment_name / bk_biz_id / bcs_project_code 仅在有值时写入，避免空串进入插件执行上下文。
+func (s *Service) environmentTaskVars(ctx context.Context, env *model.Environment) map[string]interface{} {
+	vars := map[string]interface{}{
+		"environment_id": env.EnvironmentID,
+		"space_id":       env.SpaceID,
+	}
+	if env.Name != "" {
+		vars["environment_name"] = env.Name
+	}
+	if space, _ := s.spaceStore.GetBySpaceID(ctx, env.SpaceID); space != nil && space.BkBizID != nil {
+		vars["bk_biz_id"] = fmt.Sprintf("%d", *space.BkBizID)
+	}
+	if env.BcsProjectCode != "" {
+		vars["bcs_project_code"] = env.BcsProjectCode
+	}
+	return vars
+}
+
+// withEnvironmentTaskMeta 复制基础任务变量并写入环境级任务类型与执行中过渡态，
+// 供失败任务重试时精准恢复 environments.status 与 environments.active_tasks。
+func withEnvironmentTaskMeta(
+	base map[string]interface{},
+	envTaskType string,
+	runningStatus string,
+) map[string]interface{} {
+	out := make(map[string]interface{}, len(base)+2)
+	for k, v := range base {
+		out[k] = v
+	}
+	out[model.TaskVarEnvTaskType] = envTaskType
+	out[model.TaskVarEnvRunningStatus] = runningStatus
+	return out
+}
+
 // createTaskViaClient creates a task by calling the task service client.
 // Returns the created task ID.
 func createTaskViaClient(
@@ -177,7 +266,7 @@ func startTaskViaClient(ctx context.Context, client taskpb.TaskServiceClient, ta
 				log.String("task_id", taskID),
 				log.Int("attempt", attempt),
 				log.Int("max_attempts", startTaskMaxAttempts),
-				log.Error(err))
+				log.String("error", redact.SafeErrorMessage(err)))
 		}
 	}
 

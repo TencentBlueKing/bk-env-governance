@@ -4,12 +4,14 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Tencent/bk-env-governance/internal/cli/cmd/component_templates"
 	"github.com/Tencent/bk-env-governance/internal/cli/cmd/components"
+	"github.com/Tencent/bk-env-governance/internal/cli/cmd/configsets"
 	"github.com/Tencent/bk-env-governance/internal/cli/cmd/environments"
 	"github.com/Tencent/bk-env-governance/internal/cli/cmd/members"
 	"github.com/Tencent/bk-env-governance/internal/cli/cmd/plugins"
@@ -18,6 +20,7 @@ import (
 	"github.com/Tencent/bk-env-governance/internal/cli/cmdutil"
 	"github.com/Tencent/bk-env-governance/internal/cli/config"
 	"github.com/Tencent/bk-env-governance/internal/cli/printer"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 )
 
 var (
@@ -54,7 +57,7 @@ bkenv get environments --space space-abc123
 bkenv get components --space space-abc123 -o wide
 
 # Create a resource
-bkenv create space --name demo-space --display-name "Demo Space"
+bkenv create space --name demo-space --display-name "Demo Space" --bk-biz-id 2001
 bkenv create env --space space-abc123 -f env.yaml
 
 # Manage environments
@@ -78,6 +81,7 @@ func init() {
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newConfigCmd())
 	rootCmd.AddCommand(newLoginCmd())
+	rootCmd.AddCommand(newApplyCmd())
 
 	// Create top-level verb commands.
 	verbs := &cmdutil.VerbCommands{
@@ -88,6 +92,7 @@ func init() {
 		Describe: newVerbCmd("describe", "Show detailed information about a resource"),
 	}
 	rootCmd.AddCommand(verbs.Get, verbs.Create, verbs.Delete, verbs.Update, verbs.Describe)
+	configureDeleteFileMode(verbs.Delete)
 
 	// Register resource commands.
 	spaces.Register(verbs, rootCmd)
@@ -97,6 +102,7 @@ func init() {
 	members.Register(verbs, rootCmd)
 	tasks.Register(verbs, rootCmd)
 	plugins.Register(verbs, rootCmd)
+	configsets.Register(verbs, rootCmd)
 }
 
 // newVersionCmd returns the version subcommand.
@@ -353,7 +359,31 @@ func commandDisplayName(cmd *cobra.Command) string {
 // Execute runs the root command. It is the single entry point called by main.
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
 		os.Exit(1)
 	}
+}
+
+// executeForTest runs rootCmd and returns the redacted error text that would be printed.
+// It does not call os.Exit; used by diagnostics/redaction tests.
+func executeForTest(args []string) (stdout, stderr string, err error) {
+	var outBuf, errBuf strings.Builder
+	rootCmd.SetOut(&outBuf)
+	rootCmd.SetErr(&errBuf)
+	rootCmd.SetArgs(args)
+	err = rootCmd.Execute()
+	if err != nil {
+		fmt.Fprintf(&errBuf, "Error: %s\n", formatCLIError(err))
+	}
+	return outBuf.String(), errBuf.String(), err
+}
+
+func formatCLIError(err error) string {
+	message := redact.SafeErrorMessage(err)
+	// Quote（而非 QuoteToASCII）：转义控制/不可打印字符，保留可读中文等 UTF-8。
+	quoted := strconv.Quote(message)
+	if len(quoted) < 2 {
+		return message
+	}
+	return quoted[1 : len(quoted)-1]
 }

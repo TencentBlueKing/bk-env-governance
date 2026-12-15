@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -247,6 +246,7 @@ func (s *Service) DiscardConfigDraft(
 			}
 		case model.PendingChangeTypeRemove, model.PendingChangeTypeConfigUpdate:
 			inst.ClearPendingChanges()
+			inst.SpecVersion++
 			if err := s.componentInstanceStore.Update(ctx, inst); err == nil {
 				discardedIDs = append(discardedIDs, inst.ComponentID)
 			}
@@ -278,21 +278,4 @@ func componentInstanceToEnvironmentComponentWithDraft(inst *model.ComponentInsta
 		comp.LastEditedAt = timestamppb.New(*inst.LastEditedAt)
 	}
 	return comp
-}
-
-// applyDraftChangesToSaveCanvas modifies SaveCanvas behavior to use drafts.
-// Call this at the start of SaveCanvas to enable draft mode.
-func applyDraftChangesToSaveCanvas(inst *model.ComponentInstance, desiredConfig model.JSON, userID string) {
-	now := time.Now()
-	inst.DesiredConfig = desiredConfig
-	if hasConfigChanged(inst.InputConfig, desiredConfig) {
-		inst.HasPendingChanges = true
-		if len(inst.InputConfig) > 0 {
-			inst.PendingChangeType = model.PendingChangeTypeConfigUpdate
-		} else {
-			inst.PendingChangeType = model.PendingChangeTypeAdd
-		}
-		inst.LastEditedAt = &now
-		inst.LastEditedBy = userID
-	}
 }

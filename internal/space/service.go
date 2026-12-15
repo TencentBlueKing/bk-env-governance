@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/samber/lo"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -16,22 +17,20 @@ import (
 	"github.com/Tencent/bk-env-governance/internal/member"
 	"github.com/Tencent/bk-env-governance/pkg/audithelper"
 	"github.com/Tencent/bk-env-governance/pkg/auth"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bcs"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bkcc"
+	"github.com/Tencent/bk-env-governance/pkg/iamsync"
 	"github.com/Tencent/bk-env-governance/pkg/idgen"
 	componentstore "github.com/Tencent/bk-env-governance/pkg/store/component"
 	environmentstore "github.com/Tencent/bk-env-governance/pkg/store/environment"
 	memberstore "github.com/Tencent/bk-env-governance/pkg/store/member"
 	"github.com/Tencent/bk-env-governance/pkg/store/model"
 	"github.com/Tencent/bk-env-governance/pkg/store/space"
+	"github.com/Tencent/bk-env-governance/pkg/store/spacebcsproject"
 )
 
 // spaceTypeTeam represents team space type.
 const spaceTypeTeam = "team"
-
-// generateSpaceID generates a unique business ID for a space.
-// Format: space-{8 random base36 chars}, e.g., space-k7x9m2ab
-func generateSpaceID() string {
-	return idgen.SpaceID()
-}
 
 // ServiceError represents service layer errors.
 var (
@@ -112,6 +111,13 @@ func WithAuditHelper(h *audithelper.Helper) ServiceOption {
 	}
 }
 
+// WithIAMSyncer 注入空间 IAM 同步。创建内建项目时必须已注入，未注入会 panic。
+func WithIAMSyncer(syncer *iamsync.Syncer) ServiceOption {
+	return func(s *Service) {
+		s.iamSyncer = syncer
+	}
+}
+
 // WithMemberStore sets the member store for member management.
 func WithMemberStore(store memberstore.MemberStore) ServiceOption {
 	return func(s *Service) {
@@ -133,17 +139,50 @@ func WithBusinessAuthBypass(enabled bool) ServiceOption {
 	}
 }
 
+// WithBCSClient sets the BCS 容器项目客户端。
+func WithBCSClient(client bcs.Client) ServiceOption {
+	return func(s *Service) {
+		s.bcsClient = client
+	}
+}
+
+// WithBkccClient sets the 蓝鲸 CC 业务搜索客户端。
+func WithBkccClient(client bkcc.Client) ServiceOption {
+	return func(s *Service) {
+		s.bkccClient = client
+	}
+}
+
+// WithSpaceBcsProjectStore sets the 空间 BCS 项目关联存储。
+func WithSpaceBcsProjectStore(store spacebcsproject.Store) ServiceOption {
+	return func(s *Service) {
+		s.spaceBcsProjectStore = store
+	}
+}
+
+// WithEnvironmentNumberingStore 设置空间环境编号分配与号段存储。
+func WithEnvironmentNumberingStore(store environmentstore.EnvironmentNumberingStore) ServiceOption {
+	return func(s *Service) {
+		s.numberingStore = store
+	}
+}
+
 // Service provides space business logic.
 type Service struct {
-	store              space.SpaceStore
-	envStore           environmentstore.EnvironmentStore
-	componentStore     componentstore.ComponentInstanceStore
-	memberStore        memberstore.MemberStore
-	businessClient     BusinessInfoProvider
-	businessAuthBypass bool
-	authorizer         auth.Authorizer
-	globalAdminChecker auth.GlobalAdminChecker
-	auditHelper        *audithelper.Helper
+	store                space.SpaceStore
+	envStore             environmentstore.EnvironmentStore
+	numberingStore       environmentstore.EnvironmentNumberingStore
+	componentStore       componentstore.ComponentInstanceStore
+	memberStore          memberstore.MemberStore
+	businessClient       BusinessInfoProvider
+	businessAuthBypass   bool
+	authorizer           auth.Authorizer
+	globalAdminChecker   auth.GlobalAdminChecker
+	auditHelper          *audithelper.Helper
+	iamSyncer            *iamsync.Syncer
+	bcsClient            bcs.Client
+	bkccClient           bkcc.Client
+	spaceBcsProjectStore spacebcsproject.Store
 }
 
 // NewService creates a new space service.
@@ -257,6 +296,13 @@ func (s *Service) CreateSpace(
 		}
 	}
 
+	managers := lo.Uniq(lo.Filter(req.GetManagers(), func(username string, _ int) bool {
+		return strings.TrimSpace(username) != ""
+	}))
+	if len(managers) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "缺少管理员")
+	}
+
 	// Initialize audit after basic validation, using name as resource identifier
 	opts := makeSpaceAuditOptions("", audithelper.ActionCreate, "", req.Name)
 	auditOpts = &opts
@@ -274,7 +320,7 @@ func (s *Service) CreateSpace(
 	}
 
 	spaceModel := &model.Space{
-		SpaceID:     generateSpaceID(),
+		SpaceID:     idgen.SpaceID(),
 		Name:        req.Name,
 		DisplayName: req.DisplayName,
 		Description: req.Description,
@@ -288,7 +334,7 @@ func (s *Service) CreateSpace(
 		Statistics: model.SpaceStatistics{
 			EnvironmentCount: 0,
 			ComponentCount:   0,
-			MemberCount:      1,
+			MemberCount:      len(managers),
 		},
 		Labels: req.Labels,
 	}
@@ -308,21 +354,48 @@ func (s *Service) CreateSpace(
 	updated := makeSpaceAuditOptions(spaceModel.SpaceID, audithelper.ActionCreate, spaceModel.SpaceID, spaceModel.Name)
 	auditOpts = &updated
 
+	// 不指定 BCS 项目时，bcsProject 为 nil
+	bcsProject, err := s.provisionBcsProject(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := s.store.Create(ctx, spaceModel); err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to create space: %v", err)
 	}
 
+	if err := s.bindBcsProject(ctx, operator, spaceModel.SpaceID, bcsProject); err != nil {
+		return nil, err
+	}
+
 	afterSnap = spaceAuditSnapshot(spaceModel)
 
-	// Create owner as space_admin member
-	if s.memberStore != nil {
-		userInfo := auth.GetUserInfo(ctx)
-		memberRecord := &model.Member{
-			SpaceID:   spaceModel.SpaceID,
-			UserID:    userInfo.UserID,
-			UserName:  userInfo.Username,
-			UserEmail: "", // Email not available in context
-			RoleCode:  member.RoleSpaceAdmin,
+	if err := s.createSpaceAdminMembers(ctx, spaceModel.SpaceID, operator, managers); err != nil {
+		return nil, err
+	}
+
+	if bcsProject != nil && bcsProject.origin == model.SpaceBcsProjectOriginCreated {
+		s.iamSyncer.EnsureSpaceIAM(ctx, spaceModel)
+	}
+
+	detail := convertModelToSpaceDetail(spaceModel)
+	if bcsProject != nil {
+		detail.BcsProjectCodes = []string{bcsProject.projectCode}
+	}
+
+	return &pb.CreateSpaceResponse{
+		Space: detail,
+	}, nil
+}
+
+func (s *Service) createSpaceAdminMembers(ctx context.Context, spaceID, operator string, managers []string) error {
+	records := make([]*model.Member, 0, len(managers))
+	for _, username := range managers {
+		record := &model.Member{
+			SpaceID:  spaceID,
+			UserID:   username,
+			UserName: username,
+			RoleCode: member.RoleSpaceAdmin,
 			Scope: model.MemberScope{
 				Type:           model.ScopeTypeSpace,
 				EnvironmentIDs: nil,
@@ -330,17 +403,14 @@ func (s *Service) CreateSpace(
 			Status:    model.StatusActive,
 			InvitedBy: operator,
 		}
-		memberRecord.CreatedBy = operator
-		memberRecord.UpdatedBy = operator
-
-		if err := s.memberStore.Create(ctx, memberRecord); err != nil {
-			return nil, status.Errorf(codes.Internal, "failed to create owner member: %v", err)
-		}
+		record.CreatedBy = operator
+		record.UpdatedBy = operator
+		records = append(records, record)
 	}
-
-	return &pb.CreateSpaceResponse{
-		Space: convertModelToProto(spaceModel),
-	}, nil
+	if err := s.memberStore.BatchCreate(ctx, records); err != nil {
+		return status.Errorf(codes.Internal, "failed to create space admin members: %v", err)
+	}
+	return nil
 }
 
 // GetSpace retrieves a space by ID.
@@ -368,8 +438,13 @@ func (s *Service) GetSpace(ctx context.Context, req *pb.GetSpaceRequest) (*pb.Ge
 		return nil, toGRPCError(ErrSpaceNotFound)
 	}
 
+	space, err := s.spaceDetail(ctx, spaceModel)
+	if err != nil {
+		return nil, err
+	}
+
 	return &pb.GetSpaceResponse{
-		Space: convertModelToProto(spaceModel),
+		Space: space,
 	}, nil
 }
 
@@ -438,9 +513,19 @@ func (s *Service) UpdateSpace(
 		return nil, status.Errorf(codes.Internal, "failed to update space: %v", err)
 	}
 
+	if req.GetBcsProject() != nil {
+		if err := s.updateSpaceBcsProject(ctx, spaceModel.UpdatedBy, spaceModel, req.GetBcsProject()); err != nil {
+			return nil, err
+		}
+	}
+
 	afterSnap = spaceAuditSnapshot(spaceModel)
+	detail, err := s.spaceDetail(ctx, spaceModel)
+	if err != nil {
+		return nil, err
+	}
 	return &pb.UpdateSpaceResponse{
-		Space: convertModelToProto(spaceModel),
+		Space: detail,
 	}, nil
 }
 
@@ -564,14 +649,20 @@ func (s *Service) DeleteSpace(ctx context.Context, req *pb.DeleteSpaceRequest) (
 			}
 		}
 
-		if spaceModel.Statistics.EnvironmentCount > 0 ||
-			componentCount > 0 ||
-			spaceModel.Statistics.MemberCount > 1 {
-			return toGRPCError(fmt.Errorf("%w: space has %d environments, %d components, %d members",
+		var deps []string
+		if spaceModel.Statistics.EnvironmentCount > 0 {
+			deps = append(deps, fmt.Sprintf("%d 个环境", spaceModel.Statistics.EnvironmentCount))
+		}
+		if componentCount > 0 {
+			deps = append(deps, fmt.Sprintf("%d 个组件", componentCount))
+		}
+		if spaceModel.Statistics.MemberCount > 1 {
+			deps = append(deps, fmt.Sprintf("%d 个成员", spaceModel.Statistics.MemberCount))
+		}
+		if len(deps) > 0 {
+			return toGRPCError(fmt.Errorf("%w: 空间下仍存在 %s，请先清理后再删除",
 				ErrSpaceHasDependencies,
-				spaceModel.Statistics.EnvironmentCount,
-				componentCount,
-				spaceModel.Statistics.MemberCount))
+				strings.Join(deps, "、")))
 		}
 	}
 
@@ -608,6 +699,9 @@ func (s *Service) ListSpaces(ctx context.Context, req *pb.ListSpacesRequest) (*p
 	if req.BkBizId > 0 {
 		opts.Filters["bk_biz_id"] = req.BkBizId
 	}
+	if req.Name != "" {
+		opts.Filters["name"] = req.Name
+	}
 
 	// Build order by
 	if req.SortBy != "" {
@@ -634,7 +728,7 @@ func (s *Service) ListSpaces(ctx context.Context, req *pb.ListSpacesRequest) (*p
 		if allowedIDs != nil && !allowedIDs[sp.SpaceID] {
 			continue
 		}
-		protoSpaces = append(protoSpaces, convertModelToProto(sp))
+		protoSpaces = append(protoSpaces, convertModelToSpace(sp))
 	}
 
 	filteredTotal := int32(total)
@@ -687,8 +781,12 @@ func (s *Service) EnableSpace(
 
 	spaceModel.Status = model.StatusActive
 	afterSnap = spaceAuditSnapshot(spaceModel)
+	detail, err := s.spaceDetail(ctx, spaceModel)
+	if err != nil {
+		return nil, err
+	}
 	return &pb.EnableSpaceResponse{
-		Space: convertModelToProto(spaceModel),
+		Space: detail,
 	}, nil
 }
 
@@ -750,8 +848,12 @@ func (s *Service) DisableSpace(
 
 	spaceModel.Status = model.StatusDisabled
 	afterSnap = spaceAuditSnapshot(spaceModel)
+	detail, err := s.spaceDetail(ctx, spaceModel)
+	if err != nil {
+		return nil, err
+	}
 	return &pb.DisableSpaceResponse{
-		Space:                convertModelToProto(spaceModel),
+		Space:                detail,
 		AffectedEnvironments: affectedEnvs,
 	}, nil
 }
@@ -815,8 +917,12 @@ func (s *Service) UpdateSpaceQuota(
 	spaceModel.Quota.MaxMembers = int(req.Quota.MaxMembers)
 
 	afterSnap = spaceAuditSnapshot(spaceModel)
+	detail, err := s.spaceDetail(ctx, spaceModel)
+	if err != nil {
+		return nil, err
+	}
 	return &pb.UpdateSpaceQuotaResponse{
-		Space: convertModelToProto(spaceModel),
+		Space: detail,
 	}, nil
 }
 
@@ -887,18 +993,21 @@ func (s *Service) CheckSpaceQuota(
 	}, nil
 }
 
-// convertModelToProto converts a model.Space to pb.Space.
-func convertModelToProto(m *model.Space) *pb.Space {
-	if m == nil {
-		return nil
+func (s *Service) spaceDetail(ctx context.Context, m *model.Space) (*pb.SpaceDetail, error) {
+	detail := convertModelToSpaceDetail(m)
+	if err := s.attachBoundBcsProject(ctx, detail); err != nil {
+		return nil, err
 	}
+	return detail, nil
+}
 
+func convertModelToSpaceDetail(m *model.Space) *pb.SpaceDetail {
 	var bkBizID int32
 	if m.BkBizID != nil {
 		bkBizID = int32(*m.BkBizID)
 	}
 
-	return &pb.Space{
+	return &pb.SpaceDetail{
 		Id:          fmt.Sprintf("%d", m.ID),
 		SpaceId:     m.SpaceID,
 		Name:        m.Name,
@@ -922,5 +1031,26 @@ func convertModelToProto(m *model.Space) *pb.Space {
 		UpdatedBy: m.UpdatedBy,
 		CreatedAt: timestamppb.New(m.CreatedAt),
 		UpdatedAt: timestamppb.New(m.UpdatedAt),
+	}
+}
+
+func convertModelToSpace(m *model.Space) *pb.Space {
+	d := convertModelToSpaceDetail(m)
+	return &pb.Space{
+		Id:          d.Id,
+		SpaceId:     d.SpaceId,
+		Name:        d.Name,
+		DisplayName: d.DisplayName,
+		Description: d.Description,
+		Status:      d.Status,
+		Owner:       d.Owner,
+		BkBizId:     d.BkBizId,
+		Quota:       d.Quota,
+		Statistics:  d.Statistics,
+		Labels:      d.Labels,
+		CreatedBy:   d.CreatedBy,
+		UpdatedBy:   d.UpdatedBy,
+		CreatedAt:   d.CreatedAt,
+		UpdatedAt:   d.UpdatedAt,
 	}
 }

@@ -72,7 +72,8 @@ type DependencyServiceClient interface {
 	AddDependency(ctx context.Context, in *AddDependencyRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// 移除依赖声明
 	RemoveDependency(ctx context.Context, in *RemoveDependencyRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// 更新依赖映射
+	// 更新依赖映射。
+	// 曾设计为边级映射 API；主路径未接入。倾向删除（避免与 input_config 双真相源）。
 	UpdateDependencyMappings(ctx context.Context, in *UpdateDependencyMappingsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// 通知上游输出变更
 	NotifyOutputChange(ctx context.Context, in *NotifyOutputChangeRequest, opts ...grpc.CallOption) (*NotifyOutputChangeResponse, error)
@@ -304,7 +305,8 @@ type DependencyServiceServer interface {
 	AddDependency(context.Context, *AddDependencyRequest) (*emptypb.Empty, error)
 	// 移除依赖声明
 	RemoveDependency(context.Context, *RemoveDependencyRequest) (*emptypb.Empty, error)
-	// 更新依赖映射
+	// 更新依赖映射。
+	// 曾设计为边级映射 API；主路径未接入。倾向删除（避免与 input_config 双真相源）。
 	UpdateDependencyMappings(context.Context, *UpdateDependencyMappingsRequest) (*emptypb.Empty, error)
 	// 通知上游输出变更
 	NotifyOutputChange(context.Context, *NotifyOutputChangeRequest) (*NotifyOutputChangeResponse, error)

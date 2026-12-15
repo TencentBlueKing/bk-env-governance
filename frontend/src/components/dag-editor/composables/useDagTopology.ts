@@ -33,21 +33,24 @@ import {
   type ApiRecord,
   asRecord,
   canUseCreateSchema,
+  computeNodeHeightForHooks,
   generateId,
   hasConfigDifference,
   hasServerId,
-  NODE_HEIGHT,
   NODE_WIDTH,
   normalizePendingChangeType,
-  pruneTransitiveEdges,
+  readCustomAttributesFromInstance,
   resolveInstanceName,
   resolveNodeId,
 } from './helpers';
+import { MAX_TOPOLOGY_NODES, resolveDeclaredConfig } from './layeredTopology';
 import { clearCacheStorage } from './useDagCache';
 import { validateCanvasPayload } from './validateCanvasPayload';
-import { GetTemplate, ListTemplates as ListComponentTemplates, ListInstances } from '@/api/componentservice/api';
+import { GetTemplate, ListTemplates as ListComponentTemplates } from '@/api/componentservice/api';
 import { SaveCanvas } from '@/api/environmentservice/api';
+import { resolveHooksFromSources } from '@/components/dag-editor/editor/lifecycleHook';
 import i18n from '@/i18n';
+import { loadEnvironmentInstances, loadInstanceTemplates } from '@/services/componentCatalog';
 import { autoLayout } from '@/utils/dag/autoLayout';
 
 import type { ComponentTemplate, DagEdge, DagNode, JSONSchema } from '../types';
@@ -144,6 +147,9 @@ const mapApiTemplate = (tpl: unknown): ComponentTemplate => {
     description: String(t.description || ''),
     type: componentType,
     category: String(t.category || ''),
+    layer: typeof t.layer === 'string' ? t.layer : undefined,
+    status: String(t.status || ''),
+    enabled: t.enabled !== false,
     icon: String(t.icon || ''),
     provider,
     inputSchema,
@@ -185,7 +191,11 @@ export const buildCanvasPayload = (
   edges: DagEdge[],
   _templateMap?: Map<string, ComponentTemplate>,
 ): CanvasComponentSpec[] => {
-  const activeNodes = nodes;
+  // 回收站 remove 节点不得进入保存载荷；与 loadTopology 的 activeNodes 过滤保持一致。
+  const activeNodes = nodes.filter(node => {
+    const pct = normalizePendingChangeType(node.metadata?.pendingChangeType ?? node.metadata?.pending_change_type);
+    return pct !== 'remove';
+  });
   const activeNodeIdSet = new Set(activeNodes.map(node => node.id));
   const activeEdges = edges.filter(edge => activeNodeIdSet.has(edge.source) && activeNodeIdSet.has(edge.target));
   const activeNodeMap = new Map(activeNodes.map(node => [node.id, node]));
@@ -202,7 +212,19 @@ export const buildCanvasPayload = (
         isRequired: edge.dependencyType === 'required',
       };
     });
+    // 画布表达不了的外部依赖（指向空间公共组件）原样保留，避免页面保存静默删除。
+    const externalDeps = (node.metadata?.externalDependencies ?? []) as CanvasDependency[];
+    const seenDeps = new Set(edgeDeps.map(dep => `${dep.componentId ?? ''}|${dep.componentRef ?? ''}`));
+    for (const dep of externalDeps) {
+      const key = `${dep.componentId ?? ''}|${dep.componentRef ?? ''}`;
+      if (!key.replace('|', '') || seenDeps.has(key)) continue;
+      seenDeps.add(key);
+      edgeDeps.push(dep);
+    }
 
+    const hooks = node.metadata?.hooks;
+    const { hooks: _dropped, ...cleanConfig } = node.config || {};
+    const customAttributes = node.metadata?.customAttributes;
     return {
       componentId: serverId,
       templateId: node.templateId,
@@ -210,8 +232,36 @@ export const buildCanvasPayload = (
       displayName: node.displayName || '',
       provider: node.provider || '',
       instanceType: node.instanceType || '',
-      inputConfig: node.config || {},
+      inputConfig: cleanConfig,
       dependencies: edgeDeps,
+      ...(hooks && hooks.length > 0 ? { hooks } : {}),
+      // undefined = 未编辑，省略字段；{} = 显式清空；非空 = 全量替换
+      ...(customAttributes !== undefined ? { customAttributes } : {}),
+    };
+  });
+};
+
+/**
+ * 用保存响应里的组件列表回填节点的 serverId。
+ * 后端按 component_id 匹配画布节点：新建节点保存后若不回填，再次保存时仍会被当成新组件，
+ * 上一次创建出来的实例则会被判为「画布中已删除」而标记待删除。
+ */
+export const applySavedComponentIds = (nodes: DagNode[], savedComponents: ApiRecord[] = []): DagNode[] => {
+  const idByName = new Map<string, string>();
+  savedComponents.forEach(component => {
+    const name = String(component.name || '');
+    const componentId = String(component.component_id || component.componentId || '');
+    if (name && componentId) idByName.set(name, componentId);
+  });
+  if (idByName.size === 0) return nodes;
+
+  return nodes.map(node => {
+    if (hasServerId(node)) return node;
+    const componentId = idByName.get(resolveInstanceName(node));
+    if (!componentId) return node;
+    return {
+      ...node,
+      metadata: { ...(node.metadata || {}), serverId: componentId },
     };
   });
 };
@@ -222,19 +272,24 @@ interface LoadTopologyResult {
   nodes: DagNode[];
 }
 
-export const loadTopologyFromApi = async (spaceId: string, environmentId: string): Promise<LoadTopologyResult> => {
-  const instanceResponse = await ListInstances({
-    spaceId: spaceId,
-    environmentId: environmentId,
-    pageSize: 200,
-  });
-  const instances = (instanceResponse.instances || []) as ApiRecord[];
+export const loadTopologyFromApi = async (
+  spaceId: string,
+  environmentId: string,
+  options?: { declaredView?: boolean; signal?: AbortSignal },
+): Promise<LoadTopologyResult> => {
+  // 编辑与只读模式统一采用全量翻页加载，避免超 200 实例时因截断导致保存画布误删组件。
+  const rawInstances = await loadEnvironmentInstances(spaceId, environmentId, options?.signal);
+  const instances = (rawInstances || []) as ApiRecord[];
+  if (options?.declaredView && instances.length > MAX_TOPOLOGY_NODES) throw new Error('环境实例超过拓扑展示上限');
   const templateIds = [
     ...new Set(instances.map(inst => String(inst.template_id || inst.templateId || '')).filter(Boolean)),
   ];
 
   const templateMap = new Map<string, ComponentTemplate>();
-  if (templateIds.length > 0) {
+  if (options?.declaredView) {
+    const templates = await loadInstanceTemplates(rawInstances || [], options.signal);
+    for (const [id, template] of templates) templateMap.set(id, mapApiTemplate(template));
+  } else if (templateIds.length > 0) {
     const templateResponses = await Promise.all(
       templateIds.map(templateId => GetTemplate({ templateId: templateId }).catch(() => null)),
     );
@@ -250,7 +305,17 @@ export const loadTopologyFromApi = async (spaceId: string, environmentId: string
     const resolvedTemplateId = String(instance.template_id || instance.templateId || compId);
     const rawComponentType = String(instance.component_type || instance.componentType || '');
     const inputConfig = (instance.input_config ?? instance.inputConfig ?? {}) as Record<string, unknown>;
-    const desiredConfig = (instance.desired_config ?? instance.desiredConfig ?? inputConfig) as Record<string, unknown>;
+    const rawDesiredConfig = (instance.desired_config ?? instance.desiredConfig ?? {}) as Record<string, unknown>;
+    // protobuf Struct 的 nil/空值经网关后都可能表现为 {}。空 desiredConfig 不代表用户明确
+    // 清空组件参数；无有效草稿时必须回退到已部署 inputConfig，否则仅编辑 Hook 再保存画布
+    // 会把组件参数当成空对象回写。hooks 独立存放在 metadata，不能混入组件 config。
+    const effectiveConfig = options?.declaredView
+      ? resolveDeclaredConfig(instance)
+      : Object.keys(rawDesiredConfig).length > 0
+        ? rawDesiredConfig
+        : inputConfig;
+    const { hooks: _desiredHooks, ...desiredConfig } = effectiveConfig;
+    const { hooks: _inputHooks, ...componentInputConfig } = inputConfig;
     const templateData = templateMap.get(resolvedTemplateId);
     const templateInstanceTypes = templateData?.instanceTypes || [];
     const instanceTypeFromServer = String(instance.instance_type || instance.instanceType || '');
@@ -264,6 +329,14 @@ export const loadTopologyFromApi = async (spaceId: string, environmentId: string
     const metadata = asRecord(instance.metadata);
     const retryControl = asRecord(metadata.retry_control);
     const createCommitted = Boolean(retryControl.create_committed);
+    // 兼容旧服务：顶层 hooks 可能固定返回 []。无待部署草稿时，空投影不能遮蔽
+    // inputConfig.hooks；有待部署草稿时则以 desiredConfig 为准（缺省即表示清空）。
+    const projectedHooks = Array.isArray(instance.hooks) && instance.hooks.length > 0 ? instance.hooks : undefined;
+    const hooks = hasPendingChanges
+      ? resolveHooksFromSources({ hooks: projectedHooks }, rawDesiredConfig, null)
+      : resolveHooksFromSources({ hooks: projectedHooks }, rawDesiredConfig, inputConfig);
+    const customAttributes = readCustomAttributesFromInstance(instance);
+    const policies = asRecord(instance.policies);
     return {
       id: compId,
       templateId: resolvedTemplateId,
@@ -271,9 +344,9 @@ export const loadTopologyFromApi = async (spaceId: string, environmentId: string
       refName: String(instance.name || instance.component_ref || instance.componentRef || ''),
       displayName: String(instance.display_name || instance.displayName || instance.name || 'unnamed'),
       type: rawComponentType || templateData?.type || String(instance.category || '') || 'unknown',
-      config: desiredConfig,
+      config: options?.declaredView ? { ...desiredConfig, policies } : desiredConfig,
       position: { x: 0, y: 0 },
-      size: { width: NODE_WIDTH, height: NODE_HEIGHT },
+      size: { width: NODE_WIDTH, height: computeNodeHeightForHooks(hooks.length) },
       status: (String(instance.status || '') || 'unknown') as DagNode['status'],
       topologyLevel: 0,
       provider: String(instance.provider || instance.plugin_type || templateData?.provider || ''),
@@ -287,19 +360,24 @@ export const loadTopologyFromApi = async (spaceId: string, environmentId: string
         updatedAt: String(instance.updated_at || instance.updatedAt || ''),
         desiredConfig,
         createCommitted,
-        inputConfig,
-        hasConfigUpdates: hasConfigDifference(desiredConfig, inputConfig),
+        inputConfig: componentInputConfig,
+        hasConfigUpdates: hasConfigDifference(desiredConfig, componentInputConfig),
         pendingChangeType,
         hasPendingChanges,
         statusMessage: String(instance.status_message || instance.statusMessage || ''),
+        hooks: hooks.length > 0 ? hooks : undefined,
+        ...(Object.keys(policies).length > 0 ? { policies } : {}),
+        ...(customAttributes !== undefined ? { customAttributes } : {}),
       },
     };
   });
 
-  const activeNodes = allNodes.filter(node => {
-    const pct = normalizePendingChangeType(node.metadata?.pendingChangeType ?? node.metadata?.pending_change_type);
-    return pct !== 'remove';
-  });
+  const activeNodes = options?.declaredView
+    ? allNodes
+    : allNodes.filter(node => {
+        const pct = normalizePendingChangeType(node.metadata?.pendingChangeType ?? node.metadata?.pending_change_type);
+        return pct !== 'remove';
+      });
   const nodeIdSet = new Set(activeNodes.map(n => n.id));
   const refToNodeId = new Map<string, string>();
   activeNodes.forEach(node => {
@@ -309,6 +387,8 @@ export const loadTopologyFromApi = async (spaceId: string, environmentId: string
 
   const nextEdges: DagEdge[] = [];
   const edgeIdSet = new Set<string>();
+  // 画布之外的依赖（公共组件）保存到节点元数据，随 payload 原样回传。
+  const externalDepsByTarget = new Map<string, CanvasDependency[]>();
   const addEdge = (sourceId: string, targetId: string, required?: boolean) => {
     if (!sourceId || !targetId || sourceId === targetId) return;
     if (!nodeIdSet.has(sourceId) || !nodeIdSet.has(targetId)) return;
@@ -334,12 +414,29 @@ export const loadTopologyFromApi = async (spaceId: string, environmentId: string
       const sourceRef = String(dep.component_ref || dep.componentRef || dep.ref_name || dep.refName || '');
       const sourceId = String(dep.component_id || dep.componentId || refToNodeId.get(sourceRef) || '');
       const isRequired = dep.is_required ?? dep.isRequired ?? dep.required ?? true;
-      addEdge(sourceId, targetId, Boolean(isRequired));
+      // 两端都在画布上才连线；指向环境外公共组件的依赖单独保留，不做丢弃也不做约简。
+      if (sourceId && nodeIdSet.has(sourceId) && nodeIdSet.has(targetId)) {
+        addEdge(sourceId, targetId, Boolean(isRequired));
+        return;
+      }
+      const list = externalDepsByTarget.get(targetId) ?? [];
+      list.push({
+        componentId: String(dep.component_id || dep.componentId || ''),
+        componentRef: sourceRef,
+        isRequired: Boolean(isRequired),
+      });
+      externalDepsByTarget.set(targetId, list);
     });
   });
 
-  const prunedEdges = pruneTransitiveEdges(nextEdges);
-  const layoutNodes = await autoLayout(activeNodes, prunedEdges);
+  externalDepsByTarget.forEach((deps, targetId) => {
+    const node = allNodes.find(item => item.id === targetId);
+    if (!node) return;
+    node.metadata = { ...node.metadata, externalDependencies: deps };
+  });
+
+  if (options?.declaredView) return { allNodes, nodes: allNodes, edges: nextEdges };
+  const layoutNodes = await autoLayout(activeNodes, nextEdges);
   const layoutNodeMap = new Map(layoutNodes.map(node => [node.id, node]));
   const resultNodes = activeNodes.map(node => {
     const layoutNode = layoutNodeMap.get(node.id);
@@ -353,7 +450,7 @@ export const loadTopologyFromApi = async (spaceId: string, environmentId: string
       : node;
   });
 
-  return { allNodes, nodes: resultNodes, edges: prunedEdges };
+  return { allNodes, nodes: resultNodes, edges: nextEdges };
 };
 
 export function useDagTopology(
@@ -392,9 +489,9 @@ export function useDagTopology(
       ctx.nodes.value = result.nodes;
       ctx.allNodes.value = result.allNodes;
       ctx.edges.value = result.edges;
-      // 初始化回收站：从 allNodes 中筛选 pendingChangeType='remove' 的节点
+      // 初始化回收站：从 allNodes 中筛选 pendingChangeType='remove' 的节点（保留 failed，避免销毁失败的存量组件隐身无法恢复）
       ctx.recycledNodes.value = result.allNodes.filter(
-        node => node.metadata?.pendingChangeType === 'remove' && node.status !== 'deleting' && node.status !== 'failed',
+        node => node.metadata?.pendingChangeType === 'remove' && node.status !== 'deleting',
       );
       if (silent) {
         deps.patchGraph();
@@ -441,7 +538,11 @@ export function useDagTopology(
         if (!tpl) return undefined;
 
         const matched = instanceType && tpl.instanceTypes?.find(it => it.key === instanceType);
-        const schema = canUseCreateSchema(ctx.nodes.value.find(node => node.id === comp.component_id) || null)
+        const matchedNode =
+          (comp.componentId
+            ? ctx.nodes.value.find(node => resolveNodeId(node) === comp.componentId || node.id === comp.componentId)
+            : ctx.nodes.value.find(node => resolveInstanceName(node) === comp.name)) || null;
+        const schema = canUseCreateSchema(matchedNode)
           ? (matched?.inputSchema ?? tpl.inputSchema)
           : matched?.updateInputSchema;
         return schema?.properties ? schema : undefined;
@@ -451,6 +552,7 @@ export function useDagTopology(
       if (!validation.valid) {
         Message({
           theme: 'error',
+          delay: 8000,
           actions: [
             {
               id: 'assistant',
@@ -467,11 +569,14 @@ export function useDagTopology(
         return false;
       }
 
-      const res = await SaveCanvas({
-        spaceId: ctx.spaceId.value,
-        environmentId: ctx.environmentId.value,
-        components,
-      });
+      const res = await SaveCanvas(
+        {
+          spaceId: ctx.spaceId.value,
+          environmentId: ctx.environmentId.value,
+          components,
+        },
+        { interceptorErr: false },
+      );
       const notSuccessComArr = res.results.filter(result => !result.success);
       if (notSuccessComArr.length > 0) {
         Message({
@@ -491,14 +596,24 @@ export function useDagTopology(
         });
         return false;
       }
+      const savedComponents = (res.components || []) as ApiRecord[];
+      ctx.nodes.value = applySavedComponentIds(ctx.nodes.value, savedComponents);
+      ctx.allNodes.value = applySavedComponentIds(ctx.allNodes.value, savedComponents);
       ctx.isDirty.value = false;
       ctx.version.value = Date.now();
       clearCacheStorage(ctx.spaceId.value, ctx.environmentId.value);
       ctx.emit('save:success');
       return true;
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      const msg = axiosErr?.response?.data?.message || t('保存画布失败，请稍后重试');
+      const axiosErr = err as {
+        message?: string;
+        response?: { data?: { error?: { message?: string }; message?: string } };
+      };
+      const msg =
+        axiosErr?.response?.data?.error?.message ||
+        axiosErr?.response?.data?.message ||
+        (err instanceof Error ? err.message : '') ||
+        t('保存画布失败，请稍后重试');
       Message({ theme: 'error', message: msg, delay: 8000 });
       // ctx.emit('save:conflict');
       return false;

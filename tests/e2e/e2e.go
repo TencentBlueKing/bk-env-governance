@@ -94,8 +94,38 @@ func NewClient() *client.Client {
 	if startErr != nil {
 		panic(fmt.Sprintf("E2E environment not ready: %v", startErr))
 	}
-	return client.New(BaseURL())
+	c := client.New(BaseURL())
+	c.BearerToken = Config().Token
+	return c
 }
+
+// NewViewerClient returns a client authenticated as the fixed E2E viewer identity.
+func NewViewerClient() *client.Client {
+	c := client.New(BaseURL()).WithUser(E2EViewerUserID)
+	c.BearerToken = Config().ViewerToken
+	return c
+}
+
+// NewCookieClient 用 Cookie 登录（bk_uid + bk_ticket），供需要用户态网关凭证的用例。
+func NewCookieClient() *client.Client {
+	if startErr != nil {
+		panic(fmt.Sprintf("E2E environment not ready: %v", startErr))
+	}
+	c := client.New(BaseURL())
+	c.UserID = E2EAdminUserID
+	c.BkUID = E2EAdminUserID
+	c.BkTicket = "e2e-ticket"
+	return c
+}
+
+// AdminToken returns the automatic token or externally supplied E2E_TOKEN.
+func AdminToken() string { return Config().Token }
+
+// ViewerToken returns the automatic token or externally supplied E2E_VIEWER_TOKEN.
+func ViewerToken() string { return Config().ViewerToken }
+
+// WriteForbidden reports whether the current suite is in readonly-external zero-write mode.
+func WriteForbidden() bool { return Config().ReadonlyExternal }
 
 // CurrentContainers returns the currently running shared E2E containers, if any.
 func CurrentContainers() *setup.Containers {
@@ -103,6 +133,14 @@ func CurrentContainers() *setup.Containers {
 }
 
 func startEnv() error {
+	if err := ConfigError(); err != nil {
+		return err
+	}
+	// production-readonly / old-stack-readonly：外部网关 + frozen readonly DSN，禁止 StartContainers。
+	if Config().ReadonlyExternal {
+		baseURL = Config().BaseURL
+		return nil
+	}
 	if cfgBase := Config().BaseURL; cfgBase != "" {
 		baseURL = cfgBase
 		return nil

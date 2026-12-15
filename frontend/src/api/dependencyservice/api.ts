@@ -4,9 +4,10 @@
  *
  * Source: dependency.proto
  * Package: dependency
- * Generated: 2026-05-15T04:08:49.244Z
+ * Generated: 2026-09-18T02:32:10.131Z
  */
 
+import type { AxiosRequestConfig } from 'axios';
 import { httpClient } from '../http-client';
 import type {
   BuildDependencyGraphRequest,
@@ -48,16 +49,18 @@ import type {
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-graph
  *
  * @param request - 请求参数 (BuildDependencyGraphRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BuildDependencyGraphResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function BuildDependencyGraph(
   request: BuildDependencyGraphRequest,
+  options?: AxiosRequestConfig,
 ): Promise<BuildDependencyGraphResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/dependency-graph`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<BuildDependencyGraphResponse>(url, body);
+  const response = await httpClient.post<BuildDependencyGraphResponse>(url, body, options);
   return response.data;
 }
 
@@ -67,16 +70,18 @@ export async function BuildDependencyGraph(
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-validation
  *
  * @param request - 请求参数 (ValidateDependenciesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ValidateDependenciesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ValidateDependencies(
   request: ValidateDependenciesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ValidateDependenciesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/dependency-validation`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<ValidateDependenciesResponse>(url, body);
+  const response = await httpClient.post<ValidateDependenciesResponse>(url, body, options);
   return response.data;
 }
 
@@ -86,16 +91,18 @@ export async function ValidateDependencies(
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/cycle-detection
  *
  * @param request - 请求参数 (DetectCyclicDependenciesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<DetectCyclicDependenciesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function DetectCyclicDependencies(
   request: DetectCyclicDependenciesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<DetectCyclicDependenciesResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/cycle-detection`;
 
   const { spaceId, environmentId, ...body } = request;
-  const response = await httpClient.post<DetectCyclicDependenciesResponse>(url, body);
+  const response = await httpClient.post<DetectCyclicDependenciesResponse>(url, body, options);
   return response.data;
 }
 
@@ -105,14 +112,19 @@ export async function DetectCyclicDependencies(
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}/topology-order
  *
  * @param request - 请求参数 (GetTopologyOrderRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetTopologyOrderResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function GetTopologyOrder(request: GetTopologyOrderRequest): Promise<GetTopologyOrderResponse> {
+export async function GetTopologyOrder(
+  request: GetTopologyOrderRequest,
+  options?: AxiosRequestConfig,
+): Promise<GetTopologyOrderResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/topology-order`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -126,16 +138,19 @@ export async function GetTopologyOrder(request: GetTopologyOrderRequest): Promis
  * HTTP: GET /api/v1/spaces/{spaceId}/environments/{environmentId}/reverse-topology-order
  *
  * @param request - 请求参数 (GetReverseTopologyOrderRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetReverseTopologyOrderResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetReverseTopologyOrder(
   request: GetReverseTopologyOrderRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetReverseTopologyOrderResponse> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/reverse-topology-order`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -149,16 +164,19 @@ export async function GetReverseTopologyOrder(
  * HTTP: GET /api/v1/components/{componentId}/upstream-dependencies
  *
  * @param request - 请求参数 (GetUpstreamDependenciesRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetUpstreamDependenciesResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetUpstreamDependencies(
   request: GetUpstreamDependenciesRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetUpstreamDependenciesResponse> {
   const url = `/api/v1/components/${request.componentId}/upstream-dependencies`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -172,16 +190,19 @@ export async function GetUpstreamDependencies(
  * HTTP: GET /api/v1/components/{componentId}/downstream-dependents
  *
  * @param request - 请求参数 (GetDownstreamDependentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetDownstreamDependentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetDownstreamDependents(
   request: GetDownstreamDependentsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetDownstreamDependentsResponse> {
   const url = `/api/v1/components/${request.componentId}/downstream-dependents`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -195,15 +216,18 @@ export async function GetDownstreamDependents(
  * HTTP: GET /api/v1/dependencies
  *
  * @param request - 请求参数 (GetDependencyDetailsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetDependencyDetailsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetDependencyDetails(
   request: GetDependencyDetailsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetDependencyDetailsResponse> {
   const url = '/api/v1/dependencies';
 
   const config = {
+    ...options,
     params: request,
   };
 
@@ -217,16 +241,18 @@ export async function GetDependencyDetails(
  * HTTP: POST /api/v1/components/{componentId}/render-config
  *
  * @param request - 请求参数 (RenderComponentConfigRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<RenderComponentConfigResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function RenderComponentConfig(
   request: RenderComponentConfigRequest,
+  options?: AxiosRequestConfig,
 ): Promise<RenderComponentConfigResponse> {
   const url = `/api/v1/components/${request.componentId}/render-config`;
 
   const { componentId, ...body } = request;
-  const response = await httpClient.post<RenderComponentConfigResponse>(url, body);
+  const response = await httpClient.post<RenderComponentConfigResponse>(url, body, options);
   return response.data;
 }
 
@@ -236,15 +262,17 @@ export async function RenderComponentConfig(
  * HTTP: POST /api/v1/components/batch-render-config
  *
  * @param request - 请求参数 (BatchRenderComponentConfigsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<BatchRenderComponentConfigsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function BatchRenderComponentConfigs(
   request: BatchRenderComponentConfigsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<BatchRenderComponentConfigsResponse> {
   const url = '/api/v1/components/batch-render-config';
 
-  const response = await httpClient.post<BatchRenderComponentConfigsResponse>(url, request);
+  const response = await httpClient.post<BatchRenderComponentConfigsResponse>(url, request, options);
   return response.data;
 }
 
@@ -254,15 +282,17 @@ export async function BatchRenderComponentConfigs(
  * HTTP: POST /api/v1/mapping-expression/validate
  *
  * @param request - 请求参数 (ValidateMappingExpressionRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<ValidateMappingExpressionResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function ValidateMappingExpression(
   request: ValidateMappingExpressionRequest,
+  options?: AxiosRequestConfig,
 ): Promise<ValidateMappingExpressionResponse> {
   const url = '/api/v1/mapping-expression/validate';
 
-  const response = await httpClient.post<ValidateMappingExpressionResponse>(url, request);
+  const response = await httpClient.post<ValidateMappingExpressionResponse>(url, request, options);
   return response.data;
 }
 
@@ -272,14 +302,15 @@ export async function ValidateMappingExpression(
  * HTTP: POST /api/v1/components/{componentId}/dependencies
  *
  * @param request - 请求参数 (AddDependencyRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function AddDependency(request: AddDependencyRequest): Promise<void> {
+export async function AddDependency(request: AddDependencyRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/components/${request.componentId}/dependencies`;
 
   const { componentId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -288,14 +319,16 @@ export async function AddDependency(request: AddDependencyRequest): Promise<void
  * HTTP: DELETE /api/v1/components/{componentId}/dependencies/{dependencyComponentId}
  *
  * @param request - 请求参数 (RemoveDependencyRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RemoveDependency(request: RemoveDependencyRequest): Promise<void> {
+export async function RemoveDependency(request: RemoveDependencyRequest, options?: AxiosRequestConfig): Promise<void> {
   const url = `/api/v1/components/${request.componentId}/dependencies/${request.dependencyComponentId}`;
 
   const { componentId, dependencyComponentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -303,19 +336,24 @@ export async function RemoveDependency(request: RemoveDependencyRequest): Promis
 }
 
 /**
- * 更新依赖映射
+ * 更新依赖映射。
+ * 曾设计为边级映射 API；主路径未接入。倾向删除（避免与 input_config 双真相源）。
  *
  * HTTP: PUT /api/v1/components/{componentId}/dependencies/{dependencyComponentId}/mappings
  *
  * @param request - 请求参数 (UpdateDependencyMappingsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function UpdateDependencyMappings(request: UpdateDependencyMappingsRequest): Promise<void> {
+export async function UpdateDependencyMappings(
+  request: UpdateDependencyMappingsRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/components/${request.componentId}/dependencies/${request.dependencyComponentId}/mappings`;
 
   const { componentId, dependencyComponentId, ...body } = request;
-  await httpClient.put(url, body);
+  await httpClient.put(url, body, options);
 }
 
 /**
@@ -324,14 +362,18 @@ export async function UpdateDependencyMappings(request: UpdateDependencyMappings
  * HTTP: POST /api/v1/components/{componentId}/output-change-notification
  *
  * @param request - 请求参数 (NotifyOutputChangeRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<NotifyOutputChangeResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function NotifyOutputChange(request: NotifyOutputChangeRequest): Promise<NotifyOutputChangeResponse> {
+export async function NotifyOutputChange(
+  request: NotifyOutputChangeRequest,
+  options?: AxiosRequestConfig,
+): Promise<NotifyOutputChangeResponse> {
   const url = `/api/v1/components/${request.componentId}/output-change-notification`;
 
   const { componentId, ...body } = request;
-  const response = await httpClient.post<NotifyOutputChangeResponse>(url, body);
+  const response = await httpClient.post<NotifyOutputChangeResponse>(url, body, options);
   return response.data;
 }
 
@@ -341,16 +383,19 @@ export async function NotifyOutputChange(request: NotifyOutputChangeRequest): Pr
  * HTTP: GET /api/v1/components/{componentId}/affected-downstream
  *
  * @param request - 请求参数 (GetAffectedDownstreamComponentsRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<GetAffectedDownstreamComponentsResponse>
  * @throws {Error} 当请求失败时抛出错误
  */
 export async function GetAffectedDownstreamComponents(
   request: GetAffectedDownstreamComponentsRequest,
+  options?: AxiosRequestConfig,
 ): Promise<GetAffectedDownstreamComponentsResponse> {
   const url = `/api/v1/components/${request.componentId}/affected-downstream`;
 
   const { componentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 
@@ -364,14 +409,18 @@ export async function GetAffectedDownstreamComponents(
  * HTTP: POST /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-graph-cache/refresh
  *
  * @param request - 请求参数 (RefreshDependencyGraphCacheRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function RefreshDependencyGraphCache(request: RefreshDependencyGraphCacheRequest): Promise<void> {
+export async function RefreshDependencyGraphCache(
+  request: RefreshDependencyGraphCacheRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/dependency-graph-cache/refresh`;
 
   const { spaceId, environmentId, ...body } = request;
-  await httpClient.post(url, body);
+  await httpClient.post(url, body, options);
 }
 
 /**
@@ -380,14 +429,19 @@ export async function RefreshDependencyGraphCache(request: RefreshDependencyGrap
  * HTTP: DELETE /api/v1/spaces/{spaceId}/environments/{environmentId}/dependency-graph-cache
  *
  * @param request - 请求参数 (ClearDependencyGraphCacheRequest)
+ * @param options - 可选的 axios 请求配置（超时、取消策略等）
  * @returns Promise<google.protobuf.Empty>
  * @throws {Error} 当请求失败时抛出错误
  */
-export async function ClearDependencyGraphCache(request: ClearDependencyGraphCacheRequest): Promise<void> {
+export async function ClearDependencyGraphCache(
+  request: ClearDependencyGraphCacheRequest,
+  options?: AxiosRequestConfig,
+): Promise<void> {
   const url = `/api/v1/spaces/${request.spaceId}/environments/${request.environmentId}/dependency-graph-cache`;
 
   const { spaceId, environmentId, ...params } = request;
   const config = {
+    ...options,
     params,
   };
 

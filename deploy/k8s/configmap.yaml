@@ -79,6 +79,10 @@ data:
 
   gateway.yaml: |
     # Gateway Configuration (K8s)
+    bkrepo:
+      api_url: "https://bkrepo.example.com"
+      timeout: 15s
+
     service:
       name: bk-env-governance.gateway
       version: v1.0.0
@@ -355,14 +359,32 @@ data:
       timeout: 30s
       qps: 100
       burst: 100
+      # 允许创建 Namespace 的共享集群 ID，为 BCS 全部共享集群的子集。空列表表示不允许在任何共享集群上创建。
+      allow_shared_cluster_ids: []
+
+    extapi:
+      bk_apigw:
+        url_tmpl: ${BK_APIGW_URL_TMPL}
+        stage: ${BK_APIGW_STAGE}
+        app_code: ${BK_APIGW_APP_CODE}
+        app_secret: ${BK_APIGW_APP_SECRET}
+
+    udns:
+      api_url: ${UDNS_API_URL}
+      app_name: ${UDNS_APP_NAME}
+      app_token: ${UDNS_APP_TOKEN}
+      insecure_skip_verify: false
+      timeout: 30s
 
     plugin_manager:
       address: plugin-server:9004
       heartbeat_interval: 30s
       register_on_start: true
 
+    environment_server:
+      address: environment-server:9001
+
     component_service:
-      address: task-server:9002
       system_space_id: system
       register_on_start: true
       timeout: 30s
@@ -373,17 +395,40 @@ data:
           enabled: true
         namespace:
           enabled: true
+        deployment:
+          enabled: true
         etcd:
           enabled: true
         mysql:
           enabled: true
         helm_release:
           enabled: true
+        udns:
+          enabled: true
+        clb:
+          enabled: true
+        cos:
+          enabled: true
+        gslb:
+          enabled: true
+        cvm:
+          enabled: true
+        target_group:
+          enabled: true
+        listener:
+          enabled: true
+      dbm:
+        mysql:
+          enabled: true
+        redis:
+          enabled: true
+        kafka:
+          enabled: true
 
     plugin:
       name: platform-plugin
       display_name: Custom Plugin
-      description: Custom 类型插件，管理开源版 K8S 资源（Cluster/Namespace/Etcd/MySQL/Helm Release）
+      description: Custom 类型插件，管理 K8S 资源（Namespace/Deployment/MySQL）
       type: custom
       version: v1.0.0
 

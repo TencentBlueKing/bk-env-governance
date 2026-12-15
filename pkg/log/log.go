@@ -29,7 +29,12 @@ type Logger interface {
 	With(fields ...zap.Field) Logger
 	Named(name string) Logger
 	Sync() error
-	// Underlying 返回底层的 zap.Logger，用于需要直接使用 *zap.Logger 的场景
+	// Underlying 返回底层 *zap.Logger，用于与仍直接依赖 zap 具体类型的组件对接。
+	//
+	// 项目日志存在两种用法：服务入口及部分 pkg 包接收 Logger 接口（便于测试与替换实现）；
+	// 而大量内部组件（插件、client、handler 等）的构造函数参数仍为 *zap.Logger。
+	// 在 main 等组装层注入依赖时，若目标组件不接受 Logger 接口，需通过 Underlying() 取出底层实例。
+	// TODO: 考虑在未来某个版本能够统一抽象，移除 Underlying 这种“逃生舱口”设计
 	Underlying() *zap.Logger
 }
 
@@ -156,7 +161,7 @@ func (l *zapLogger) Sync() error {
 	return l.logger.Sync()
 }
 
-// Underlying returns the underlying zap.Logger
+// Underlying 见 Logger.Underlying 注释。
 func (l *zapLogger) Underlying() *zap.Logger {
 	return l.logger
 }

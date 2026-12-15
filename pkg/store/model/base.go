@@ -202,9 +202,13 @@ const (
 	InstanceTypeManaged  = "managed"
 	InstanceTypeImported = "imported"
 	InstanceTypeDerived  = "derived"
+	// InstanceTypeReference 环境引用实例：绑定同空间的空间级公共组件，共享其云资源，只管理本实例声明的策略
+	InstanceTypeReference = "reference"
 )
 
 // Component status constants.
 const (
-	ComponentStatusDegraded = "degraded"
+	ComponentStatusDegraded      = "degraded"
+	ComponentStatusDeleting      = "deleting" // delete 进行中（含 afterDelete hook 链等待 row_cleanup）
+	StatusDeletedWithHookFailure = "deleted_with_hook_failure"
 )

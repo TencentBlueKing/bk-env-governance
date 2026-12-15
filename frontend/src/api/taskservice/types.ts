@@ -13,6 +13,18 @@ export namespace google {
 }
 
 // ========================================
+// Enums
+// ========================================
+
+/** TaskOrdering 任务步骤的执行顺序 */
+export enum TaskOrdering {
+  /** 默认按依赖关系调度 */
+  TASK_ORDERING_DEPENDENCY = 0,
+  /** 按请求中的步骤顺序执行 */
+  TASK_ORDERING_SEQUENTIAL = 1,
+}
+
+// ========================================
 // Message Interfaces
 // ========================================
 
@@ -232,12 +244,20 @@ export interface TaskStepSpec {
   actionType?: string;
   /** 资源 ID（如 component_id），服务端据此查询完整信息 */
   resourceId?: string;
-  /** 可选：覆盖参数（优先级高于 DB 中的值） */
+  /** 可选：覆盖参数（仅用于生命周期步骤） */
   overrideParams?: Record<string, any>;
   /** 可选：覆盖超时（0 = 使用默认） */
   timeoutSeconds?: number;
   /** 可选：覆盖重试配置 */
   retryConfig?: StepRetryConfig;
+  /** 可选：组件自定义动作名；非空即为自定义动作，以已发布配置执行并只回写输出 */
+  operation?: string;
+  /** 可选：自定义动作输入参数（配合 operation 使用） */
+  actionParams?: Record<string, any>;
+  /** 可选：预期动作断言（create | update | delete | get | custom_action）；不覆盖状态机，不匹配则拒绝 */
+  expectedAction?: string;
+  /** 可选：预期组件规格版本，不匹配则拒绝（0 表示未指定） */
+  expectedSpecVersion?: number;
 }
 
 /** CreateTaskRequest 创建任务请求体 */
@@ -260,6 +280,8 @@ export interface CreateTaskRequest {
   rollbackConfig?: RollbackConfig;
   /** 整任务超时（秒）；0 表示默认 */
   timeoutSeconds?: number;
+  /** 步骤执行顺序，默认按依赖关系调度 */
+  ordering?: TaskOrdering;
 }
 
 /** CreateTaskResponse 创建任务结果 */
@@ -286,6 +308,8 @@ export interface GetTaskResponse {
 
 /** ListTasksRequest 任务列表筛选与分页 */
 export interface ListTasksRequest {
+  /** 按空间 ID 过滤 */
+  spaceId?: string;
   /** 按环境 ID 过滤（与任务上下文关联） */
   environmentId?: string;
   /** 按任务类型过滤，空表示不限 */

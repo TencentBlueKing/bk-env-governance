@@ -9,8 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pb "github.com/Tencent/bk-env-governance/api/proto/component"
@@ -53,8 +51,7 @@ func TestRegisterTemplate_ValidationAndSpacePath(t *testing.T) {
 		_, err := s.RegisterTemplate(ctx, &pb.RegisterTemplateRequest{
 			Name: "mysql-k8s", Provider: "p", SpaceId: "s",
 		})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.InvalidArgument, st.Code())
+		assert.ErrorIs(t, err, ErrVersionRequired)
 	})
 
 	t.Run("missing provider", func(t *testing.T) {
@@ -62,8 +59,7 @@ func TestRegisterTemplate_ValidationAndSpacePath(t *testing.T) {
 		_, err := s.RegisterTemplate(ctx, &pb.RegisterTemplateRequest{
 			Name: "mysql-k8s", Version: "1.0.0", SpaceId: "s",
 		})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.InvalidArgument, st.Code())
+		assert.ErrorIs(t, err, ErrProviderRequired)
 	})
 
 	t.Run("space store error", func(t *testing.T) {
@@ -75,8 +71,7 @@ func TestRegisterTemplate_ValidationAndSpacePath(t *testing.T) {
 			Name: "mysql-k8s", Version: "1.0.0", Provider: "p", SpaceId: "s1",
 			Category: "middleware", InputSchema: obj, OutputSchema: obj,
 		})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.Internal, st.Code())
+		assert.ErrorContains(t, err, "failed to get space")
 	})
 
 	t.Run("space not found", func(t *testing.T) {
@@ -88,8 +83,7 @@ func TestRegisterTemplate_ValidationAndSpacePath(t *testing.T) {
 			Name: "mysql-k8s", Version: "1.0.0", Provider: "p", SpaceId: "s1",
 			Category: "middleware", InputSchema: obj, OutputSchema: obj,
 		})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.NotFound, st.Code())
+		assert.ErrorIs(t, err, ErrSpaceNotFound)
 	})
 
 	t.Run("global space dash", func(t *testing.T) {
@@ -129,8 +123,7 @@ func TestRegisterTemplate_ValidationAndSpacePath(t *testing.T) {
 			Name: "mysql-k8s", Version: "1.0.0", Provider: "p", SpaceId: "s1",
 			Category: "middleware", InputSchema: obj, OutputSchema: obj,
 		})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.Internal, st.Code())
+		assert.ErrorContains(t, err, "failed to create template")
 	})
 
 	t.Run("success scoped space", func(t *testing.T) {
@@ -180,8 +173,7 @@ func TestRegisterTemplate_PluginPathErrors(t *testing.T) {
 		Name: "mysql-k8s", Version: "1.0.0", Provider: "p", ComponentType: "mysql",
 		InputSchema: obj, OutputSchema: obj,
 	})
-	st, _ := status.FromError(err)
-	assert.Equal(t, codes.Internal, st.Code())
+	assert.ErrorContains(t, err, "failed to query existing template")
 }
 
 func publishedTemplate(tid string) *model.ComponentTemplate {
@@ -207,15 +199,13 @@ func TestGetUpdateDeleteListTemplate(t *testing.T) {
 
 	t.Run("GetTemplate invalid id", func(t *testing.T) {
 		_, err := s.GetTemplate(ctx, &pb.GetTemplateRequest{})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.InvalidArgument, st.Code())
+		assert.ErrorIs(t, err, ErrInvalidID)
 	})
 
 	t.Run("GetTemplate not found", func(t *testing.T) {
 		tpl.On("GetByTemplateID", mock.Anything, "x").Return(nil, nil).Once()
 		_, err := s.GetTemplate(ctx, &pb.GetTemplateRequest{TemplateId: "x"})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.NotFound, st.Code())
+		assert.ErrorIs(t, err, ErrTemplateNotFound)
 	})
 
 	t.Run("GetTemplate ok", func(t *testing.T) {
@@ -243,8 +233,7 @@ func TestGetUpdateDeleteListTemplate(t *testing.T) {
 		tpl.On("GetByTemplateID", mock.Anything, "tpl-d").Return(m, nil).Once()
 		inst.On("CountByTemplate", mock.Anything, "tpl-d").Return(int64(1), nil).Once()
 		err := s.DeleteTemplate(ctx, &pb.DeleteTemplateRequest{TemplateId: "tpl-d"})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.FailedPrecondition, st.Code())
+		assert.ErrorIs(t, err, ErrTemplateHasInstances)
 	})
 
 	t.Run("DeleteTemplate force skips count", func(t *testing.T) {
@@ -257,8 +246,7 @@ func TestGetUpdateDeleteListTemplate(t *testing.T) {
 
 	t.Run("ListTemplates space required", func(t *testing.T) {
 		_, err := s.ListTemplates(ctx, &pb.ListTemplatesRequest{})
-		st, _ := status.FromError(err)
-		assert.Equal(t, codes.InvalidArgument, st.Code())
+		assert.ErrorIs(t, err, ErrSpaceRequired)
 	})
 
 	t.Run("ListTemplates global dash", func(t *testing.T) {

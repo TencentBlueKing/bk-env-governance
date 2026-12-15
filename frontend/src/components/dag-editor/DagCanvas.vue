@@ -1,7 +1,10 @@
 <template>
   <div
     v-bkloading="{ loading }"
-    :class="['relative w-full h-full bg-table-header border border-border', { '!border-[#3A84FF]': isDndDragging }]"
+    :class="[
+      'relative w-full h-full border border-border',
+      { 'bg-table-header': !transparent, '!border-[#3A84FF]': isDndDragging },
+    ]"
   >
     <div
       ref="containerRef"
@@ -19,7 +22,11 @@
       :zoom-percent="zoomPercent"
       :zoom-to-fit="zoomToFit"
     />
-    <TeleportContainer v-if="TeleportContainer" />
+    <DagVueNodeHostItem
+      v-for="entry in mountedVueEntries"
+      :key="entry.mountKey"
+      :entry="entry"
+    />
   </div>
 </template>
 
@@ -27,7 +34,7 @@
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 
   import { type Dom, type EdgeConfig, Graph, History } from '@antv/x6';
-  import { getTeleport, register } from '@antv/x6-vue-shape';
+  import { register } from '@antv/x6-vue-shape';
 
   import ComponentNode from './ComponentNode.vue';
   import {
@@ -38,9 +45,17 @@
     DEFAULT_EDGE_SHAPE,
     DEFAULT_NODE_SHAPE,
     NODE_HEIGHT,
+    NODE_HOOK_STRIP_HEIGHT,
     NODE_WIDTH,
   } from './composables/helpers';
   import EmptyState from './EmptyState.vue';
+  import {
+    cleanupGraphVueNodes,
+    DAG_VUE_SHAPE_VIEW,
+    DagVueNodeHostItem,
+    ensureDagVueShapeViewRegistered,
+    useGraphVueEntries,
+  } from './x6VueNodeView';
 
   import type {
     DagCanvasExposed,
@@ -71,6 +86,8 @@
     /** 边 Shape 注册配置（可选，默认使用 dag-dependency-edge） */
     edgeShapeRegistry?: EdgeShapeRegistryItem[];
 
+    /** 是否隐藏节点两侧的连接桩（只读流程图/拓扑图连线直接锚定节点边缘时开启） */
+    hidePorts?: boolean;
     /** 是否正在拖拽（由 Dnd 插件驱动，控制蓝色边框高亮） */
     isDndDragging?: boolean;
 
@@ -84,6 +101,10 @@
 
     /** Shape 插件化注册：由外部传入节点/边的注册配置 */
     shapeRegistry?: ShapeRegistryItem[];
+    /** 画布不绘制背景色，用于在画布下方叠加背景层 */
+    transparent?: boolean;
+    /** 是否启用图引擎内置的滚轮缩放（默认 true，自行处理滚轮时关闭） */
+    wheelZoom?: boolean;
     /** 连接校验器（编辑模式用） */
     connectionValidator?: (sourceId: string, targetId: string) => boolean;
   }
@@ -99,7 +120,10 @@
     containerClass: '',
     disableDrop: false,
     disableInteraction: false,
+    hidePorts: false,
     isDndDragging: false,
+    transparent: false,
+    wheelZoom: true,
   });
 
   const emit = defineEmits<{
@@ -112,10 +136,11 @@
 
   // ─── Internal State ───
 
-  const TeleportContainer = getTeleport();
-
   const containerRef = ref<HTMLDivElement | null>(null);
   const graphRef = shallowRef<Graph | null>(null);
+  const graphViewCid = ref('');
+  const getMountedEntries = useGraphVueEntries(() => graphViewCid.value);
+  const mountedVueEntries = computed(() => getMountedEntries());
 
   const showEmpty = computed(() => !props.loading && props.nodes.length === 0 && !props.readonly);
 
@@ -136,18 +161,28 @@
   const resolvedShapeRegistry = computed<ShapeRegistryItem[]>(() => {
     if (props.shapeRegistry.length > 0) return props.shapeRegistry;
     // 编辑器场景默认配置：使用 ComponentNode
-    return [{ shape: DEFAULT_NODE_SHAPE, component: ComponentNode, width: NODE_WIDTH, height: NODE_HEIGHT }];
+    return [
+      {
+        shape: DEFAULT_NODE_SHAPE,
+        component: ComponentNode,
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT + NODE_HOOK_STRIP_HEIGHT,
+      },
+    ];
   });
 
   /** 注册节点和边的 Shape（幂等，全局只注册一次） */
   const registerShapes = () => {
+    ensureDagVueShapeViewRegistered();
     // 注册节点 Shape
     resolvedShapeRegistry.value.forEach(item => {
       if (registeredShapes.has(item.shape)) return;
       register({
         shape: item.shape,
+        view: DAG_VUE_SHAPE_VIEW,
+        primer: 'rect',
         width: item.width ?? 200,
-        height: item.height ?? 70,
+        height: item.height ?? NODE_HEIGHT + NODE_HOOK_STRIP_HEIGHT,
         component: item.component,
       });
       registeredShapes.add(item.shape);
@@ -163,7 +198,7 @@
             line: {
               stroke: '#3A84FF',
               strokeWidth: 1.5,
-              targetMarker: { name: 'classic', size: 8 },
+              targetMarker: { name: 'classic', width: 8, height: 7 },
             },
           },
         },
@@ -179,7 +214,7 @@
         line: {
           stroke: '#3A84FF',
           strokeWidth: 1.5,
-          targetMarker: { name: 'classic', size: 8 },
+          targetMarker: { name: 'classic', width: 8, height: 7 },
         },
       };
       Graph.registerEdge(
@@ -203,7 +238,8 @@
     const graph = new Graph({
       container,
       autoResize: true,
-      background: { color: '#FAFBFD' },
+      async: false,
+      ...(props.transparent ? {} : { background: { color: '#FAFBFD' } }),
       grid: {
         visible: true,
         type: 'dot',
@@ -211,7 +247,7 @@
         args: { color: '#DCDEE5', thickness: 1 },
       },
       panning: { enabled: true, eventTypes: ['leftMouseDown'] },
-      mousewheel: { enabled: true, minScale: 0.5, maxScale: 2 },
+      mousewheel: { enabled: props.wheelZoom, minScale: 0.5, maxScale: 2 },
       // 只读场景禁用所有交互
       ...(disableInteraction
         ? {
@@ -253,8 +289,30 @@
       graph.use(
         new History({
           enabled: true,
-          beforeAddCommand(_event, args) {
-            if (args && 'key' in args && (args.key === 'data' || args.key === 'attrs')) return false;
+          beforeAddCommand(event, args) {
+            // 仅界面状态变化（选中态 data、样式 attrs、层级 zIndex、工具 tools）不进入撤销栈
+            if (
+              event === 'cell:change:data' ||
+              event === 'cell:change:attrs' ||
+              event === 'cell:change:zIndex' ||
+              event === 'cell:change:tools'
+            ) {
+              return false;
+            }
+            if (
+              args &&
+              'key' in args &&
+              (args.key === 'data' || args.key === 'attrs' || args.key === 'zIndex' || args.key === 'tools')
+            ) {
+              return false;
+            }
+            if (event === 'cell:change:position' && args && 'previous' in args && 'current' in args) {
+              const prev = args.previous as undefined | { x?: number; y?: number };
+              const curr = args.current as undefined | { x?: number; y?: number };
+              if (prev && curr && prev.x === curr.x && prev.y === curr.y) {
+                return false;
+              }
+            }
           },
         }),
       );
@@ -271,7 +329,9 @@
     graph.on('translate', () => emit('viewport-change'));
 
     container.__x6_graph__ = graph;
-    window.__x6_graph__ = graph;
+    if (props.nodes.length > 0 || !window.__x6_graph__) {
+      window.__x6_graph__ = graph;
+    }
 
     return graph;
   };
@@ -296,12 +356,69 @@
     return DEFAULT_EDGE_SHAPE;
   };
 
+  /**
+   * 为无端口（hidePorts）从左至右排布的流程图分配侧边垂直偏移 dy，
+   * 避免多条边在目标节点左侧中点扎堆重叠。
+   */
+  const buildHorizontalFlowAnchors = (nodes: DagNode[], edges: DagEdge[]) => {
+    const nodesById = new Map(nodes.map(node => [node.id, node]));
+    const result = new Map<
+      string,
+      {
+        source: { args?: { dy?: number }; name: 'right' };
+        target: { args?: { dy?: number }; name: 'left' };
+      }
+    >();
+    const incoming = new Map<string, Array<{ edgeId: string; otherY: number }>>();
+    const outgoing = new Map<string, Array<{ edgeId: string; otherY: number }>>();
+
+    for (const edge of edges) {
+      const source = nodesById.get(edge.source);
+      const target = nodesById.get(edge.target);
+      if (!source || !target) continue;
+      result.set(edge.id, { source: { name: 'right' }, target: { name: 'left' } });
+      const sourceY = source.position.y + source.size.height / 2;
+      const targetY = target.position.y + target.size.height / 2;
+      outgoing.set(source.id, [...(outgoing.get(source.id) ?? []), { edgeId: edge.id, otherY: targetY }]);
+      incoming.set(target.id, [...(incoming.get(target.id) ?? []), { edgeId: edge.id, otherY: sourceY }]);
+    }
+
+    const scatter = (
+      buckets: Map<string, Array<{ edgeId: string; otherY: number }>>,
+      role: 'source' | 'target',
+      side: 'left' | 'right',
+    ) => {
+      for (const [nodeId, list] of buckets) {
+        if (list.length <= 1) continue;
+        const node = nodesById.get(nodeId);
+        if (!node) continue;
+        const midY = node.position.y + node.size.height / 2;
+        const usableSpan = Math.max(node.size.height - 28, 12);
+        const step = Math.min(14, usableSpan / (list.length - 1));
+        list.sort((a, b) => a.otherY - b.otherY || a.edgeId.localeCompare(b.edgeId));
+        const aligned = list.map((item, idx) => (Math.abs(item.otherY - midY) <= 1 ? idx : -1)).filter(idx => idx >= 0);
+        const pivot = aligned.length === 1 ? aligned[0] : (list.length - 1) / 2;
+        list.forEach((item, index) => {
+          const raw = (index - pivot) * step;
+          const dy = Number(Math.max(-usableSpan / 2, Math.min(usableSpan / 2, raw)).toFixed(1));
+          if (dy === 0) return;
+          const current = result.get(item.edgeId);
+          if (current) current[role] = { name: side, args: { dy } };
+        });
+      }
+    };
+    scatter(outgoing, 'source', 'right');
+    scatter(incoming, 'target', 'left');
+    return result;
+  };
+
   const render = (nodes?: DagNode[], edges?: DagEdge[], isReadOnly?: boolean) => {
     const graph = graphRef.value;
     if (!graph) return;
     const resolvedNodes = nodes ?? props.nodes;
     const resolvedEdges = edges ?? props.edges ?? [];
     const readonly = isReadOnly ?? props.readonly ?? false;
+    const hidePortAnchors = props.hidePorts ? buildHorizontalFlowAnchors(resolvedNodes, resolvedEdges) : new Map();
 
     graph.clearCells();
     // x6-vue-shape 卸载 Vue 组件后，X6 View 层创建的 <g data-cell-id=""> 包装容器
@@ -332,7 +449,7 @@
         y: node.position.y,
         width: node.size.width,
         height: node.size.height,
-        ports: buildPorts(node.id, readonly),
+        ...(props.hidePorts ? {} : { ports: buildPorts(node.id, readonly) }),
         data: { ...node, metadata: { ...(node.metadata || {}), _readonly: readonly } },
       });
     });
@@ -340,11 +457,35 @@
     resolvedEdges.forEach(edge => {
       if (!activeNodeIdSet.has(edge.source) || !activeNodeIdSet.has(edge.target)) return;
       const edgeShape = resolveEdgeShape(edge);
+      const terminals = props.hidePorts ? hidePortAnchors.get(edge.id) : undefined;
       graph.addEdge({
         id: edge.id,
         shape: edgeShape,
-        source: { cell: edge.source, port: edge.sourcePort || `${edge.source}-out` },
-        target: { cell: edge.target, port: edge.targetPort || `${edge.target}-in` },
+        source: terminals
+          ? { cell: edge.source, anchor: terminals.source }
+          : props.hidePorts
+            ? { cell: edge.source, anchor: { name: 'right' } }
+            : { cell: edge.source, port: edge.sourcePort || `${edge.source}-out` },
+        target: terminals
+          ? { cell: edge.target, anchor: terminals.target }
+          : props.hidePorts
+            ? { cell: edge.target, anchor: { name: 'left' } }
+            : { cell: edge.target, port: edge.targetPort || `${edge.target}-in` },
+        ...(props.hidePorts
+          ? {
+              router: {
+                name: DEFAULT_EDGE_ROUTER,
+                args: {
+                  padding: 18,
+                  step: 8,
+                  snapToGrid: false,
+                  startDirections: [terminals?.source.name || 'right'],
+                  endDirections: [terminals?.target.name || 'left'],
+                },
+              },
+              connector: { name: DEFAULT_EDGE_CONNECTOR, args: { radius: 6 } },
+            }
+          : {}),
         attrs: buildEdgeAttrs(edge),
         data: edge,
       });
@@ -386,6 +527,21 @@
           { ...newNode, ...preserved, metadata: { ...(newNode.metadata || {}), _readonly: readonly } },
           { overwrite: true },
         );
+        if (cell?.isNode()) {
+          if (newNode.position) {
+            const currPos = cell.getPosition();
+            if (currPos.x !== newNode.position.x || currPos.y !== newNode.position.y) {
+              cell.position(newNode.position.x, newNode.position.y);
+            }
+          }
+          if (newNode.size) {
+            const { width, height } = newNode.size;
+            const curr = cell.getSize();
+            if (curr.width !== width || curr.height !== height) {
+              cell.resize(width, height);
+            }
+          }
+        }
       } else {
         const cell = graph.getCellById(cellId);
         if (cell) graph.removeCell(cell);
@@ -402,7 +558,7 @@
         y: node.position.y,
         width: node.size.width,
         height: node.size.height,
-        ports: buildPorts(node.id, readonly),
+        ...(props.hidePorts ? {} : { ports: buildPorts(node.id, readonly) }),
         data: { ...node, metadata: { ...(node.metadata || {}), _readonly: readonly } },
       });
     }
@@ -433,15 +589,41 @@
       }
     }
 
+    const hidePortAnchors = props.hidePorts ? buildHorizontalFlowAnchors(resolvedNodes, resolvedEdges) : new Map();
+
     for (const edge of resolvedEdges) {
       if (existingEdgeIds.has(edge.id)) continue;
       if (!activeNodeIdSet.has(edge.source) || !activeNodeIdSet.has(edge.target)) continue;
       const edgeShape = resolveEdgeShape(edge);
+      const terminals = props.hidePorts ? hidePortAnchors.get(edge.id) : undefined;
       graph.addEdge({
         id: edge.id,
         shape: edgeShape,
-        source: { cell: edge.source, port: edge.sourcePort || `${edge.source}-out` },
-        target: { cell: edge.target, port: edge.targetPort || `${edge.target}-in` },
+        source: terminals
+          ? { cell: edge.source, anchor: terminals.source }
+          : props.hidePorts
+            ? { cell: edge.source, anchor: { name: 'right' } }
+            : { cell: edge.source, port: edge.sourcePort || `${edge.source}-out` },
+        target: terminals
+          ? { cell: edge.target, anchor: terminals.target }
+          : props.hidePorts
+            ? { cell: edge.target, anchor: { name: 'left' } }
+            : { cell: edge.target, port: edge.targetPort || `${edge.target}-in` },
+        ...(props.hidePorts
+          ? {
+              router: {
+                name: DEFAULT_EDGE_ROUTER,
+                args: {
+                  padding: 18,
+                  step: 8,
+                  snapToGrid: false,
+                  startDirections: [terminals?.source.name || 'right'],
+                  endDirections: [terminals?.target.name || 'left'],
+                },
+              },
+              connector: { name: DEFAULT_EDGE_CONNECTOR, args: { radius: 6 } },
+            }
+          : {}),
         attrs: buildEdgeAttrs(edge),
         data: edge,
       });
@@ -665,8 +847,10 @@
   onMounted(() => {
     if (!containerRef.value) return;
     registerShapes();
-    graphRef.value = initGraph(containerRef.value);
-    emit('graph-ready', graphRef.value as Graph);
+    const graph = initGraph(containerRef.value);
+    graphRef.value = graph;
+    graphViewCid.value = graph.view?.cid || '';
+    emit('graph-ready', graph);
 
     // 初始渲染
     if (props.nodes.length > 0) {
@@ -682,6 +866,7 @@
   onBeforeUnmount(() => {
     unbindMutationEvents();
     const graph = graphRef.value;
+    const cid = graphViewCid.value || graph?.view?.cid;
     if (graph) {
       graph.off('scale', syncZoomPercent);
       graph.off('node:click');
@@ -690,7 +875,15 @@
       graph.off('scale');
       graph.off('translate');
       graph.dispose();
+      if (window.__x6_graph__ === graph) {
+        const remaining = document.querySelector<HTMLElement & { __x6_graph__?: Graph }>('.x6-graph')?.parentElement as
+          | (HTMLElement & { __x6_graph__?: Graph })
+          | null;
+        window.__x6_graph__ = remaining?.__x6_graph__;
+      }
     }
+    cleanupGraphVueNodes(cid);
+    graphViewCid.value = '';
     graphRef.value = null;
   });
 

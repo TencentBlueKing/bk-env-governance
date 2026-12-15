@@ -12,8 +12,11 @@ import (
 type ListOptions struct {
 	Page     int
 	PageSize int
-	Filters  map[string]interface{}
-	OrderBy  string
+	// Filters 对指定列做等值匹配（column = value）。
+	Filters map[string]interface{}
+	// Keyword 对 name/display_name/description 做模糊匹配（LIKE %keyword%）；空值表示不启用关键字搜索。
+	Keyword string
+	OrderBy string
 }
 
 // GetOffset calculates the offset for pagination.
@@ -39,6 +42,7 @@ type CredentialStore interface {
 	GetByName(ctx context.Context, spaceID string, name string) (*model.Credential, error)
 
 	// Update updates an existing credential.
+	// NOTE: 全量覆盖更新字段，调用方需传入完整对象
 	Update(ctx context.Context, credential *model.Credential) error
 
 	// Delete soft-deletes a credential by ID.
@@ -78,6 +82,15 @@ type CredentialStore interface {
 	// Exists checks if a credential exists by name in a space.
 	Exists(ctx context.Context, spaceID string, name string) (bool, error)
 
+	// ExistsActiveByType checks if an active credential exists for the given space and type.
+	// excludeCredID > 0 时排除该凭证；0 表示不排除。
+	ExistsActiveByType(
+		ctx context.Context,
+		spaceID string,
+		credType string,
+		excludeCredID uint64,
+	) (bool, error)
+
 	// CountBySpace counts credentials in a space.
 	CountBySpace(ctx context.Context, spaceID string) (int64, error)
 
@@ -97,6 +110,7 @@ type CredentialTypeStore interface {
 	GetByCode(ctx context.Context, code string) (*model.CredentialType, error)
 
 	// Update updates an existing credential type.
+	// NOTE: 全量覆盖更新字段，调用方需传入完整对象
 	Update(ctx context.Context, credType *model.CredentialType) error
 
 	// Delete soft-deletes a credential type by ID.

@@ -1,0 +1,27 @@
+{
+  "component_type": "mysql",
+  "provider": "system",
+  "instance_type": "managed",
+  "display_name_prefix": "bdd-system-mysql",
+  "async_deploy": false,
+  "requires_approval": false,
+  "delete_requires_disable": false,
+  "input_values": {
+    "bk_biz_id": "${BK_BIZ_ID}",
+    "db_version": "8.0",
+    "charset": "utf8mb4",
+    "storage_size": "10Gi",
+    "replicas": 1
+  },
+  "expected_output_fields": ["cluster_id", "host", "port", "version"],
+  "validation_tests": {
+    "missing_required_field": {
+      "field": "bk_biz_id",
+      "input_values": {
+        "db_version": "8.0"
+      }
+    },
+    "invalid_provider": "invalid_provider",
+    "invalid_instance_type": "invalid_type"
+  }
+}

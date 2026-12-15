@@ -106,12 +106,8 @@ func getMembersList(
 	}
 
 	params := &memberapi.MemberServiceListMembersParams{}
-	if v, _ := cmd.Flags().GetString("role"); v != "" {
-		params.Role = &v
-	}
-	if v, _ := cmd.Flags().GetString("status"); v != "" {
-		params.Status = &v
-	}
+	params.Role = cmdutil.OptionalStringFlag(cmd, "role")
+	params.Status = cmdutil.OptionalStringFlag(cmd, "status")
 	pg := cmdutil.GetPagination(cmd)
 	params.Page = pg.Page
 	params.PageSize = pg.PageSize

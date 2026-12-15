@@ -6,8 +6,21 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
-	"github.com/spf13/viper"
+	"github.com/Tencent/bk-env-governance/pkg/config"
+	"github.com/Tencent/bk-env-governance/pkg/extapi/bklogin"
+	"github.com/Tencent/bk-env-governance/pkg/middleware"
+)
+
+const (
+	// E2EAdminUserID is the synthetic admin user for automatic E2E JWT auth.
+	E2EAdminUserID = "e2e-user"
+	// E2EViewerUserID is the synthetic viewer user for automatic E2E JWT auth.
+	E2EViewerUserID = "e2e-viewer"
+
+	e2eJWTAccessExpiry  = 2 * time.Hour
+	e2eJWTRefreshExpiry = 24 * time.Hour
 )
 
 // TestConfig 包含所有 e2e 测试需要的配置参数。
@@ -15,6 +28,10 @@ import (
 type TestConfig struct {
 	BaseURL            string     `mapstructure:"base_url"`
 	PlatformPluginGRPC string     `mapstructure:"platform_plugin_grpc"`
+	Token              string     `mapstructure:"token"`
+	ViewerToken        string     `mapstructure:"viewer_token"`
+	ReadonlyDSN        string     `mapstructure:"readonly_dsn"`
+	ReadonlyExternal   bool       `mapstructure:"readonly_external"`
 	BCS                BCSConfig  `mapstructure:"bcs"`
 	Helm               HelmConfig `mapstructure:"helm"`
 }
@@ -34,15 +51,22 @@ type HelmConfig struct {
 
 var (
 	testCfg     *TestConfig
+	testCfgErr  error
 	testCfgOnce sync.Once
 )
 
 // Config 返回全局 e2e 测试配置（单例，首次调用时加载）
 func Config() *TestConfig {
 	testCfgOnce.Do(func() {
-		testCfg = loadConfig()
+		testCfg, testCfgErr = loadConfigWithEnv(os.Getenv)
 	})
 	return testCfg
+}
+
+// ConfigError returns the explicit external-mode token gate error, if any.
+func ConfigError() error {
+	_ = Config()
+	return testCfgErr
 }
 
 // defaultConfigPaths 保留为空，E2E 不再从单独配置文件加载参数。
@@ -52,28 +76,109 @@ func defaultConfigPaths() []string {
 }
 
 func loadConfig() *TestConfig {
-	v := viper.New()
+	cfg, err := loadConfigWithEnv(os.Getenv)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: invalid configuration: %v\n", err)
+	}
+	return cfg
+}
 
-	// 环境变量绑定：E2E_BCS_CLUSTER_ID → bcs.cluster_id
-	v.SetEnvPrefix("E2E")
-	v.AutomaticEnv()
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-
-	// 默认全部在测试代码里跑；仅在显式设置 E2E_BASE_URL 时才连接外部网关。
-	v.SetDefault("base_url", "")
-	// 该字段暂未在 tests/e2e 中使用，保留为空以避免默认走外部直连模式。
-	v.SetDefault("platform_plugin_grpc", "")
-	// 为需要外部依赖的用例保留代码默认值，必要时可通过环境变量覆盖。
-	v.SetDefault("bcs.cluster_id", "BCS-K8S-00000")
-	v.SetDefault("helm.project_code", "testprojectliu")
-	v.SetDefault("helm.repository", "testprojectliu")
-	v.SetDefault("helm.chart", "mysql")
-	v.SetDefault("helm.version", "9.6.0")
-
-	cfg := &TestConfig{}
-	if err := v.Unmarshal(cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "e2e: failed to unmarshal config: %v\n", err)
+func loadConfigWithEnv(getenv func(string) string) (*TestConfig, error) {
+	valueOrDefault := func(key, fallback string) string {
+		if value := strings.TrimSpace(getenv(key)); value != "" {
+			return value
+		}
+		return fallback
+	}
+	cfg := &TestConfig{
+		BaseURL:            strings.TrimSpace(getenv("E2E_BASE_URL")),
+		PlatformPluginGRPC: strings.TrimSpace(getenv("E2E_PLATFORM_PLUGIN_GRPC")),
+		ReadonlyDSN:        strings.TrimSpace(getenv("COMPONENT_READONLY_DSN")),
+		BCS: BCSConfig{
+			ClusterID: valueOrDefault("E2E_BCS_CLUSTER_ID", "BCS-K8S-00000"),
+		},
+		Helm: HelmConfig{
+			ProjectCode: valueOrDefault("E2E_HELM_PROJECT_CODE", "testprojectliu"),
+			Repository:  valueOrDefault("E2E_HELM_REPOSITORY", "testprojectliu"),
+			Chart:       valueOrDefault("E2E_HELM_CHART", "mysql"),
+			Version:     valueOrDefault("E2E_HELM_VERSION", "9.6.0"),
+		},
+	}
+	profile := strings.TrimSpace(getenv("E2E_REPORT_PROFILE"))
+	readonlyRequested := cfg.ReadonlyDSN != "" ||
+		profile == "production-readonly" ||
+		profile == "old-stack-readonly"
+	if readonlyRequested {
+		cfg.ReadonlyExternal = true
+		cfg.Token = strings.TrimSpace(getenv("E2E_TOKEN"))
+		cfg.ViewerToken = strings.TrimSpace(getenv("E2E_VIEWER_TOKEN"))
+		var missing []string
+		if cfg.BaseURL == "" {
+			missing = append(missing, "E2E_BASE_URL")
+		}
+		if cfg.Token == "" {
+			missing = append(missing, "E2E_TOKEN")
+		}
+		if cfg.ViewerToken == "" {
+			missing = append(missing, "E2E_VIEWER_TOKEN")
+		}
+		if cfg.ReadonlyDSN == "" {
+			missing = append(missing, "COMPONENT_READONLY_DSN")
+		}
+		if len(missing) > 0 {
+			return cfg, fmt.Errorf(
+				"readonly external E2E mode requires %s; local stack auto-start is forbidden",
+				strings.Join(missing, ", "),
+			)
+		}
+		return cfg, nil
+	}
+	if cfg.BaseURL != "" {
+		cfg.Token = strings.TrimSpace(getenv("E2E_TOKEN"))
+		cfg.ViewerToken = strings.TrimSpace(getenv("E2E_VIEWER_TOKEN"))
+		var missing []string
+		if cfg.Token == "" {
+			missing = append(missing, "E2E_TOKEN")
+		}
+		if cfg.ViewerToken == "" {
+			missing = append(missing, "E2E_VIEWER_TOKEN")
+		}
+		if len(missing) > 0 {
+			return cfg, fmt.Errorf(
+				"external E2E mode requires %s; anonymous fallback is forbidden",
+				strings.Join(missing, " and "),
+			)
+		}
+		return cfg, nil
 	}
 
-	return cfg
+	var err error
+	cfg.Token, err = middleware.GenerateAccessToken(E2EJWTConfig(), &bklogin.UserInfo{
+		BkUID:       E2EAdminUserID,
+		Username:    E2EAdminUserID,
+		DisplayName: "E2E Admin",
+	})
+	if err != nil {
+		return cfg, fmt.Errorf("generate E2E admin token: %w", err)
+	}
+	cfg.ViewerToken, err = middleware.GenerateAccessToken(E2EJWTConfig(), &bklogin.UserInfo{
+		BkUID:       E2EViewerUserID,
+		Username:    E2EViewerUserID,
+		DisplayName: "E2E Viewer",
+	})
+	if err != nil {
+		return cfg, fmt.Errorf("generate E2E viewer token: %w", err)
+	}
+	return cfg, nil
+}
+
+// E2EJWTConfig is shared by token generation and the automatically started gateway.
+func E2EJWTConfig() config.JWTConfig {
+	return config.JWTConfig{
+		Enabled:       true,
+		SecretKey:     "bk-env-governance-e2e-only-fixed-jwt-secret",
+		Issuer:        "bk-env-governance-e2e",
+		AccessExpiry:  e2eJWTAccessExpiry,
+		RefreshExpiry: e2eJWTRefreshExpiry,
+	}
 }

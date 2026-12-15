@@ -21,7 +21,7 @@ func setupSpace(t testctx.T, c *client.Client) (ctx context.Context, spaceID str
 	ctx = context.Background()
 	spaceResp, err := c.Space.Create(ctx, fixtures.NewSpacePayload())
 	require.NoError(t, err)
-	spaceID = spaceResp.JSON["space"].(map[string]interface{})["id"].(string)
+	spaceID = spaceResp.JSON["space"].(map[string]interface{})["spaceId"].(string)
 	t.Cleanup(func() {
 		_, _ = c.Space.Delete(ctx, spaceID, true)
 	})
@@ -33,10 +33,10 @@ func setupTwoSpaces(t testctx.T, c *client.Client) (ctx context.Context, spaceAI
 	ctx = context.Background()
 	spaceAResp, err := c.Space.Create(ctx, fixtures.NewSpacePayload())
 	require.NoError(t, err)
-	spaceAID = spaceAResp.JSON["space"].(map[string]interface{})["id"].(string)
+	spaceAID = spaceAResp.JSON["space"].(map[string]interface{})["spaceId"].(string)
 	spaceBResp, err := c.Space.Create(ctx, fixtures.NewSpacePayload())
 	require.NoError(t, err)
-	spaceBID = spaceBResp.JSON["space"].(map[string]interface{})["id"].(string)
+	spaceBID = spaceBResp.JSON["space"].(map[string]interface{})["spaceId"].(string)
 	t.Cleanup(func() {
 		_, _ = c.Space.Delete(ctx, spaceAID, true)
 		_, _ = c.Space.Delete(ctx, spaceBID, true)
@@ -207,6 +207,52 @@ func TestCredential_List_TypeAndStatusFilter(t testctx.T) {
 	require.GreaterOrEqual(t, disabledTotal, float64(1))
 }
 
+// TestCredential_List_KeywordFilter 校验关键字过滤：以某条凭证唯一的 name 作为 keyword，List 只命中该条。
+func TestCredential_List_KeywordFilter(t testctx.T) {
+	c := e2e.NewClient()
+	ctx, spaceID := setupSpace(t, c)
+
+	target := fixtures.NewCredentialPayload()
+	_, err := c.Credential.Create(ctx, spaceID, target)
+	require.NoError(t, err)
+	_, err = c.Credential.Create(ctx, spaceID, fixtures.NewCredentialPayload())
+	require.NoError(t, err)
+
+	targetName := target["name"].(string)
+	listResp, err := c.Credential.List(ctx, spaceID, &client.ListCredentialOptions{
+		Keyword: targetName, Page: 1, PageSize: 20,
+	})
+	require.NoError(t, err)
+	total := getFloat64(listResp.JSON, "total", "total")
+	require.Equal(t, float64(1), total)
+	credentials := listResp.JSON["credentials"].([]interface{})
+	require.Len(t, credentials, 1)
+	require.Equal(t, targetName, getCredString(credentials[0].(map[string]interface{}), "name", "name"))
+}
+
+// TestCredential_Create_Rainbow_DuplicateActive_Fails 校验 rainbow 单例：同空间已有 active rainbow 时拒绝创建第二条。
+func TestCredential_Create_Rainbow_DuplicateActive_Fails(t testctx.T) {
+	c := e2e.NewClient()
+	ctx, spaceID := setupSpace(t, c)
+
+	first := fixtures.NewRainbowCredentialPayload()
+	_, err := c.Credential.Create(ctx, spaceID, first)
+	require.NoError(t, err)
+
+	second := fixtures.NewRainbowCredentialPayload()
+	resp, err := c.Credential.Create(ctx, spaceID, second)
+	require.Error(t, err)
+	require.NotNil(t, resp)
+	require.True(t, resp.StatusCode >= 400 && resp.StatusCode < 600)
+	bodyStr := string(resp.Body)
+	require.True(
+		t,
+		strings.Contains(bodyStr, "CRD-CONF-003") ||
+			strings.Contains(bodyStr, "有效凭证") ||
+			strings.Contains(bodyStr, "CONF"),
+	)
+}
+
 // TestCredential_Create_DuplicateName_Fails 校验同名凭证创建失败：同一空间内用相同 name 创建两次，第二次应返回 4xx 且错误信息含「已存在」或相关标识。
 func TestCredential_Create_DuplicateName_Fails(t testctx.T) {
 	c := e2e.NewClient()
@@ -282,6 +328,45 @@ func TestCredential_Create_InvalidName_Fails(t testctx.T) {
 			)
 		})
 	}
+}
+
+// TestCredential_Enable_Rainbow_DuplicateActive_Fails 校验 rainbow 单例：启用第二条时若已有 active rainbow 则拒绝。
+func TestCredential_Enable_Rainbow_DuplicateActive_Fails(t testctx.T) {
+	c := e2e.NewClient()
+	ctx, spaceID := setupSpace(t, c)
+
+	first := fixtures.NewRainbowCredentialPayload()
+	createA, err := c.Credential.Create(ctx, spaceID, first)
+	require.NoError(t, err)
+	credAID := fmtCredID(createA.JSON["credential"].(map[string]interface{})["id"])
+
+	_, err = c.Credential.Disable(ctx, spaceID, credAID)
+	require.NoError(t, err)
+
+	second := fixtures.NewRainbowCredentialPayload()
+	createB, err := c.Credential.Create(ctx, spaceID, second)
+	require.NoError(t, err)
+	credBID := fmtCredID(createB.JSON["credential"].(map[string]interface{})["id"])
+
+	resp, err := c.Credential.Enable(ctx, spaceID, credAID)
+	require.Error(t, err)
+	require.NotNil(t, resp)
+	require.True(t, resp.StatusCode >= 400 && resp.StatusCode < 600)
+	bodyStr := string(resp.Body)
+	require.True(
+		t,
+		strings.Contains(bodyStr, "CRD-CONF-003") ||
+			strings.Contains(bodyStr, "有效凭证") ||
+			strings.Contains(bodyStr, "CONF"),
+	)
+
+	getB, err := c.Credential.Get(ctx, spaceID, credBID)
+	require.NoError(t, err)
+	require.Equal(
+		t,
+		"active",
+		getCredString(getB.JSON["credential"].(map[string]interface{}), "status", "status"),
+	)
 }
 
 // TestCredential_Enable_Disable 校验启用/禁用：创建凭证后 Disable，Get 断言 status=disabled；再 Enable，Get 断言 status=active。
@@ -420,4 +505,37 @@ func TestCredential_CrossSpace_Disable_ReturnsNotFound(t testctx.T) {
 	require.Error(t, err)
 	require.NotNil(t, resp)
 	require.True(t, resp.StatusCode == http.StatusNotFound || (resp.StatusCode >= 500 && resp.StatusCode < 600))
+}
+
+// TestCredential_Create_WithoutDisplayName 显示名称为选填，不填时以凭证名称展示。
+func TestCredential_Create_WithoutDisplayName(t testctx.T) {
+	c := e2e.NewClient()
+	ctx, spaceID := setupSpace(t, c)
+
+	payload := fixtures.NewCredentialPayload()
+	delete(payload, "displayName")
+	createResp, err := c.Credential.Create(ctx, spaceID, payload)
+	require.NoError(t, err)
+	cred := createResp.JSON["credential"].(map[string]interface{})
+	require.Equal(t, payload["name"], cred["name"])
+	require.Empty(t, cred["displayName"])
+}
+
+// TestCredential_SM4_CreateVerify exercises SM4 encrypt path configured in E2E
+// environment-server: create → Verify（服务端解密校验，明文不经网关返回）。
+func TestCredential_SM4_CreateVerify(t testctx.T) {
+	c := e2e.NewClient()
+	ctx, spaceID := setupSpace(t, c)
+
+	createResp, err := c.Credential.Create(ctx, spaceID, fixtures.NewCredentialPayload())
+	require.NoError(t, err)
+	cred := createResp.JSON["credential"].(map[string]interface{})
+	credentialID := fmtCredID(cred["id"])
+	require.NotEmpty(t, credentialID)
+
+	verifyResp, err := c.Credential.Verify(ctx, spaceID, credentialID)
+	require.NoError(t, err)
+	require.NotNil(t, verifyResp.JSON)
+	valid, _ := verifyResp.JSON["valid"].(bool)
+	require.True(t, valid, "verify should succeed for SM4-encrypted credential")
 }

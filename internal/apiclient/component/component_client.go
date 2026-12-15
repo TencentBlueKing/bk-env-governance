@@ -35,6 +35,15 @@ type ActionDefinitionV2 struct {
 	TimeoutSeconds *int32                  `json:"timeoutSeconds,omitempty"`
 }
 
+// ApplicationDefinition 应用定义：layer=application 的模板声明部署载体、运行端点与有序发布步骤
+type ApplicationDefinition struct {
+	CarrierTypes        *[]string                `json:"carrierTypes,omitempty"`
+	DynamicReleaseSteps *bool                    `json:"dynamicReleaseSteps,omitempty"`
+	EndpointKind        *string                  `json:"endpointKind,omitempty"`
+	Flow                *string                  `json:"flow,omitempty"`
+	ReleaseSteps        *[]ReleaseStepDefinition `json:"releaseSteps,omitempty"`
+}
+
 // BatchHealthCheckRequest 批量健康检查请求
 type BatchHealthCheckRequest struct {
 	ComponentIds *[]string `json:"componentIds,omitempty"`
@@ -52,15 +61,32 @@ type ComponentDependency struct {
 	IsRequired   *bool   `json:"isRequired,omitempty"`
 }
 
-// ComponentInstance 组件实例
+// ComponentHookSpec 组件实例
+//
+//	ComponentHookSpec 定义组件生命周期 Hook。
+type ComponentHookSpec struct {
+	DisplayName     *string                 `json:"displayName,omitempty"`
+	HookEvent       *string                 `json:"hookEvent,omitempty"`
+	InputConfig     *map[string]interface{} `json:"inputConfig,omitempty"`
+	Name            *string                 `json:"name,omitempty"`
+	OrderIndex      *int32                  `json:"orderIndex,omitempty"`
+	Required        *bool                   `json:"required,omitempty"`
+	RetryCount      *int32                  `json:"retryCount,omitempty"`
+	TemplateRef     *string                 `json:"templateRef,omitempty"`
+	TemplateVersion *string                 `json:"templateVersion,omitempty"`
+	TimeoutSeconds  *int32                  `json:"timeoutSeconds,omitempty"`
+}
+
+// ComponentInstance defines model for ComponentInstance.
 type ComponentInstance struct {
-	Category      *string                `json:"category,omitempty"`
-	ComponentId   *string                `json:"componentId,omitempty"`
-	ComponentRef  *string                `json:"componentRef,omitempty"`
-	ComponentType *string                `json:"componentType,omitempty"`
-	CreatedAt     *time.Time             `json:"createdAt,omitempty"`
-	CreatedBy     *string                `json:"createdBy,omitempty"`
-	Dependencies  *[]ComponentDependency `json:"dependencies,omitempty"`
+	Category         *string                 `json:"category,omitempty"`
+	ComponentId      *string                 `json:"componentId,omitempty"`
+	ComponentRef     *string                 `json:"componentRef,omitempty"`
+	ComponentType    *string                 `json:"componentType,omitempty"`
+	CreatedAt        *time.Time              `json:"createdAt,omitempty"`
+	CreatedBy        *string                 `json:"createdBy,omitempty"`
+	CustomAttributes *map[string]interface{} `json:"customAttributes,omitempty"`
+	Dependencies     *[]ComponentDependency  `json:"dependencies,omitempty"`
 
 	// Derivation 派生实例专属字段
 	Derivation       *DerivationInfo       `json:"derivation,omitempty"`
@@ -75,6 +101,8 @@ type ComponentInstance struct {
 	HasPendingChanges *bool                   `json:"hasPendingChanges,omitempty"`
 	HealthMessage     *string                 `json:"healthMessage,omitempty"`
 	HealthStatus      *string                 `json:"healthStatus,omitempty"`
+	HookCount         *int32                  `json:"hookCount,omitempty"`
+	Hooks             *[]ComponentHookSpec    `json:"hooks,omitempty"`
 	Id                *string                 `json:"id,omitempty"`
 	InputConfig       *map[string]interface{} `json:"inputConfig,omitempty"`
 	InstanceType      *string                 `json:"instanceType,omitempty"`
@@ -85,9 +113,11 @@ type ComponentInstance struct {
 	Name              *string                 `json:"name,omitempty"`
 	OutputValues      *map[string]interface{} `json:"outputValues,omitempty"`
 	PendingChangeType *string                 `json:"pendingChangeType,omitempty"`
+	Policies          *map[string]interface{} `json:"policies,omitempty"`
 	Provider          *string                 `json:"provider,omitempty"`
 	SharedRefs        *[]string               `json:"sharedRefs,omitempty"`
 	SpaceId           *string                 `json:"spaceId,omitempty"`
+	SpecVersion       *string                 `json:"specVersion,omitempty"`
 	Status            *string                 `json:"status,omitempty"`
 	StatusMessage     *string                 `json:"statusMessage,omitempty"`
 	TemplateId        *string                 `json:"templateId,omitempty"`
@@ -97,6 +127,8 @@ type ComponentInstance struct {
 
 // ComponentTemplate 组件模板
 type ComponentTemplate struct {
+	// Application 应用定义：layer=application 的模板声明部署载体、运行端点与有序发布步骤
+	Application               *ApplicationDefinition  `json:"application,omitempty"`
 	Category                  *string                 `json:"category,omitempty"`
 	ComponentType             *string                 `json:"componentType,omitempty"`
 	ComponentTypeDependencies *[]string               `json:"componentTypeDependencies,omitempty"`
@@ -111,19 +143,38 @@ type ComponentTemplate struct {
 
 	// InstanceTypes 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
 	InstanceTypes *map[string]InstanceTypeDefinition `json:"instanceTypes,omitempty"`
+	Layer         *string                            `json:"layer,omitempty"`
 
 	// Lifecycle 生命周期定义
-	Lifecycle    *LifecycleDefinition    `json:"lifecycle,omitempty"`
-	Metadata     *map[string]interface{} `json:"metadata,omitempty"`
-	Name         *string                 `json:"name,omitempty"`
-	OutputSchema *map[string]interface{} `json:"outputSchema,omitempty"`
-	Provider     *string                 `json:"provider,omitempty"`
-	SpaceId      *string                 `json:"spaceId,omitempty"`
-	Status       *string                 `json:"status,omitempty"`
-	Tags         *[]string               `json:"tags,omitempty"`
-	TemplateId   *string                 `json:"templateId,omitempty"`
-	UpdatedAt    *time.Time              `json:"updatedAt,omitempty"`
-	Version      *string                 `json:"version,omitempty"`
+	Lifecycle        *LifecycleDefinition         `json:"lifecycle,omitempty"`
+	Metadata         *map[string]interface{}      `json:"metadata,omitempty"`
+	Name             *string                      `json:"name,omitempty"`
+	OutputSchema     *map[string]interface{}      `json:"outputSchema,omitempty"`
+	PolicyContracts  *[]PolicyContractDefinition  `json:"policyContracts,omitempty"`
+	Provider         *string                      `json:"provider,omitempty"`
+	SpaceId          *string                      `json:"spaceId,omitempty"`
+	Status           *string                      `json:"status,omitempty"`
+	SubResourceTypes *[]SubResourceTypeDefinition `json:"subResourceTypes,omitempty"`
+	Tags             *[]string                    `json:"tags,omitempty"`
+	TemplateId       *string                      `json:"templateId,omitempty"`
+	UpdatedAt        *time.Time                   `json:"updatedAt,omitempty"`
+	Version          *string                      `json:"version,omitempty"`
+}
+
+// CreateConsoleSessionRequest 创建沙箱实例 WebConsole 临时会话请求
+type CreateConsoleSessionRequest struct {
+	ComponentId   *string `json:"componentId,omitempty"`
+	EnvironmentId *string `json:"environmentId,omitempty"`
+	InstanceName  *string `json:"instanceName,omitempty"`
+	SpaceId       *string `json:"spaceId,omitempty"`
+}
+
+// CreateConsoleSessionResponse 创建沙箱实例 WebConsole 临时会话响应
+type CreateConsoleSessionResponse struct {
+	ConsoleUrl       *string `json:"consoleUrl,omitempty"`
+	ExpiresInSeconds *string `json:"expiresInSeconds,omitempty"`
+	InstanceIp       *string `json:"instanceIp,omitempty"`
+	InstanceName     *string `json:"instanceName,omitempty"`
 }
 
 // CreateDerivedInstanceRequest 创建派生实例请求
@@ -137,27 +188,30 @@ type CreateDerivedInstanceRequest struct {
 
 // CreateDerivedInstanceResponse 创建派生实例响应
 type CreateDerivedInstanceResponse struct {
-	// Instance 组件实例
 	Instance *ComponentInstance `json:"instance,omitempty"`
 	TaskId   *string            `json:"taskId,omitempty"`
 }
 
-// CreateInstanceRequest 创建实例请求
+// CreateInstanceRequest 创建实例请求。
+//
+//	主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
 type CreateInstanceRequest struct {
-	ComponentRef  *string                 `json:"componentRef,omitempty"`
-	Dependencies  *[]ComponentDependency  `json:"dependencies,omitempty"`
-	Description   *string                 `json:"description,omitempty"`
-	DisplayName   *string                 `json:"displayName,omitempty"`
-	EnvironmentId *string                 `json:"environmentId,omitempty"`
-	InputConfig   *map[string]interface{} `json:"inputConfig,omitempty"`
-	Name          *string                 `json:"name,omitempty"`
-	SpaceId       *string                 `json:"spaceId,omitempty"`
-	TemplateId    *string                 `json:"templateId,omitempty"`
+	ComponentRef     *string                 `json:"componentRef,omitempty"`
+	CustomAttributes *map[string]interface{} `json:"customAttributes,omitempty"`
+	Dependencies     *[]ComponentDependency  `json:"dependencies,omitempty"`
+	Description      *string                 `json:"description,omitempty"`
+	DisplayName      *string                 `json:"displayName,omitempty"`
+	EnvironmentId    *string                 `json:"environmentId,omitempty"`
+	Hooks            *[]ComponentHookSpec    `json:"hooks,omitempty"`
+	InputConfig      *map[string]interface{} `json:"inputConfig,omitempty"`
+	Name             *string                 `json:"name,omitempty"`
+	Policies         *map[string]interface{} `json:"policies,omitempty"`
+	SpaceId          *string                 `json:"spaceId,omitempty"`
+	TemplateId       *string                 `json:"templateId,omitempty"`
 }
 
 // CreateInstanceResponse 创建实例响应
 type CreateInstanceResponse struct {
-	// Instance 组件实例
 	Instance *ComponentInstance `json:"instance,omitempty"`
 	TaskId   *string            `json:"taskId,omitempty"`
 }
@@ -174,7 +228,27 @@ type CreateSharedInstanceRequest struct {
 
 // CreateSharedInstanceResponse 创建共享组件响应
 type CreateSharedInstanceResponse struct {
-	// Instance 组件实例
+	Instance *ComponentInstance `json:"instance,omitempty"`
+	TaskId   *string            `json:"taskId,omitempty"`
+}
+
+// CreateSpaceScopedComponentRequest 创建空间级组件请求。
+//
+//	创建 space-scoped 组件（支持共享）时优先使用本接口，而非 CreateInstance。
+type CreateSpaceScopedComponentRequest struct {
+	CustomAttributes *map[string]interface{} `json:"customAttributes,omitempty"`
+	Description      *string                 `json:"description,omitempty"`
+	DisplayName      *string                 `json:"displayName,omitempty"`
+	Hooks            *[]ComponentHookSpec    `json:"hooks,omitempty"`
+	InputConfig      *map[string]interface{} `json:"inputConfig,omitempty"`
+	Name             *string                 `json:"name,omitempty"`
+	Policies         *map[string]interface{} `json:"policies,omitempty"`
+	SpaceId          *string                 `json:"spaceId,omitempty"`
+	TemplateId       *string                 `json:"templateId,omitempty"`
+}
+
+// CreateSpaceScopedComponentResponse 创建空间级组件响应
+type CreateSpaceScopedComponentResponse struct {
 	Instance *ComponentInstance `json:"instance,omitempty"`
 	TaskId   *string            `json:"taskId,omitempty"`
 }
@@ -187,6 +261,19 @@ type CustomAction struct {
 	Name             *string                 `json:"name,omitempty"`
 	OutputSchema     *map[string]interface{} `json:"outputSchema,omitempty"`
 	RequiresApproval *bool                   `json:"requiresApproval,omitempty"`
+	TimeoutSeconds   *int32                  `json:"timeoutSeconds,omitempty"`
+}
+
+// DeploySpaceScopedComponentRequest 部署空间级组件请求
+type DeploySpaceScopedComponentRequest struct {
+	ComponentId *string `json:"componentId,omitempty"`
+	SpaceId     *string `json:"spaceId,omitempty"`
+}
+
+// DeploySpaceScopedComponentResponse 部署空间级组件响应
+type DeploySpaceScopedComponentResponse struct {
+	Instance *ComponentInstance `json:"instance,omitempty"`
+	TaskId   *string            `json:"taskId,omitempty"`
 }
 
 // DerivationInfo 派生信息
@@ -204,11 +291,23 @@ type DerivedInstanceRef struct {
 	EnvironmentId    *string                 `json:"environmentId,omitempty"`
 }
 
+// DiscardDraftRequest 放弃草稿请求
+type DiscardDraftRequest struct {
+	ComponentId *string `json:"componentId,omitempty"`
+	SpecVersion *string `json:"specVersion,omitempty"`
+}
+
+// DiscardDraftResponse 放弃草稿响应
+type DiscardDraftResponse struct {
+	Instance *ComponentInstance `json:"instance,omitempty"`
+}
+
 // ExecuteActionRequest 执行扩展操作请求
 type ExecuteActionRequest struct {
 	ActionName  *string                 `json:"actionName,omitempty"`
 	ComponentId *string                 `json:"componentId,omitempty"`
 	InputParams *map[string]interface{} `json:"inputParams,omitempty"`
+	SpaceId     *string                 `json:"spaceId,omitempty"`
 }
 
 // ExecuteActionResponse 执行扩展操作响应
@@ -222,13 +321,17 @@ type ExecuteActionResponse struct {
 
 // GetInstanceResponse 获取实例响应
 type GetInstanceResponse struct {
-	// Instance 组件实例
 	Instance *ComponentInstance `json:"instance,omitempty"`
 }
 
 // GetOutputValuesResponse 获取输出值响应
 type GetOutputValuesResponse struct {
 	OutputValues *map[string]interface{} `json:"outputValues,omitempty"`
+}
+
+// GetSpaceScopedComponentResponse 获取空间级组件响应
+type GetSpaceScopedComponentResponse struct {
+	Instance *ComponentInstance `json:"instance,omitempty"`
 }
 
 // GetTemplateResponse 获取模板响应
@@ -261,26 +364,27 @@ type HealthCheckResult struct {
 
 // ImportInstanceRequest 导入实例请求
 type ImportInstanceRequest struct {
-	Description   *string                 `json:"description,omitempty"`
-	DisplayName   *string                 `json:"displayName,omitempty"`
-	EnvironmentId *string                 `json:"environmentId,omitempty"`
-	ExternalInfo  *map[string]interface{} `json:"externalInfo,omitempty"`
-	InputConfig   *map[string]interface{} `json:"inputConfig,omitempty"`
-	Name          *string                 `json:"name,omitempty"`
-	SpaceId       *string                 `json:"spaceId,omitempty"`
-	TemplateId    *string                 `json:"templateId,omitempty"`
+	CustomAttributes *map[string]interface{} `json:"customAttributes,omitempty"`
+	Description      *string                 `json:"description,omitempty"`
+	DisplayName      *string                 `json:"displayName,omitempty"`
+	EnvironmentId    *string                 `json:"environmentId,omitempty"`
+	ExternalInfo     *map[string]interface{} `json:"externalInfo,omitempty"`
+	InputConfig      *map[string]interface{} `json:"inputConfig,omitempty"`
+	Name             *string                 `json:"name,omitempty"`
+	SpaceId          *string                 `json:"spaceId,omitempty"`
+	TemplateId       *string                 `json:"templateId,omitempty"`
 }
 
 // ImportInstanceResponse 导入实例响应
 type ImportInstanceResponse struct {
-	// Instance 组件实例
 	Instance *ComponentInstance `json:"instance,omitempty"`
 }
 
 // InstanceLifecycle 实例生命周期定义（新）
 type InstanceLifecycle struct {
 	// Create 操作定义V2（新，带 input/output schema）
-	Create *ActionDefinitionV2 `json:"create,omitempty"`
+	Create        *ActionDefinitionV2 `json:"create,omitempty"`
+	CustomActions *[]CustomAction     `json:"customActions,omitempty"`
 
 	// Delete 操作定义V2（新，带 input/output schema）
 	Delete *ActionDefinitionV2 `json:"delete,omitempty"`
@@ -301,7 +405,10 @@ type InstanceTypeDefinition struct {
 
 	// Lifecycle 实例生命周期定义（新）
 	Lifecycle *InstanceLifecycle `json:"lifecycle,omitempty"`
-	Title     *string            `json:"title,omitempty"`
+
+	// SpecSchema 基础配置结构（创建与更新共用），字段支持 x-update / x-key / x-secret / x-ref 注解
+	SpecSchema *map[string]interface{} `json:"specSchema,omitempty"`
+	Title      *string                 `json:"title,omitempty"`
 }
 
 // LifecycleDefinition 生命周期定义
@@ -360,12 +467,31 @@ type ListSharedInstancesResponse struct {
 	Total     *int32               `json:"total,omitempty"`
 }
 
+// ListSpaceScopedComponentsResponse 查询空间级组件列表响应
+type ListSpaceScopedComponentsResponse struct {
+	Instances *[]ComponentInstance `json:"instances,omitempty"`
+	Page      *int32               `json:"page,omitempty"`
+	PageSize  *int32               `json:"pageSize,omitempty"`
+	Total     *int32               `json:"total,omitempty"`
+}
+
 // ListTemplatesResponse 查询模板列表响应
 type ListTemplatesResponse struct {
 	Page      *int32               `json:"page,omitempty"`
 	PageSize  *int32               `json:"pageSize,omitempty"`
 	Templates *[]ComponentTemplate `json:"templates,omitempty"`
 	Total     *int32               `json:"total,omitempty"`
+}
+
+// PolicyContractDefinition 策略契约定义：声明 policies 下一个策略列表的结构、唯一键与展开关系
+type PolicyContractDefinition struct {
+	Field            *string                 `json:"field,omitempty"`
+	ItemSchema       *map[string]interface{} `json:"itemSchema,omitempty"`
+	KeyFormat        *string                 `json:"keyFormat,omitempty"`
+	OutputSchema     *map[string]interface{} `json:"outputSchema,omitempty"`
+	SubResourceTypes *[]string               `json:"subResourceTypes,omitempty"`
+	Title            *string                 `json:"title,omitempty"`
+	UniqueBy         *[]string               `json:"uniqueBy,omitempty"`
 }
 
 // ReferenceSharedInstanceRequest 引用共享组件请求
@@ -376,6 +502,8 @@ type ReferenceSharedInstanceRequest struct {
 
 // RegisterTemplateRequest 注册模板请求
 type RegisterTemplateRequest struct {
+	// Application 应用定义：layer=application 的模板声明部署载体、运行端点与有序发布步骤
+	Application               *ApplicationDefinition  `json:"application,omitempty"`
 	Category                  *string                 `json:"category,omitempty"`
 	ComponentType             *string                 `json:"componentType,omitempty"`
 	ComponentTypeDependencies *[]string               `json:"componentTypeDependencies,omitempty"`
@@ -386,22 +514,32 @@ type RegisterTemplateRequest struct {
 
 	// InstanceTypes 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
 	InstanceTypes *map[string]InstanceTypeDefinition `json:"instanceTypes,omitempty"`
+	Layer         *string                            `json:"layer,omitempty"`
 
 	// Lifecycle 生命周期定义
-	Lifecycle    *LifecycleDefinition    `json:"lifecycle,omitempty"`
-	Metadata     *map[string]interface{} `json:"metadata,omitempty"`
-	Name         *string                 `json:"name,omitempty"`
-	OutputSchema *map[string]interface{} `json:"outputSchema,omitempty"`
-	Provider     *string                 `json:"provider,omitempty"`
-	SpaceId      *string                 `json:"spaceId,omitempty"`
-	Tags         *[]string               `json:"tags,omitempty"`
-	Version      *string                 `json:"version,omitempty"`
+	Lifecycle        *LifecycleDefinition         `json:"lifecycle,omitempty"`
+	Metadata         *map[string]interface{}      `json:"metadata,omitempty"`
+	Name             *string                      `json:"name,omitempty"`
+	OutputSchema     *map[string]interface{}      `json:"outputSchema,omitempty"`
+	PolicyContracts  *[]PolicyContractDefinition  `json:"policyContracts,omitempty"`
+	Provider         *string                      `json:"provider,omitempty"`
+	SpaceId          *string                      `json:"spaceId,omitempty"`
+	SubResourceTypes *[]SubResourceTypeDefinition `json:"subResourceTypes,omitempty"`
+	Tags             *[]string                    `json:"tags,omitempty"`
+	Version          *string                      `json:"version,omitempty"`
 }
 
 // RegisterTemplateResponse 注册模板响应
 type RegisterTemplateResponse struct {
 	// Template 组件模板
 	Template *ComponentTemplate `json:"template,omitempty"`
+}
+
+// ReleaseStepDefinition 发布步骤定义
+type ReleaseStepDefinition struct {
+	Name           *string `json:"name,omitempty"`
+	TimeoutSeconds *int32  `json:"timeoutSeconds,omitempty"`
+	Title          *string `json:"title,omitempty"`
 }
 
 // SetTemplateEnabledRequest 设置模板启用状态请求
@@ -428,6 +566,14 @@ type Status struct {
 	Message *string `json:"message,omitempty"`
 }
 
+// SubResourceTypeDefinition 子资源类型定义：子资源归父组件管理，不作为环境 DAG 节点
+type SubResourceTypeDefinition struct {
+	Name        *string                 `json:"name,omitempty"`
+	ParentTypes *[]string               `json:"parentTypes,omitempty"`
+	SpecSchema  *map[string]interface{} `json:"specSchema,omitempty"`
+	Title       *string                 `json:"title,omitempty"`
+}
+
 // SyncInstanceStatusResponse 同步状态响应
 type SyncInstanceStatusResponse struct {
 	HealthMessage *string `json:"healthMessage,omitempty"`
@@ -444,25 +590,35 @@ type UpdateDerivedConfigRequest struct {
 
 // UpdateDerivedConfigResponse 更新派生配置响应
 type UpdateDerivedConfigResponse struct {
-	// Instance 组件实例
 	Instance *ComponentInstance `json:"instance,omitempty"`
 	TaskId   *string            `json:"taskId,omitempty"`
 }
 
-// UpdateInstanceRequest 更新实例请求
+// UpdateInstanceRequest 更新实例请求。
+//
+//	各字段的空值语义并不统一，勿从某一字段的行为推断其他字段：
+//	displayName/description 空串=不改，无法置空（proto3 标量不区分省略与空串）；
+//	inputConfig 缺失=不改，非缺失时按实例状态全量覆盖或按 Schema 合并，空对象不表示清空；
+//	dependencies 省略与 [] 同形，均=不改，清空依赖须改用 EnvironmentService.SaveCanvas；
+//	hooks 省略与 [] 同形，均=清空（与 dependencies 的取值相反）；
+//	customAttributes 缺失=不改，空对象=清空，非空=全量替换；
+//	policies 缺失=不改，空对象=清空全部策略，非空=全量替换；
+//	specVersion 为 0 时不做乐观锁校验，非 0 时须与实例当前版本一致。
 type UpdateInstanceRequest struct {
-	AutoGenerateComponentRef *bool                   `json:"autoGenerateComponentRef,omitempty"`
-	ComponentId              *string                 `json:"componentId,omitempty"`
-	ComponentRef             *string                 `json:"componentRef,omitempty"`
-	Dependencies             *[]ComponentDependency  `json:"dependencies,omitempty"`
-	Description              *string                 `json:"description,omitempty"`
-	DisplayName              *string                 `json:"displayName,omitempty"`
-	InputConfig              *map[string]interface{} `json:"inputConfig,omitempty"`
+	ComponentId      *string                 `json:"componentId,omitempty"`
+	ComponentRef     *string                 `json:"componentRef,omitempty"`
+	CustomAttributes *map[string]interface{} `json:"customAttributes,omitempty"`
+	Dependencies     *[]ComponentDependency  `json:"dependencies,omitempty"`
+	Description      *string                 `json:"description,omitempty"`
+	DisplayName      *string                 `json:"displayName,omitempty"`
+	Hooks            *[]ComponentHookSpec    `json:"hooks,omitempty"`
+	InputConfig      *map[string]interface{} `json:"inputConfig,omitempty"`
+	Policies         *map[string]interface{} `json:"policies,omitempty"`
+	SpecVersion      *string                 `json:"specVersion,omitempty"`
 }
 
 // UpdateInstanceResponse 更新实例响应
 type UpdateInstanceResponse struct {
-	// Instance 组件实例
 	Instance *ComponentInstance `json:"instance,omitempty"`
 	TaskId   *string            `json:"taskId,omitempty"`
 }
@@ -473,8 +629,29 @@ type UpdateOutputValuesRequest struct {
 	OutputValues *map[string]interface{} `json:"outputValues,omitempty"`
 }
 
+// UpdateSpaceScopedComponentRequest 更新空间级组件请求
+type UpdateSpaceScopedComponentRequest struct {
+	ComponentId      *string                 `json:"componentId,omitempty"`
+	CustomAttributes *map[string]interface{} `json:"customAttributes,omitempty"`
+	Description      *string                 `json:"description,omitempty"`
+	DisplayName      *string                 `json:"displayName,omitempty"`
+	Hooks            *[]ComponentHookSpec    `json:"hooks,omitempty"`
+	InputConfig      *map[string]interface{} `json:"inputConfig,omitempty"`
+	Policies         *map[string]interface{} `json:"policies,omitempty"`
+	SpaceId          *string                 `json:"spaceId,omitempty"`
+	SpecVersion      *string                 `json:"specVersion,omitempty"`
+}
+
+// UpdateSpaceScopedComponentResponse 更新空间级组件响应
+type UpdateSpaceScopedComponentResponse struct {
+	Instance *ComponentInstance `json:"instance,omitempty"`
+	TaskId   *string            `json:"taskId,omitempty"`
+}
+
 // UpdateTemplateRequest 更新模板请求
 type UpdateTemplateRequest struct {
+	// Application 应用定义：layer=application 的模板声明部署载体、运行端点与有序发布步骤
+	Application *ApplicationDefinition  `json:"application,omitempty"`
 	Category    *string                 `json:"category,omitempty"`
 	Description *string                 `json:"description,omitempty"`
 	DisplayName *string                 `json:"displayName,omitempty"`
@@ -482,13 +659,16 @@ type UpdateTemplateRequest struct {
 
 	// InstanceTypes 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
 	InstanceTypes *map[string]InstanceTypeDefinition `json:"instanceTypes,omitempty"`
+	Layer         *string                            `json:"layer,omitempty"`
 
 	// Lifecycle 生命周期定义
-	Lifecycle    *LifecycleDefinition    `json:"lifecycle,omitempty"`
-	Metadata     *map[string]interface{} `json:"metadata,omitempty"`
-	OutputSchema *map[string]interface{} `json:"outputSchema,omitempty"`
-	Tags         *[]string               `json:"tags,omitempty"`
-	TemplateId   *string                 `json:"templateId,omitempty"`
+	Lifecycle        *LifecycleDefinition         `json:"lifecycle,omitempty"`
+	Metadata         *map[string]interface{}      `json:"metadata,omitempty"`
+	OutputSchema     *map[string]interface{}      `json:"outputSchema,omitempty"`
+	PolicyContracts  *[]PolicyContractDefinition  `json:"policyContracts,omitempty"`
+	SubResourceTypes *[]SubResourceTypeDefinition `json:"subResourceTypes,omitempty"`
+	Tags             *[]string                    `json:"tags,omitempty"`
+	TemplateId       *string                      `json:"templateId,omitempty"`
 }
 
 // UpdateTemplateResponse 更新模板响应
@@ -506,6 +686,11 @@ type ComponentServiceDeleteTemplateParams struct {
 type ComponentServiceDeleteInstanceParams struct {
 	Force       *bool `form:"force,omitempty" json:"force,omitempty"`
 	SkipCleanup *bool `form:"skipCleanup,omitempty" json:"skipCleanup,omitempty"`
+}
+
+// ComponentServiceListAvailableActionsParams defines parameters for ComponentServiceListAvailableActions.
+type ComponentServiceListAvailableActionsParams struct {
+	SpaceId *string `form:"spaceId,omitempty" json:"spaceId,omitempty"`
 }
 
 // ComponentServiceDeleteDerivedInstanceParams defines parameters for ComponentServiceDeleteDerivedInstance.
@@ -545,17 +730,17 @@ type ComponentServiceListDerivableComponentsParams struct {
 
 // ComponentServiceListInstancesParams defines parameters for ComponentServiceListInstances.
 type ComponentServiceListInstancesParams struct {
-	TemplateId    *string `form:"templateId,omitempty" json:"templateId,omitempty"`
-	Category      *string `form:"category,omitempty" json:"category,omitempty"`
-	ComponentType *string `form:"componentType,omitempty" json:"componentType,omitempty"`
-	Provider      *string `form:"provider,omitempty" json:"provider,omitempty"`
-	Status        *string `form:"status,omitempty" json:"status,omitempty"`
-	HealthStatus  *string `form:"healthStatus,omitempty" json:"healthStatus,omitempty"`
-	InstanceType  *string `form:"instanceType,omitempty" json:"instanceType,omitempty"`
-	SharedOnly    *bool   `form:"sharedOnly,omitempty" json:"sharedOnly,omitempty"`
-	Keyword       *string `form:"keyword,omitempty" json:"keyword,omitempty"`
-	Page          *int32  `form:"page,omitempty" json:"page,omitempty"`
-	PageSize      *int32  `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	TemplateId      *string `form:"templateId,omitempty" json:"templateId,omitempty"`
+	Category        *string `form:"category,omitempty" json:"category,omitempty"`
+	ComponentType   *string `form:"componentType,omitempty" json:"componentType,omitempty"`
+	Provider        *string `form:"provider,omitempty" json:"provider,omitempty"`
+	Status          *string `form:"status,omitempty" json:"status,omitempty"`
+	HealthStatus    *string `form:"healthStatus,omitempty" json:"healthStatus,omitempty"`
+	InstanceType    *string `form:"instanceType,omitempty" json:"instanceType,omitempty"`
+	SpaceScopedOnly *bool   `form:"spaceScopedOnly,omitempty" json:"spaceScopedOnly,omitempty"`
+	Keyword         *string `form:"keyword,omitempty" json:"keyword,omitempty"`
+	Page            *int32  `form:"page,omitempty" json:"page,omitempty"`
+	PageSize        *int32  `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 }
 
 // ComponentServiceListSharedInstancesParams defines parameters for ComponentServiceListSharedInstances.
@@ -564,6 +749,21 @@ type ComponentServiceListSharedInstancesParams struct {
 	Keyword       *string `form:"keyword,omitempty" json:"keyword,omitempty"`
 	Page          *int32  `form:"page,omitempty" json:"page,omitempty"`
 	PageSize      *int32  `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+}
+
+// ComponentServiceListSpaceScopedComponentsParams defines parameters for ComponentServiceListSpaceScopedComponents.
+type ComponentServiceListSpaceScopedComponentsParams struct {
+	ComponentType *string `form:"componentType,omitempty" json:"componentType,omitempty"`
+	Keyword       *string `form:"keyword,omitempty" json:"keyword,omitempty"`
+	Page          *int32  `form:"page,omitempty" json:"page,omitempty"`
+	PageSize      *int32  `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	Status        *string `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ComponentServiceDeleteSpaceScopedComponentParams defines parameters for ComponentServiceDeleteSpaceScopedComponent.
+type ComponentServiceDeleteSpaceScopedComponentParams struct {
+	Force       *bool `form:"force,omitempty" json:"force,omitempty"`
+	SkipCleanup *bool `form:"skipCleanup,omitempty" json:"skipCleanup,omitempty"`
 }
 
 // ComponentServiceUpdateTemplateJSONRequestBody defines body for ComponentServiceUpdateTemplate for application/json ContentType.
@@ -587,6 +787,9 @@ type ComponentServiceExecuteActionJSONRequestBody = ExecuteActionRequest
 // ComponentServiceUpdateDerivedConfigJSONRequestBody defines body for ComponentServiceUpdateDerivedConfig for application/json ContentType.
 type ComponentServiceUpdateDerivedConfigJSONRequestBody = UpdateDerivedConfigRequest
 
+// ComponentServiceDiscardDraftJSONRequestBody defines body for ComponentServiceDiscardDraft for application/json ContentType.
+type ComponentServiceDiscardDraftJSONRequestBody = DiscardDraftRequest
+
 // ComponentServiceUpdateOutputValuesJSONRequestBody defines body for ComponentServiceUpdateOutputValues for application/json ContentType.
 type ComponentServiceUpdateOutputValuesJSONRequestBody = UpdateOutputValuesRequest
 
@@ -602,11 +805,23 @@ type ComponentServiceRegisterTemplateJSONRequestBody = RegisterTemplateRequest
 // ComponentServiceImportInstanceJSONRequestBody defines body for ComponentServiceImportInstance for application/json ContentType.
 type ComponentServiceImportInstanceJSONRequestBody = ImportInstanceRequest
 
+// ComponentServiceCreateConsoleSessionJSONRequestBody defines body for ComponentServiceCreateConsoleSession for application/json ContentType.
+type ComponentServiceCreateConsoleSessionJSONRequestBody = CreateConsoleSessionRequest
+
 // ComponentServiceCreateInstanceJSONRequestBody defines body for ComponentServiceCreateInstance for application/json ContentType.
 type ComponentServiceCreateInstanceJSONRequestBody = CreateInstanceRequest
 
 // ComponentServiceCreateSharedInstanceJSONRequestBody defines body for ComponentServiceCreateSharedInstance for application/json ContentType.
 type ComponentServiceCreateSharedInstanceJSONRequestBody = CreateSharedInstanceRequest
+
+// ComponentServiceCreateSpaceScopedComponentJSONRequestBody defines body for ComponentServiceCreateSpaceScopedComponent for application/json ContentType.
+type ComponentServiceCreateSpaceScopedComponentJSONRequestBody = CreateSpaceScopedComponentRequest
+
+// ComponentServiceUpdateSpaceScopedComponentJSONRequestBody defines body for ComponentServiceUpdateSpaceScopedComponent for application/json ContentType.
+type ComponentServiceUpdateSpaceScopedComponentJSONRequestBody = UpdateSpaceScopedComponentRequest
+
+// ComponentServiceDeploySpaceScopedComponentJSONRequestBody defines body for ComponentServiceDeploySpaceScopedComponent for application/json ContentType.
+type ComponentServiceDeploySpaceScopedComponentJSONRequestBody = DeploySpaceScopedComponentRequest
 
 // Getter for additional properties for GoogleProtobufAny. Returns the specified
 // element and whether it was found
@@ -787,7 +1002,7 @@ type ClientInterface interface {
 	ComponentServiceUpdateInstance(ctx context.Context, componentId string, body ComponentServiceUpdateInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ComponentServiceListAvailableActions request
-	ComponentServiceListAvailableActions(ctx context.Context, componentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ComponentServiceListAvailableActions(ctx context.Context, componentId string, params *ComponentServiceListAvailableActionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ComponentServiceExecuteActionWithBody request with any body
 	ComponentServiceExecuteActionWithBody(ctx context.Context, componentId string, actionName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -801,6 +1016,11 @@ type ClientInterface interface {
 
 	// ComponentServiceDeleteDerivedInstance request
 	ComponentServiceDeleteDerivedInstance(ctx context.Context, componentId string, params *ComponentServiceDeleteDerivedInstanceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ComponentServiceDiscardDraftWithBody request with any body
+	ComponentServiceDiscardDraftWithBody(ctx context.Context, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ComponentServiceDiscardDraft(ctx context.Context, componentId string, body ComponentServiceDiscardDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ComponentServiceHealthCheck request
 	ComponentServiceHealthCheck(ctx context.Context, componentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -845,6 +1065,11 @@ type ClientInterface interface {
 
 	ComponentServiceImportInstance(ctx context.Context, spaceId string, body ComponentServiceImportInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ComponentServiceCreateConsoleSessionWithBody request with any body
+	ComponentServiceCreateConsoleSessionWithBody(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ComponentServiceCreateConsoleSession(ctx context.Context, spaceId string, componentId string, body ComponentServiceCreateConsoleSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ComponentServiceListDerivableComponents request
 	ComponentServiceListDerivableComponents(ctx context.Context, spaceId string, params *ComponentServiceListDerivableComponentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -863,6 +1088,30 @@ type ClientInterface interface {
 	ComponentServiceCreateSharedInstanceWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ComponentServiceCreateSharedInstance(ctx context.Context, spaceId string, body ComponentServiceCreateSharedInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ComponentServiceListSpaceScopedComponents request
+	ComponentServiceListSpaceScopedComponents(ctx context.Context, spaceId string, params *ComponentServiceListSpaceScopedComponentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ComponentServiceCreateSpaceScopedComponentWithBody request with any body
+	ComponentServiceCreateSpaceScopedComponentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ComponentServiceCreateSpaceScopedComponent(ctx context.Context, spaceId string, body ComponentServiceCreateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ComponentServiceDeleteSpaceScopedComponent request
+	ComponentServiceDeleteSpaceScopedComponent(ctx context.Context, spaceId string, componentId string, params *ComponentServiceDeleteSpaceScopedComponentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ComponentServiceGetSpaceScopedComponent request
+	ComponentServiceGetSpaceScopedComponent(ctx context.Context, spaceId string, componentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ComponentServiceUpdateSpaceScopedComponentWithBody request with any body
+	ComponentServiceUpdateSpaceScopedComponentWithBody(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ComponentServiceUpdateSpaceScopedComponent(ctx context.Context, spaceId string, componentId string, body ComponentServiceUpdateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ComponentServiceDeploySpaceScopedComponentWithBody request with any body
+	ComponentServiceDeploySpaceScopedComponentWithBody(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ComponentServiceDeploySpaceScopedComponent(ctx context.Context, spaceId string, componentId string, body ComponentServiceDeploySpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 func (c *Client) ComponentServiceDeleteTemplate(ctx context.Context, templateId string, params *ComponentServiceDeleteTemplateParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1033,8 +1282,8 @@ func (c *Client) ComponentServiceUpdateInstance(ctx context.Context, componentId
 	return c.Client.Do(req)
 }
 
-func (c *Client) ComponentServiceListAvailableActions(ctx context.Context, componentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewComponentServiceListAvailableActionsRequest(c.Server, componentId)
+func (c *Client) ComponentServiceListAvailableActions(ctx context.Context, componentId string, params *ComponentServiceListAvailableActionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceListAvailableActionsRequest(c.Server, componentId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1095,6 +1344,30 @@ func (c *Client) ComponentServiceUpdateDerivedConfig(ctx context.Context, compon
 
 func (c *Client) ComponentServiceDeleteDerivedInstance(ctx context.Context, componentId string, params *ComponentServiceDeleteDerivedInstanceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewComponentServiceDeleteDerivedInstanceRequest(c.Server, componentId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceDiscardDraftWithBody(ctx context.Context, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceDiscardDraftRequestWithBody(c.Server, componentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceDiscardDraft(ctx context.Context, componentId string, body ComponentServiceDiscardDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceDiscardDraftRequest(c.Server, componentId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1297,6 +1570,30 @@ func (c *Client) ComponentServiceImportInstance(ctx context.Context, spaceId str
 	return c.Client.Do(req)
 }
 
+func (c *Client) ComponentServiceCreateConsoleSessionWithBody(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceCreateConsoleSessionRequestWithBody(c.Server, spaceId, componentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceCreateConsoleSession(ctx context.Context, spaceId string, componentId string, body ComponentServiceCreateConsoleSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceCreateConsoleSessionRequest(c.Server, spaceId, componentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ComponentServiceListDerivableComponents(ctx context.Context, spaceId string, params *ComponentServiceListDerivableComponentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewComponentServiceListDerivableComponentsRequest(c.Server, spaceId, params)
 	if err != nil {
@@ -1371,6 +1668,114 @@ func (c *Client) ComponentServiceCreateSharedInstanceWithBody(ctx context.Contex
 
 func (c *Client) ComponentServiceCreateSharedInstance(ctx context.Context, spaceId string, body ComponentServiceCreateSharedInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewComponentServiceCreateSharedInstanceRequest(c.Server, spaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceListSpaceScopedComponents(ctx context.Context, spaceId string, params *ComponentServiceListSpaceScopedComponentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceListSpaceScopedComponentsRequest(c.Server, spaceId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceCreateSpaceScopedComponentWithBody(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceCreateSpaceScopedComponentRequestWithBody(c.Server, spaceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceCreateSpaceScopedComponent(ctx context.Context, spaceId string, body ComponentServiceCreateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceCreateSpaceScopedComponentRequest(c.Server, spaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceDeleteSpaceScopedComponent(ctx context.Context, spaceId string, componentId string, params *ComponentServiceDeleteSpaceScopedComponentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceDeleteSpaceScopedComponentRequest(c.Server, spaceId, componentId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceGetSpaceScopedComponent(ctx context.Context, spaceId string, componentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceGetSpaceScopedComponentRequest(c.Server, spaceId, componentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceUpdateSpaceScopedComponentWithBody(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceUpdateSpaceScopedComponentRequestWithBody(c.Server, spaceId, componentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceUpdateSpaceScopedComponent(ctx context.Context, spaceId string, componentId string, body ComponentServiceUpdateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceUpdateSpaceScopedComponentRequest(c.Server, spaceId, componentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceDeploySpaceScopedComponentWithBody(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceDeploySpaceScopedComponentRequestWithBody(c.Server, spaceId, componentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ComponentServiceDeploySpaceScopedComponent(ctx context.Context, spaceId string, componentId string, body ComponentServiceDeploySpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewComponentServiceDeploySpaceScopedComponentRequest(c.Server, spaceId, componentId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1806,7 +2211,7 @@ func NewComponentServiceUpdateInstanceRequestWithBody(server string, componentId
 }
 
 // NewComponentServiceListAvailableActionsRequest generates requests for ComponentServiceListAvailableActions
-func NewComponentServiceListAvailableActionsRequest(server string, componentId string) (*http.Request, error) {
+func NewComponentServiceListAvailableActionsRequest(server string, componentId string, params *ComponentServiceListAvailableActionsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1829,6 +2234,28 @@ func NewComponentServiceListAvailableActionsRequest(server string, componentId s
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.SpaceId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "spaceId", *params.SpaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -2008,6 +2435,53 @@ func NewComponentServiceDeleteDerivedInstanceRequest(server string, componentId 
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewComponentServiceDiscardDraftRequest calls the generic ComponentServiceDiscardDraft builder with application/json body
+func NewComponentServiceDiscardDraftRequest(server string, componentId string, body ComponentServiceDiscardDraftJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewComponentServiceDiscardDraftRequestWithBody(server, componentId, "application/json", bodyReader)
+}
+
+// NewComponentServiceDiscardDraftRequestWithBody generates requests for ComponentServiceDiscardDraft with any type of body
+func NewComponentServiceDiscardDraftRequestWithBody(server string, componentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "componentId", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/components/%s/discard-draft", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -2678,6 +3152,60 @@ func NewComponentServiceImportInstanceRequestWithBody(server string, spaceId str
 	return req, nil
 }
 
+// NewComponentServiceCreateConsoleSessionRequest calls the generic ComponentServiceCreateConsoleSession builder with application/json body
+func NewComponentServiceCreateConsoleSessionRequest(server string, spaceId string, componentId string, body ComponentServiceCreateConsoleSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewComponentServiceCreateConsoleSessionRequestWithBody(server, spaceId, componentId, "application/json", bodyReader)
+}
+
+// NewComponentServiceCreateConsoleSessionRequestWithBody generates requests for ComponentServiceCreateConsoleSession with any type of body
+func NewComponentServiceCreateConsoleSessionRequestWithBody(server string, spaceId string, componentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "componentId", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/components/%s/console-sessions", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewComponentServiceListDerivableComponentsRequest generates requests for ComponentServiceListDerivableComponents
 func NewComponentServiceListDerivableComponentsRequest(server string, spaceId string, params *ComponentServiceListDerivableComponentsParams) (*http.Request, error) {
 	var err error
@@ -2930,9 +3458,9 @@ func NewComponentServiceListInstancesRequest(server string, spaceId string, envi
 
 		}
 
-		if params.SharedOnly != nil {
+		if params.SpaceScopedOnly != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sharedOnly", *params.SharedOnly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "spaceScopedOnly", *params.SpaceScopedOnly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -3210,6 +3738,401 @@ func NewComponentServiceCreateSharedInstanceRequestWithBody(server string, space
 	return req, nil
 }
 
+// NewComponentServiceListSpaceScopedComponentsRequest generates requests for ComponentServiceListSpaceScopedComponents
+func NewComponentServiceListSpaceScopedComponentsRequest(server string, spaceId string, params *ComponentServiceListSpaceScopedComponentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/space-scoped-components", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.ComponentType != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "componentType", *params.ComponentType, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Keyword != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "keyword", *params.Keyword, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.PageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "pageSize", *params.PageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewComponentServiceCreateSpaceScopedComponentRequest calls the generic ComponentServiceCreateSpaceScopedComponent builder with application/json body
+func NewComponentServiceCreateSpaceScopedComponentRequest(server string, spaceId string, body ComponentServiceCreateSpaceScopedComponentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewComponentServiceCreateSpaceScopedComponentRequestWithBody(server, spaceId, "application/json", bodyReader)
+}
+
+// NewComponentServiceCreateSpaceScopedComponentRequestWithBody generates requests for ComponentServiceCreateSpaceScopedComponent with any type of body
+func NewComponentServiceCreateSpaceScopedComponentRequestWithBody(server string, spaceId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/space-scoped-components", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewComponentServiceDeleteSpaceScopedComponentRequest generates requests for ComponentServiceDeleteSpaceScopedComponent
+func NewComponentServiceDeleteSpaceScopedComponentRequest(server string, spaceId string, componentId string, params *ComponentServiceDeleteSpaceScopedComponentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "componentId", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/space-scoped-components/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Force != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "force", *params.Force, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.SkipCleanup != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "skipCleanup", *params.SkipCleanup, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewComponentServiceGetSpaceScopedComponentRequest generates requests for ComponentServiceGetSpaceScopedComponent
+func NewComponentServiceGetSpaceScopedComponentRequest(server string, spaceId string, componentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "componentId", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/space-scoped-components/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewComponentServiceUpdateSpaceScopedComponentRequest calls the generic ComponentServiceUpdateSpaceScopedComponent builder with application/json body
+func NewComponentServiceUpdateSpaceScopedComponentRequest(server string, spaceId string, componentId string, body ComponentServiceUpdateSpaceScopedComponentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewComponentServiceUpdateSpaceScopedComponentRequestWithBody(server, spaceId, componentId, "application/json", bodyReader)
+}
+
+// NewComponentServiceUpdateSpaceScopedComponentRequestWithBody generates requests for ComponentServiceUpdateSpaceScopedComponent with any type of body
+func NewComponentServiceUpdateSpaceScopedComponentRequestWithBody(server string, spaceId string, componentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "componentId", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/space-scoped-components/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewComponentServiceDeploySpaceScopedComponentRequest calls the generic ComponentServiceDeploySpaceScopedComponent builder with application/json body
+func NewComponentServiceDeploySpaceScopedComponentRequest(server string, spaceId string, componentId string, body ComponentServiceDeploySpaceScopedComponentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewComponentServiceDeploySpaceScopedComponentRequestWithBody(server, spaceId, componentId, "application/json", bodyReader)
+}
+
+// NewComponentServiceDeploySpaceScopedComponentRequestWithBody generates requests for ComponentServiceDeploySpaceScopedComponent with any type of body
+func NewComponentServiceDeploySpaceScopedComponentRequestWithBody(server string, spaceId string, componentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "spaceId", spaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "componentId", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/spaces/%s/space-scoped-components/%s/deploy", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -3291,7 +4214,7 @@ type ClientWithResponsesInterface interface {
 	ComponentServiceUpdateInstanceWithResponse(ctx context.Context, componentId string, body ComponentServiceUpdateInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceUpdateInstanceResponse, error)
 
 	// ComponentServiceListAvailableActionsWithResponse request
-	ComponentServiceListAvailableActionsWithResponse(ctx context.Context, componentId string, reqEditors ...RequestEditorFn) (*ComponentServiceListAvailableActionsResponse, error)
+	ComponentServiceListAvailableActionsWithResponse(ctx context.Context, componentId string, params *ComponentServiceListAvailableActionsParams, reqEditors ...RequestEditorFn) (*ComponentServiceListAvailableActionsResponse, error)
 
 	// ComponentServiceExecuteActionWithBodyWithResponse request with any body
 	ComponentServiceExecuteActionWithBodyWithResponse(ctx context.Context, componentId string, actionName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceExecuteActionResponse, error)
@@ -3305,6 +4228,11 @@ type ClientWithResponsesInterface interface {
 
 	// ComponentServiceDeleteDerivedInstanceWithResponse request
 	ComponentServiceDeleteDerivedInstanceWithResponse(ctx context.Context, componentId string, params *ComponentServiceDeleteDerivedInstanceParams, reqEditors ...RequestEditorFn) (*ComponentServiceDeleteDerivedInstanceResponse, error)
+
+	// ComponentServiceDiscardDraftWithBodyWithResponse request with any body
+	ComponentServiceDiscardDraftWithBodyWithResponse(ctx context.Context, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceDiscardDraftResponse, error)
+
+	ComponentServiceDiscardDraftWithResponse(ctx context.Context, componentId string, body ComponentServiceDiscardDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceDiscardDraftResponse, error)
 
 	// ComponentServiceHealthCheckWithResponse request
 	ComponentServiceHealthCheckWithResponse(ctx context.Context, componentId string, reqEditors ...RequestEditorFn) (*ComponentServiceHealthCheckResponse, error)
@@ -3349,6 +4277,11 @@ type ClientWithResponsesInterface interface {
 
 	ComponentServiceImportInstanceWithResponse(ctx context.Context, spaceId string, body ComponentServiceImportInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceImportInstanceResponse, error)
 
+	// ComponentServiceCreateConsoleSessionWithBodyWithResponse request with any body
+	ComponentServiceCreateConsoleSessionWithBodyWithResponse(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceCreateConsoleSessionResponse, error)
+
+	ComponentServiceCreateConsoleSessionWithResponse(ctx context.Context, spaceId string, componentId string, body ComponentServiceCreateConsoleSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceCreateConsoleSessionResponse, error)
+
 	// ComponentServiceListDerivableComponentsWithResponse request
 	ComponentServiceListDerivableComponentsWithResponse(ctx context.Context, spaceId string, params *ComponentServiceListDerivableComponentsParams, reqEditors ...RequestEditorFn) (*ComponentServiceListDerivableComponentsResponse, error)
 
@@ -3367,6 +4300,30 @@ type ClientWithResponsesInterface interface {
 	ComponentServiceCreateSharedInstanceWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceCreateSharedInstanceResponse, error)
 
 	ComponentServiceCreateSharedInstanceWithResponse(ctx context.Context, spaceId string, body ComponentServiceCreateSharedInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceCreateSharedInstanceResponse, error)
+
+	// ComponentServiceListSpaceScopedComponentsWithResponse request
+	ComponentServiceListSpaceScopedComponentsWithResponse(ctx context.Context, spaceId string, params *ComponentServiceListSpaceScopedComponentsParams, reqEditors ...RequestEditorFn) (*ComponentServiceListSpaceScopedComponentsResponse, error)
+
+	// ComponentServiceCreateSpaceScopedComponentWithBodyWithResponse request with any body
+	ComponentServiceCreateSpaceScopedComponentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceCreateSpaceScopedComponentResponse, error)
+
+	ComponentServiceCreateSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, body ComponentServiceCreateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceCreateSpaceScopedComponentResponse, error)
+
+	// ComponentServiceDeleteSpaceScopedComponentWithResponse request
+	ComponentServiceDeleteSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, params *ComponentServiceDeleteSpaceScopedComponentParams, reqEditors ...RequestEditorFn) (*ComponentServiceDeleteSpaceScopedComponentResponse, error)
+
+	// ComponentServiceGetSpaceScopedComponentWithResponse request
+	ComponentServiceGetSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, reqEditors ...RequestEditorFn) (*ComponentServiceGetSpaceScopedComponentResponse, error)
+
+	// ComponentServiceUpdateSpaceScopedComponentWithBodyWithResponse request with any body
+	ComponentServiceUpdateSpaceScopedComponentWithBodyWithResponse(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceUpdateSpaceScopedComponentResponse, error)
+
+	ComponentServiceUpdateSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, body ComponentServiceUpdateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceUpdateSpaceScopedComponentResponse, error)
+
+	// ComponentServiceDeploySpaceScopedComponentWithBodyWithResponse request with any body
+	ComponentServiceDeploySpaceScopedComponentWithBodyWithResponse(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceDeploySpaceScopedComponentResponse, error)
+
+	ComponentServiceDeploySpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, body ComponentServiceDeploySpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceDeploySpaceScopedComponentResponse, error)
 }
 
 type ComponentServiceDeleteTemplateResponse struct {
@@ -3663,6 +4620,29 @@ func (r ComponentServiceDeleteDerivedInstanceResponse) StatusCode() int {
 	return 0
 }
 
+type ComponentServiceDiscardDraftResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *DiscardDraftResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceDiscardDraftResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceDiscardDraftResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ComponentServiceHealthCheckResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3913,6 +4893,29 @@ func (r ComponentServiceImportInstanceResponse) StatusCode() int {
 	return 0
 }
 
+type ComponentServiceCreateConsoleSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CreateConsoleSessionResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceCreateConsoleSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceCreateConsoleSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ComponentServiceListDerivableComponentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4022,6 +5025,143 @@ func (r ComponentServiceCreateSharedInstanceResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ComponentServiceCreateSharedInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ComponentServiceListSpaceScopedComponentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListSpaceScopedComponentsResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceListSpaceScopedComponentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceListSpaceScopedComponentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ComponentServiceCreateSpaceScopedComponentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CreateSpaceScopedComponentResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceCreateSpaceScopedComponentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceCreateSpaceScopedComponentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ComponentServiceDeleteSpaceScopedComponentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceDeleteSpaceScopedComponentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceDeleteSpaceScopedComponentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ComponentServiceGetSpaceScopedComponentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetSpaceScopedComponentResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceGetSpaceScopedComponentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceGetSpaceScopedComponentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ComponentServiceUpdateSpaceScopedComponentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UpdateSpaceScopedComponentResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceUpdateSpaceScopedComponentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceUpdateSpaceScopedComponentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ComponentServiceDeploySpaceScopedComponentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *DeploySpaceScopedComponentResponse
+	JSONDefault  *Status
+}
+
+// Status returns HTTPResponse.Status
+func (r ComponentServiceDeploySpaceScopedComponentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ComponentServiceDeploySpaceScopedComponentResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4150,8 +5290,8 @@ func (c *ClientWithResponses) ComponentServiceUpdateInstanceWithResponse(ctx con
 }
 
 // ComponentServiceListAvailableActionsWithResponse request returning *ComponentServiceListAvailableActionsResponse
-func (c *ClientWithResponses) ComponentServiceListAvailableActionsWithResponse(ctx context.Context, componentId string, reqEditors ...RequestEditorFn) (*ComponentServiceListAvailableActionsResponse, error) {
-	rsp, err := c.ComponentServiceListAvailableActions(ctx, componentId, reqEditors...)
+func (c *ClientWithResponses) ComponentServiceListAvailableActionsWithResponse(ctx context.Context, componentId string, params *ComponentServiceListAvailableActionsParams, reqEditors ...RequestEditorFn) (*ComponentServiceListAvailableActionsResponse, error) {
+	rsp, err := c.ComponentServiceListAvailableActions(ctx, componentId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -4199,6 +5339,23 @@ func (c *ClientWithResponses) ComponentServiceDeleteDerivedInstanceWithResponse(
 		return nil, err
 	}
 	return ParseComponentServiceDeleteDerivedInstanceResponse(rsp)
+}
+
+// ComponentServiceDiscardDraftWithBodyWithResponse request with arbitrary body returning *ComponentServiceDiscardDraftResponse
+func (c *ClientWithResponses) ComponentServiceDiscardDraftWithBodyWithResponse(ctx context.Context, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceDiscardDraftResponse, error) {
+	rsp, err := c.ComponentServiceDiscardDraftWithBody(ctx, componentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceDiscardDraftResponse(rsp)
+}
+
+func (c *ClientWithResponses) ComponentServiceDiscardDraftWithResponse(ctx context.Context, componentId string, body ComponentServiceDiscardDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceDiscardDraftResponse, error) {
+	rsp, err := c.ComponentServiceDiscardDraft(ctx, componentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceDiscardDraftResponse(rsp)
 }
 
 // ComponentServiceHealthCheckWithResponse request returning *ComponentServiceHealthCheckResponse
@@ -4340,6 +5497,23 @@ func (c *ClientWithResponses) ComponentServiceImportInstanceWithResponse(ctx con
 	return ParseComponentServiceImportInstanceResponse(rsp)
 }
 
+// ComponentServiceCreateConsoleSessionWithBodyWithResponse request with arbitrary body returning *ComponentServiceCreateConsoleSessionResponse
+func (c *ClientWithResponses) ComponentServiceCreateConsoleSessionWithBodyWithResponse(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceCreateConsoleSessionResponse, error) {
+	rsp, err := c.ComponentServiceCreateConsoleSessionWithBody(ctx, spaceId, componentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceCreateConsoleSessionResponse(rsp)
+}
+
+func (c *ClientWithResponses) ComponentServiceCreateConsoleSessionWithResponse(ctx context.Context, spaceId string, componentId string, body ComponentServiceCreateConsoleSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceCreateConsoleSessionResponse, error) {
+	rsp, err := c.ComponentServiceCreateConsoleSession(ctx, spaceId, componentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceCreateConsoleSessionResponse(rsp)
+}
+
 // ComponentServiceListDerivableComponentsWithResponse request returning *ComponentServiceListDerivableComponentsResponse
 func (c *ClientWithResponses) ComponentServiceListDerivableComponentsWithResponse(ctx context.Context, spaceId string, params *ComponentServiceListDerivableComponentsParams, reqEditors ...RequestEditorFn) (*ComponentServiceListDerivableComponentsResponse, error) {
 	rsp, err := c.ComponentServiceListDerivableComponents(ctx, spaceId, params, reqEditors...)
@@ -4399,6 +5573,84 @@ func (c *ClientWithResponses) ComponentServiceCreateSharedInstanceWithResponse(c
 		return nil, err
 	}
 	return ParseComponentServiceCreateSharedInstanceResponse(rsp)
+}
+
+// ComponentServiceListSpaceScopedComponentsWithResponse request returning *ComponentServiceListSpaceScopedComponentsResponse
+func (c *ClientWithResponses) ComponentServiceListSpaceScopedComponentsWithResponse(ctx context.Context, spaceId string, params *ComponentServiceListSpaceScopedComponentsParams, reqEditors ...RequestEditorFn) (*ComponentServiceListSpaceScopedComponentsResponse, error) {
+	rsp, err := c.ComponentServiceListSpaceScopedComponents(ctx, spaceId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceListSpaceScopedComponentsResponse(rsp)
+}
+
+// ComponentServiceCreateSpaceScopedComponentWithBodyWithResponse request with arbitrary body returning *ComponentServiceCreateSpaceScopedComponentResponse
+func (c *ClientWithResponses) ComponentServiceCreateSpaceScopedComponentWithBodyWithResponse(ctx context.Context, spaceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceCreateSpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceCreateSpaceScopedComponentWithBody(ctx, spaceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceCreateSpaceScopedComponentResponse(rsp)
+}
+
+func (c *ClientWithResponses) ComponentServiceCreateSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, body ComponentServiceCreateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceCreateSpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceCreateSpaceScopedComponent(ctx, spaceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceCreateSpaceScopedComponentResponse(rsp)
+}
+
+// ComponentServiceDeleteSpaceScopedComponentWithResponse request returning *ComponentServiceDeleteSpaceScopedComponentResponse
+func (c *ClientWithResponses) ComponentServiceDeleteSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, params *ComponentServiceDeleteSpaceScopedComponentParams, reqEditors ...RequestEditorFn) (*ComponentServiceDeleteSpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceDeleteSpaceScopedComponent(ctx, spaceId, componentId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceDeleteSpaceScopedComponentResponse(rsp)
+}
+
+// ComponentServiceGetSpaceScopedComponentWithResponse request returning *ComponentServiceGetSpaceScopedComponentResponse
+func (c *ClientWithResponses) ComponentServiceGetSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, reqEditors ...RequestEditorFn) (*ComponentServiceGetSpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceGetSpaceScopedComponent(ctx, spaceId, componentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceGetSpaceScopedComponentResponse(rsp)
+}
+
+// ComponentServiceUpdateSpaceScopedComponentWithBodyWithResponse request with arbitrary body returning *ComponentServiceUpdateSpaceScopedComponentResponse
+func (c *ClientWithResponses) ComponentServiceUpdateSpaceScopedComponentWithBodyWithResponse(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceUpdateSpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceUpdateSpaceScopedComponentWithBody(ctx, spaceId, componentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceUpdateSpaceScopedComponentResponse(rsp)
+}
+
+func (c *ClientWithResponses) ComponentServiceUpdateSpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, body ComponentServiceUpdateSpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceUpdateSpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceUpdateSpaceScopedComponent(ctx, spaceId, componentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceUpdateSpaceScopedComponentResponse(rsp)
+}
+
+// ComponentServiceDeploySpaceScopedComponentWithBodyWithResponse request with arbitrary body returning *ComponentServiceDeploySpaceScopedComponentResponse
+func (c *ClientWithResponses) ComponentServiceDeploySpaceScopedComponentWithBodyWithResponse(ctx context.Context, spaceId string, componentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ComponentServiceDeploySpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceDeploySpaceScopedComponentWithBody(ctx, spaceId, componentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceDeploySpaceScopedComponentResponse(rsp)
+}
+
+func (c *ClientWithResponses) ComponentServiceDeploySpaceScopedComponentWithResponse(ctx context.Context, spaceId string, componentId string, body ComponentServiceDeploySpaceScopedComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*ComponentServiceDeploySpaceScopedComponentResponse, error) {
+	rsp, err := c.ComponentServiceDeploySpaceScopedComponent(ctx, spaceId, componentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComponentServiceDeploySpaceScopedComponentResponse(rsp)
 }
 
 // ParseComponentServiceDeleteTemplateResponse parses an HTTP response from a ComponentServiceDeleteTemplateWithResponse call
@@ -4795,6 +6047,39 @@ func ParseComponentServiceDeleteDerivedInstanceResponse(rsp *http.Response) (*Co
 	return response, nil
 }
 
+// ParseComponentServiceDiscardDraftResponse parses an HTTP response from a ComponentServiceDiscardDraftWithResponse call
+func ParseComponentServiceDiscardDraftResponse(rsp *http.Response) (*ComponentServiceDiscardDraftResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceDiscardDraftResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DiscardDraftResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseComponentServiceHealthCheckResponse parses an HTTP response from a ComponentServiceHealthCheckWithResponse call
 func ParseComponentServiceHealthCheckResponse(rsp *http.Response) (*ComponentServiceHealthCheckResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5137,6 +6422,39 @@ func ParseComponentServiceImportInstanceResponse(rsp *http.Response) (*Component
 	return response, nil
 }
 
+// ParseComponentServiceCreateConsoleSessionResponse parses an HTTP response from a ComponentServiceCreateConsoleSessionWithResponse call
+func ParseComponentServiceCreateConsoleSessionResponse(rsp *http.Response) (*ComponentServiceCreateConsoleSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceCreateConsoleSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreateConsoleSessionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseComponentServiceListDerivableComponentsResponse parses an HTTP response from a ComponentServiceListDerivableComponentsWithResponse call
 func ParseComponentServiceListDerivableComponentsResponse(rsp *http.Response) (*ComponentServiceListDerivableComponentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5285,6 +6603,197 @@ func ParseComponentServiceCreateSharedInstanceResponse(rsp *http.Response) (*Com
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CreateSharedInstanceResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseComponentServiceListSpaceScopedComponentsResponse parses an HTTP response from a ComponentServiceListSpaceScopedComponentsWithResponse call
+func ParseComponentServiceListSpaceScopedComponentsResponse(rsp *http.Response) (*ComponentServiceListSpaceScopedComponentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceListSpaceScopedComponentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListSpaceScopedComponentsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseComponentServiceCreateSpaceScopedComponentResponse parses an HTTP response from a ComponentServiceCreateSpaceScopedComponentWithResponse call
+func ParseComponentServiceCreateSpaceScopedComponentResponse(rsp *http.Response) (*ComponentServiceCreateSpaceScopedComponentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceCreateSpaceScopedComponentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreateSpaceScopedComponentResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseComponentServiceDeleteSpaceScopedComponentResponse parses an HTTP response from a ComponentServiceDeleteSpaceScopedComponentWithResponse call
+func ParseComponentServiceDeleteSpaceScopedComponentResponse(rsp *http.Response) (*ComponentServiceDeleteSpaceScopedComponentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceDeleteSpaceScopedComponentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseComponentServiceGetSpaceScopedComponentResponse parses an HTTP response from a ComponentServiceGetSpaceScopedComponentWithResponse call
+func ParseComponentServiceGetSpaceScopedComponentResponse(rsp *http.Response) (*ComponentServiceGetSpaceScopedComponentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceGetSpaceScopedComponentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetSpaceScopedComponentResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseComponentServiceUpdateSpaceScopedComponentResponse parses an HTTP response from a ComponentServiceUpdateSpaceScopedComponentWithResponse call
+func ParseComponentServiceUpdateSpaceScopedComponentResponse(rsp *http.Response) (*ComponentServiceUpdateSpaceScopedComponentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceUpdateSpaceScopedComponentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateSpaceScopedComponentResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Status
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseComponentServiceDeploySpaceScopedComponentResponse parses an HTTP response from a ComponentServiceDeploySpaceScopedComponentWithResponse call
+func ParseComponentServiceDeploySpaceScopedComponentResponse(rsp *http.Response) (*ComponentServiceDeploySpaceScopedComponentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ComponentServiceDeploySpaceScopedComponentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeploySpaceScopedComponentResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

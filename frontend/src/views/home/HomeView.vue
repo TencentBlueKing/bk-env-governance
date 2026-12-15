@@ -1,11 +1,16 @@
 <template>
   <div
     v-bkloading="{ loading }"
-    class="mx-auto max-w-360 bg-bg p-6 flex flex-col max-h-full"
+    class="mx-auto max-w-[1440px] bg-bg px-5 py-4 flex flex-col gap-3"
   >
-    <!-- 页面头部 -->
-    <div class="mb-6 flex-between">
-      <h1 class="m-0 text-xl font-semibold text-title">{{ t('环境治理门户') }}</h1>
+    <!-- 页头 -->
+    <div class="flex flex-wrap items-center justify-between gap-3 min-h-[40px]">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <h1 class="m-0 text-[17px] font-semibold text-title leading-[1.3]">{{ t('空间管理') }}</h1>
+        <span class="text-xs text-text-light">
+          {{ t('点击任意空间进入环境治理工作台') }}
+        </span>
+      </div>
       <bk-button
         theme="primary"
         @click="showCreateSpaceDialog = true"
@@ -14,163 +19,311 @@
       </bk-button>
     </div>
 
-    <!-- 全局统计区 -->
-    <div class="mb-6 grid grid-cols-4 gap-4">
-      <StatCard
-        :label="t('总空间数')"
-        :value="stats.totalSpaces"
-      />
-      <StatCard
-        :label="t('总环境数')"
-        :value="stats.totalEnvs"
-      />
-      <StatCard
-        highlight
-        :label="t('资源总使用率')"
-      >
-        <div class="text-7 font-semibold leading-none text-primary">{{ stats.resourceUsage }}%</div>
-        <div class="h-1 overflow-hidden rounded-sm bg-btn-secondary">
-          <div
-            class="h-full rounded-sm bg-primary"
-            :style="{ width: stats.resourceUsage + '%' }"
-          />
-        </div>
-      </StatCard>
-      <StatCard :label="t('健康度分布')">
-        <div class="inline-flex self-start rounded-sm bg-[#E5F6ED] px-3 py-1">
-          <span class="text-xl font-semibold text-success whitespace-nowrap">{{ healthStatus }}</span>
-        </div>
-      </StatCard>
-    </div>
-
-    <!-- 筛选区 -->
-    <div class="mb-6 flex gap-3">
-      <bk-input
-        v-model="searchQuery"
-        class="!w-100"
-        :clearable="true"
-        :placeholder="t('搜索空间名称')"
-        type="search"
-      />
-      <bk-select
-        v-model="typeFilter"
-        class="w-35"
-        :clearable="false"
-      >
-        <bk-option
-          v-for="option in typeOptions"
-          :key="option.value"
-          :label="option.label"
-          :value="option.value"
-        />
-      </bk-select>
-    </div>
-
-    <!-- 空间卡片列表 -->
+    <!-- 汇总 KPI 条 -->
     <div
-      v-if="filteredSpaces.length && !loading"
-      class="grid grid-cols-3 gap-4 flex-1 overflow-y-auto"
+      v-if="overviewMetrics.length"
+      class="grid grid-cols-1 sm:grid-cols-3 gap-3"
     >
       <div
-        v-for="space in filteredSpaces"
-        :key="space.spaceId"
-        :class="[
-          'flex cursor-pointer flex-col gap-2 rounded-sm border border-border bg-white p-4 transition-all',
-          space.status === 'disabled'
-            ? 'bg-table-header! opacity-80 [&_.space-card-name]:text-text-light! hover:border-border! hover:shadow-none!'
-            : 'hover:border-primary hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)]',
-        ]"
-        @click="goToSpace(space.spaceId!)"
+        v-for="item in overviewMetrics"
+        :key="item.label"
+        class="gov-panel px-3.5 py-2.5 flex flex-col gap-1"
       >
-        <div class="flex items-start justify-between">
-          <div class="flex items-start gap-2">
-            <span class="flex flex-col">
-              <span class="space-card-name text-base font-semibold text-title">{{ space.displayName || '--' }}</span>
-              <span class="text-[#979BA5]">{{ space.name }}</span>
-            </span>
-            <bk-tag :theme="getSpaceType(space) === 'personal' ? 'info' : 'success'">
-              {{ getSpaceType(space) === 'personal' ? t('个人') : t('团队') }}
-            </bk-tag>
-            <span
-              v-if="space.status === 'disabled'"
-              class="inline-flex rounded-sm bg-btn-secondary px-2 py-1 text-xs text-text-light"
-            >
-              {{ t('已禁用') }}
-            </span>
-          </div>
-          <div @click.stop>
-            <bk-popover
-              :arrow="false"
-              ext-cls="!px-0 !py-1"
-              :is-show="popoverVisibleMap.get(space.spaceId!)"
-              placement="bottom-start"
-              theme="light"
-              trigger="manual"
-              @after-hidden="popoverVisibleMap.set(space.spaceId!, false)"
-            >
-              <EllipsisVertical
-                class="flex items-center justify-center cursor-pointer hover:bg-[#f0f5ff] rounded-full p-1 text-[#979BA5]"
-                :size="24"
-                @click="togglePopover(space.spaceId!)"
-              />
-              <template #content>
-                <div class="min-w-25">
-                  <div
-                    class="flex items-center gap-2 px-3 py-1.5 text-xs text-content cursor-pointer whitespace-nowrap hover:bg-bg"
-                    @click="onMenuAction(space.spaceId!, () => goToCreateEnv(space.spaceId))"
-                  >
-                    <span>{{ t('创建环境') }}</span>
-                  </div>
-                  <div
-                    v-if="space.status === 'disabled'"
-                    class="flex items-center gap-2 px-3 py-1.5 text-xs text-content cursor-pointer whitespace-nowrap hover:bg-bg"
-                    @click="onMenuAction(space.spaceId!, () => handleEnableSpace(space))"
-                  >
-                    <span>{{ t('启用') }}</span>
-                  </div>
-                  <div
-                    v-else
-                    class="flex items-center gap-2 px-3 py-1.5 text-xs text-content cursor-pointer whitespace-nowrap hover:bg-bg"
-                    @click="onMenuAction(space.spaceId!, () => handleDisableSpace(space))"
-                  >
-                    <span>{{ t('禁用') }}</span>
-                  </div>
-                  <div
-                    class="flex items-center gap-2 px-3 py-1.5 text-xs text-danger cursor-pointer whitespace-nowrap hover:bg-[#fef0f0]"
-                    @click="onMenuAction(space.spaceId!, () => openDeleteSpaceDialog(space))"
-                  >
-                    <span>{{ t('删除') }}</span>
-                  </div>
-                </div>
-              </template>
-            </bk-popover>
-          </div>
-        </div>
-        <KeyValueField
-          bold
-          :label="t('环境数量')"
-          :value="space.statistics?.environmentCount || 0"
-        />
-        <KeyValueField :label="t('资源使用率')">
-          <bk-progress
-            :percent="getUsagePercent(space)"
-            :show-text="true"
-            :theme="getProgressBarColor(getUsagePercent(space))"
-          />
-        </KeyValueField>
+        <div class="text-[12px] text-text-light">{{ item.label }}</div>
+        <strong class="text-[20px] font-semibold leading-[1.25] text-title font-mono tabular-nums">
+          {{ item.value }}
+        </strong>
       </div>
     </div>
 
-    <!-- 空状态 -->
-    <bk-exception
-      v-if="!filteredSpaces.length && !loading"
-      class="px-5 py-20"
-      type="empty"
-    >
-      <template #description>
-        <span>{{ searchQuery || typeFilter !== 'all' ? t('没有找到匹配的空间') : t('还没有创建任何空间') }}</span>
-      </template>
-    </bk-exception>
+    <!-- 空间列表面板 -->
+    <section class="gov-panel overflow-hidden">
+      <div class="gov-toolbar">
+        <div
+          :aria-label="t('空间类型')"
+          class="home-segment inline-flex rounded-[2px]"
+          role="group"
+        >
+          <button
+            v-for="option in typeOptions"
+            :key="option.value"
+            :aria-pressed="typeFilter === option.value"
+            class="home-segment-btn"
+            type="button"
+            @click="typeFilter = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <bk-input
+            v-model="searchQuery"
+            class="!w-[260px] max-w-full"
+            :clearable="true"
+            :placeholder="t('搜索空间名称')"
+            type="search"
+          />
+          <span class="text-xs text-text-light font-mono tabular-nums">
+            {{ t('共 {count} 条', { count: filteredSpaces.length }) }}
+          </span>
+          <span
+            aria-hidden="true"
+            class="h-4 w-px bg-border"
+          />
+          <div
+            :aria-label="t('视图切换')"
+            class="home-segment inline-flex rounded-[2px]"
+            data-testid="space-view-toggle"
+            role="group"
+          >
+            <button
+              v-for="option in viewModeOptions"
+              :key="option.value"
+              v-bk-tooltips="{ content: option.label, placement: 'top' }"
+              :aria-label="option.label"
+              :aria-pressed="viewMode === option.value"
+              class="home-segment-btn home-segment-icon-btn"
+              :data-testid="`space-view-${option.value}`"
+              type="button"
+              @click="setViewMode(option.value)"
+            >
+              <component
+                :is="option.icon"
+                aria-hidden="true"
+                :size="14"
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 卡片视图 -->
+      <div
+        v-if="filteredSpaces.length && viewMode === 'card'"
+        class="p-4"
+      >
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-3">
+          <SpaceCard
+            v-for="space in filteredSpaces"
+            :key="space.spaceId"
+            :business-name="space.bkBizId ? businessNameMap.get(space.bkBizId) : undefined"
+            :space="space"
+            @create-env="goToCreateEnv(space.spaceId!)"
+            @delete="openDeleteSpaceDialog(space)"
+            @disable="handleDisableSpace(space)"
+            @enable="handleEnableSpace(space)"
+            @enter="goToSpace(space.spaceId!)"
+          />
+        </div>
+      </div>
+
+      <!-- 表格视图 -->
+      <div
+        v-else-if="filteredSpaces.length"
+        class="overflow-x-auto"
+      >
+        <table class="w-full border-collapse text-left text-[12px]">
+          <thead>
+            <tr class="bg-table-header text-title border-b border-border">
+              <th class="px-3.5 py-2.5 font-semibold whitespace-nowrap">{{ t('空间名称') }}</th>
+              <th class="px-3.5 py-2.5 font-semibold whitespace-nowrap w-[96px]">{{ t('类型') }}</th>
+              <th class="px-3.5 py-2.5 font-semibold whitespace-nowrap w-[190px]">{{ t('环境用量') }}</th>
+              <th class="px-3.5 py-2.5 font-semibold whitespace-nowrap">{{ t('关联业务') }}</th>
+              <th class="px-3.5 py-2.5 font-semibold whitespace-nowrap w-[170px]">{{ t('最近更新时间') }}</th>
+              <th class="px-3.5 py-2.5 font-semibold whitespace-nowrap w-[210px]">{{ t('操作') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="space in filteredSpaces"
+              :key="space.spaceId"
+              :class="[
+                'border-b border-line-soft transition-colors',
+                space.status === 'disabled' ? 'bg-panel-sub opacity-75' : 'hover:bg-bg cursor-pointer',
+              ]"
+              @click="goToSpace(space.spaceId!)"
+            >
+              <td class="px-3.5 py-2.5">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <button
+                      class="p-0 border-0 bg-transparent text-left text-[13px] font-semibold text-primary hover:underline cursor-pointer truncate max-w-[260px]"
+                      :title="getSpaceTitle(space)"
+                      type="button"
+                      @click.stop="goToSpace(space.spaceId!)"
+                    >
+                      {{ getSpaceTitle(space) }}
+                    </button>
+                    <span
+                      v-if="space.status === 'disabled'"
+                      class="shrink-0 inline-flex rounded-[2px] bg-btn-secondary px-1.5 py-0.5 text-[11px] text-content"
+                    >
+                      {{ t('已禁用') }}
+                    </span>
+                  </div>
+                  <span
+                    v-if="showSpaceSubId(space)"
+                    class="font-mono text-[11px] text-sub truncate max-w-[260px]"
+                    :title="space.name"
+                  >
+                    {{ space.name }}
+                  </span>
+                </div>
+              </td>
+
+              <td class="px-3.5 py-2.5 whitespace-nowrap">
+                <span
+                  :class="[
+                    'inline-flex items-center px-1.5 py-0.5 rounded-[2px] text-[11px]',
+                    getSpaceType(space) === 'personal' ? 'bg-primary-tag text-primary' : 'bg-success-bg text-success',
+                  ]"
+                >
+                  {{ getSpaceType(space) === 'personal' ? t('个人') : t('团队') }}
+                </span>
+              </td>
+
+              <td class="px-3.5 py-2.5">
+                <div
+                  v-for="metric in [spaceMetrics(space)[0]]"
+                  :key="metric.label"
+                  v-bk-tooltips="{ content: getMetricTooltip(metric, t), disabled: !getMetricTooltip(metric, t) }"
+                  class="flex flex-col gap-1 min-w-[120px] max-w-[160px]"
+                >
+                  <div class="flex items-baseline justify-between text-xs font-mono tabular-nums">
+                    <span :class="getMetricValueClass(metric.tone)">{{ metric.count }}</span>
+                    <span
+                      v-if="metric.limit > 0"
+                      class="text-[11px] text-text-light"
+                    >
+                      / {{ metric.limit }}
+                    </span>
+                  </div>
+                  <div
+                    v-if="metric.limit > 0"
+                    class="h-[4px] bg-line-soft rounded-[1px] overflow-hidden"
+                  >
+                    <div
+                      :class="['h-full transition-all', getMetricBarClass(metric.tone)]"
+                      :style="{ width: `${Math.min(100, metric.percent)}%` }"
+                    />
+                  </div>
+                </div>
+              </td>
+
+              <td class="px-3.5 py-2.5 max-w-[260px]">
+                <span
+                  v-if="(space.bkBizId ?? 0) > 0"
+                  class="inline-flex items-center gap-1.5 max-w-full"
+                  :title="formatBusinessTitle(space.bkBizId!)"
+                >
+                  <span
+                    v-if="businessNameMap.get(space.bkBizId!)"
+                    class="truncate text-title"
+                  >
+                    {{ businessNameMap.get(space.bkBizId!) }}
+                  </span>
+                  <span class="shrink-0 font-mono text-[11px] text-text-light">
+                    {{ businessNameMap.get(space.bkBizId!) ? `(${space.bkBizId})` : space.bkBizId }}
+                  </span>
+                </span>
+                <span
+                  v-else
+                  class="text-text-light"
+                >
+                  -
+                </span>
+              </td>
+
+              <td class="px-3.5 py-2.5 whitespace-nowrap">
+                <div class="flex flex-col gap-0.5">
+                  <span class="font-mono tabular-nums text-text-light">
+                    {{ formatSpaceUpdatedTime(space) }}
+                  </span>
+                  <span
+                    v-if="space.updatedBy"
+                    class="text-[11px] text-sub truncate max-w-[140px]"
+                  >
+                    {{ space.updatedBy }}
+                  </span>
+                </div>
+              </td>
+
+              <td
+                class="px-3.5 py-2.5 whitespace-nowrap"
+                @click.stop
+              >
+                <div class="flex items-center gap-2.5">
+                  <bk-button
+                    class="!text-[12px]"
+                    text
+                    theme="primary"
+                    @click="goToSpace(space.spaceId!)"
+                  >
+                    {{ t('进入') }}
+                  </bk-button>
+                  <bk-button
+                    class="!text-[12px]"
+                    :disabled="space.status === 'disabled'"
+                    text
+                    theme="primary"
+                    @click="goToCreateEnv(space.spaceId!)"
+                  >
+                    {{ t('创建环境') }}
+                  </bk-button>
+                  <bk-button
+                    v-if="space.status === 'disabled'"
+                    class="!text-[12px]"
+                    text
+                    theme="primary"
+                    @click="handleEnableSpace(space)"
+                  >
+                    {{ t('启用') }}
+                  </bk-button>
+                  <bk-button
+                    v-else
+                    class="!text-[12px]"
+                    text
+                    theme="primary"
+                    @click="handleDisableSpace(space)"
+                  >
+                    {{ t('禁用') }}
+                  </bk-button>
+                  <bk-button
+                    class="!text-[12px]"
+                    text
+                    theme="danger"
+                    @click="openDeleteSpaceDialog(space)"
+                  >
+                    {{ t('删除') }}
+                  </bk-button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 空状态 -->
+      <div
+        v-else-if="!loading"
+        class="py-12 px-4 text-center text-content"
+      >
+        <p class="m-0 mb-2 text-xs text-text-light">
+          {{ searchQuery || typeFilter !== 'all' ? t('没有找到匹配的空间') : t('还没有创建任何空间') }}
+        </p>
+        <bk-button
+          v-if="searchQuery || typeFilter !== 'all'"
+          text
+          theme="primary"
+          @click="
+            searchQuery = '';
+            typeFilter = 'all';
+          "
+        >
+          {{ t('清空筛选') }}
+        </bk-button>
+      </div>
+    </section>
 
     <!-- 禁用空间确认弹窗 -->
     <DisableSpaceDialog
@@ -195,18 +348,28 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+  import { computed, onMounted, ref } from 'vue';
 
   import { Message } from 'bkui-vue';
-  import { EllipsisVertical } from 'lucide-vue-next';
+  import { LayoutGrid, List } from 'lucide-vue-next';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
 
-  import { EnableSpace, ListSpaces } from '@/api/spaceservice/api';
-  import KeyValueField from '@/components/common/KeyValueField.vue';
-  import StatCard from '@/components/common/StatCard.vue';
+  import { EnableSpace, ListSpaces, SearchBkccBusinesses } from '@/api/spaceservice/api';
   import { routePaths } from '@/router/constants';
-  import { getSpaceUsagePercent } from '@/views/home/spaceUsage';
+  import SpaceCard from '@/views/home/components/SpaceCard.vue';
+  import {
+    formatSpaceUpdatedTime,
+    getMetricBarClass,
+    getMetricTooltip,
+    getMetricValueClass,
+    getSpaceTitle,
+    getSpaceType,
+    showSpaceSubId,
+  } from '@/views/home/spaceDisplay';
+  import { type SpaceListViewMode, loadSpaceListViewMode, saveSpaceListViewMode } from '@/views/home/spaceListView';
+  import { spaceMetrics } from '@/views/home/spaceUsage';
+  import { getBusinessBizId, getBusinessName } from '@/views/space/components/createSpaceBusiness';
   import CreateSpaceDialog from '@/views/space/components/CreateSpaceDialog.vue';
   import DeleteSpaceDialog from '@/views/space/components/DeleteSpaceDialog.vue';
   import DisableSpaceDialog from '@/views/space/components/DisableSpaceDialog.vue';
@@ -224,59 +387,42 @@
   const loading = ref(false);
   const spaces = ref<Space[]>([]);
   const listResponse = ref<ListSpacesResponse | null>(null);
-  const popoverVisibleMap = reactive(new Map<string, boolean>());
+  const businessNameMap = ref<Map<number, string>>(new Map());
+  const viewMode = ref<SpaceListViewMode>(loadSpaceListViewMode());
 
-  const togglePopover = (spaceId: string) => {
-    const current = popoverVisibleMap.get(spaceId) ?? false;
-    // 先关闭所有其他 popover
-    for (const key of popoverVisibleMap.keys()) {
-      popoverVisibleMap.set(key, false);
+  const viewModeOptions = computed(() => [
+    { value: 'table' as const, label: t('列表视图'), icon: List },
+    { value: 'card' as const, label: t('卡片视图'), icon: LayoutGrid },
+  ]);
+
+  const setViewMode = (mode: SpaceListViewMode) => {
+    if (viewMode.value === mode) return;
+    viewMode.value = mode;
+    saveSpaceListViewMode(mode);
+  };
+
+  const overviewMetrics = computed(() => {
+    const total = listResponse.value?.total ?? spaces.value.length;
+    const metrics = [{ label: t('总空间数'), value: total }];
+    if (spaces.value.length === total) {
+      metrics.push(
+        {
+          label: t('总环境数'),
+          value: spaces.value.reduce((sum, space) => sum + (space.statistics?.environmentCount ?? 0), 0),
+        },
+        {
+          label: t('总组件数'),
+          value: spaces.value.reduce((sum, space) => sum + (space.statistics?.componentCount ?? 0), 0),
+        },
+      );
     }
-    popoverVisibleMap.set(spaceId, !current);
-  };
-
-  const hidePopover = (spaceId: string) => {
-    popoverVisibleMap.set(spaceId, false);
-  };
-
-  const onMenuAction = (spaceId: string, action: () => void) => {
-    hidePopover(spaceId);
-    action();
-  };
-
-  const hideAllPopovers = () => {
-    for (const key of popoverVisibleMap.keys()) {
-      popoverVisibleMap.set(key, false);
-    }
-  };
-
-  const stats = computed(() => {
-    const totalEnvs = spaces.value.reduce((sum, s) => sum + (s.statistics?.environmentCount || 0), 0);
-    const totalComponents = spaces.value.reduce((sum, s) => sum + (s.statistics?.componentCount || 0), 0);
-    const maxEnvs = spaces.value.length * 10;
-    const maxComponents = spaces.value.length * 200;
-    const envUsage = maxEnvs > 0 ? (totalEnvs / maxEnvs) * 100 : 0;
-    const compUsage = maxComponents > 0 ? (totalComponents / maxComponents) * 100 : 0;
-    const resourceUsage = Math.round((envUsage + compUsage) / 2);
-
-    return {
-      totalSpaces: listResponse.value?.total || 0,
-      totalEnvs,
-      resourceUsage: Math.min(resourceUsage, 100),
-    };
-  });
-
-  const healthStatus = computed(() => {
-    const unhealthy = spaces.value.filter(s => s.status === 'disabled').length;
-    if (unhealthy === 0) return t('优秀');
-    if (unhealthy <= 2) return t('良好');
-    return t('警告');
+    return metrics;
   });
 
   const typeOptions = computed(() => [
     { value: 'all', label: t('全部') },
-    { value: 'personal', label: t('个人空间') },
     { value: 'team', label: t('团队空间') },
+    { value: 'personal', label: t('个人空间') },
   ]);
 
   const fetchSpaces = async () => {
@@ -297,28 +443,17 @@
 
   const filteredSpaces = computed(() => {
     return spaces.value.filter(space => {
+      const q = searchQuery.value.trim().toLowerCase();
       const matchesSearch =
-        (space.name?.toLowerCase().includes(searchQuery.value.toLowerCase()) ?? false) ||
-        (space.displayName?.toLowerCase().includes(searchQuery.value.toLowerCase()) ?? false);
+        !q ||
+        (space.name?.toLowerCase().includes(q) ?? false) ||
+        (space.displayName?.toLowerCase().includes(q) ?? false) ||
+        (space.description?.toLowerCase().includes(q) ?? false);
       const spaceType = getSpaceType(space);
       const matchesType = typeFilter.value === 'all' || spaceType === typeFilter.value;
       return matchesSearch && matchesType;
     });
   });
-
-  const getSpaceType = (space: Space): string => {
-    return space.labels?.type === 'personal' ? 'personal' : 'team';
-  };
-
-  const getUsagePercent = (space: Space): number => {
-    return getSpaceUsagePercent(space);
-  };
-
-  const getProgressBarColor = (usage: number): string => {
-    if (usage <= 60) return 'primary';
-    if (usage <= 80) return 'warning';
-    return 'danger';
-  };
 
   const goToSpace = (id: string) => {
     router.push(routePaths.spaceDetail(id));
@@ -360,12 +495,73 @@
     await fetchSpaces();
   };
 
+  const fetchBusinessNames = async () => {
+    try {
+      const response = await SearchBkccBusinesses({ keyword: '' });
+      const next = new Map<number, string>();
+      for (const item of response.businesses || []) {
+        const bizId = getBusinessBizId(item);
+        const bizName = getBusinessName(item);
+        if (bizId !== undefined && bizName) {
+          next.set(bizId, bizName);
+        }
+      }
+      businessNameMap.value = next;
+    } catch {
+      // 业务名称查询失败时降级仅展示业务 ID
+    }
+  };
+
+  const formatBusinessTitle = (bizId: number): string => {
+    const name = businessNameMap.value.get(bizId);
+    return name ? `${name} (${bizId})` : String(bizId);
+  };
+
   onMounted(() => {
     fetchSpaces();
-    document.addEventListener('click', hideAllPopovers);
-  });
-
-  onBeforeUnmount(() => {
-    document.removeEventListener('click', hideAllPopovers);
+    fetchBusinessNames();
   });
 </script>
+
+<style scoped>
+  .home-segment-btn {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid #dcdee5;
+    background: #ffffff;
+    color: #63656e;
+    font-size: 12px;
+    margin-left: -1px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      border-color 0.12s,
+      background-color 0.12s,
+      color 0.12s;
+  }
+  .home-segment-btn:first-child {
+    margin-left: 0;
+    border-radius: 2px 0 0 2px;
+  }
+  .home-segment-btn:last-child {
+    border-radius: 0 2px 2px 0;
+  }
+  .home-segment-btn:hover {
+    color: #3a84ff;
+  }
+  .home-segment-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    padding: 0;
+  }
+  .home-segment-btn[aria-pressed='true'] {
+    position: relative;
+    z-index: 1;
+    border-color: #3a84ff;
+    background: #f0f5ff;
+    color: #3a84ff;
+    font-weight: 500;
+  }
+</style>

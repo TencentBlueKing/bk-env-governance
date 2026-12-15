@@ -18,11 +18,14 @@ func TestTaskStepsToProto_步骤字段映射为Proto顶层结构(t *testing.T) {
 
 	steps := []*taskservice.TaskStepInfo{
 		{
-			StepID:      "task-ins-1",
-			InstanceID:  "deploy.mysql",
-			Status:      "failed",
-			Input:       map[string]any{"namespace": "default", "replicas": float64(2)},
-			Output:      map[string]any{"result": "partial", "retry_count": float64(1)},
+			StepID:     "task-ins-1",
+			InstanceID: "deploy.mysql",
+			Status:     "failed",
+			Input:      map[string]any{"namespace": "default", "replicas": float64(2)},
+			Output: map[string]any{
+				"result": "partial", "retry_count": float64(1), "policy": map[string]any{"password": "test-only"},
+				"_step_result": map[string]any{"hosts": []map[string]any{{"log_tail": "password=test-only"}}},
+			},
 			StartedAt:   &startedAt,
 			CompletedAt: &finishedAt,
 			Error:       "plugin timeout",
@@ -42,6 +45,12 @@ func TestTaskStepsToProto_步骤字段映射为Proto顶层结构(t *testing.T) {
 	assert.Equal(t, "default", got[0].InputParams.AsMap()["namespace"])
 	require.NotNil(t, got[0].OutputResult)
 	assert.Equal(t, "partial", got[0].OutputResult.AsMap()["result"])
+	assert.Equal(t, "******", got[0].OutputResult.AsMap()["policy"].(map[string]any)["password"])
+	assert.Equal(t, "test-only", steps[0].Output["policy"].(map[string]any)["password"])
+	script := got[0].OutputResult.AsMap()["_step_result"].(map[string]any)
+	assert.Equal(t, "password=******", script["hosts"].([]any)[0].(map[string]any)["log_tail"])
+	original := steps[0].Output["_step_result"].(map[string]any)["hosts"].([]map[string]any)
+	assert.Equal(t, "password=test-only", original[0]["log_tail"])
 	require.NotNil(t, got[0].Error)
 	assert.Equal(t, "plugin timeout", got[0].Error.Message)
 	assert.Equal(t, "task-ins-1", got[0].Name)
@@ -140,4 +149,32 @@ func TestTaskStepsToProto_回填展示字段与拓扑层级(t *testing.T) {
 	assert.Equal(t, "deployment", got[2].Name)
 	assert.Equal(t, int32(2), got[2].Level)
 	assert.Equal(t, int32(2), got[2].Sequence)
+}
+
+func TestTaskStepsToProto_优先使用展示名称与目标名称(t *testing.T) {
+	steps := []*taskservice.TaskStepInfo{
+		{
+			StepID:     "update#after#hook-1",
+			InstanceID: "task-ins-hook",
+			Status:     "success",
+			Input: map[string]any{
+				"action":         "update",
+				"component_id":   "cmp-mysql",
+				"component_type": "mysql",
+				"component_ref":  "update#after#hook-1",
+				"display_name":   "通知回调-update-hook-hook-1",
+				"target_name":    "mysql-prod",
+				"plugin_service": "lifecycle-hook",
+			},
+		},
+	}
+
+	got := taskStepsToProto("task-hook", steps, zap.NewNop())
+	require.Len(t, got, 1)
+
+	assert.Equal(t, "通知回调-update-hook-hook-1", got[0].Name)
+	require.NotNil(t, got[0].Target)
+	assert.Equal(t, "cmp-mysql", got[0].Target.Id)
+	assert.Equal(t, "mysql-prod", got[0].Target.Name)
+	assert.Equal(t, "lifecycle-hook", got[0].Target.Provider)
 }

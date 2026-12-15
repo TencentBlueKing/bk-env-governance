@@ -4,7 +4,6 @@ package setup
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,6 +22,7 @@ type MockBCSServer struct {
 	statusSequences map[string][]string
 	statusCalls     map[string]int
 	dockerReachable bool
+	Sandbox         *MockSandboxServer
 }
 
 // MockBCSCluster 表示 mock BCS 中的集群记录。
@@ -63,14 +63,17 @@ func NewMockBCSServer() *MockBCSServer {
 		clusters:        make(map[string]*MockBCSCluster),
 		statusSequences: make(map[string][]string),
 		statusCalls:     make(map[string]int),
+		Sandbox:         newMockSandboxServer(),
 	}
+	currentMockSandbox.Store(m.Sandbox)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /bcsapi/v4/clustermanager/v1/cluster", m.handleCreateCluster)
 	mux.HandleFunc("GET /bcsapi/v4/clustermanager/v1/cluster/", m.handleGetCluster)
+	mux.Handle("/clusters/"+sandboxE2EClusterID+"/", http.StripPrefix("/clusters/"+sandboxE2EClusterID, m.Sandbox))
 
 	srv := httptest.NewUnstartedServer(mux)
-	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	ln, err := listenAllInterfaces()
 	if err != nil {
 		m.Server = httptest.NewServer(mux)
 		return m
@@ -84,9 +87,9 @@ func NewMockBCSServer() *MockBCSServer {
 	return m
 }
 
-// URL 返回 mock server 的 base URL。
+// URL 返回可供本机 HTTP 客户端直连的 base URL。
 func (m *MockBCSServer) URL() string {
-	return m.Server.URL
+	return loopbackURL(m.Server.URL)
 }
 
 // DockerReachable reports whether the server bound to 0.0.0.0 for docker access.
@@ -96,6 +99,7 @@ func (m *MockBCSServer) DockerReachable() bool {
 
 // Close 关闭 mock server。
 func (m *MockBCSServer) Close() {
+	currentMockSandbox.CompareAndSwap(m.Sandbox, nil)
 	m.Server.Close()
 }
 

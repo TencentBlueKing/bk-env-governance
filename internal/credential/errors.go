@@ -1,7 +1,10 @@
 // Package credential provides credential management service.
 package credential
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // Service layer errors for Credential Service.
 var (
@@ -20,8 +23,9 @@ var (
 	ErrCredentialTypeNotFound = errors.New("CRD-NF-002: 凭证类型不存在")
 
 	// Conflict errors (CRD-CONF-xxx)
-	ErrCredentialReferenced = errors.New("CRD-CONF-001: 凭证被其他资源引用，无法删除")
-	ErrCredentialNameExists = errors.New("CRD-CONF-002: 凭证名称已存在")
+	ErrCredentialReferenced   = errors.New("CRD-CONF-001: 凭证被其他资源引用，无法删除")
+	ErrCredentialNameExists   = errors.New("CRD-CONF-002: 凭证名称已存在")
+	ErrCredentialActiveExists = errors.New("CRD-CONF-003: 该空间已存在同类型的有效凭证")
 
 	// Permission errors (CRD-PERM-xxx)
 	ErrNoPermission          = errors.New("CRD-PERM-001: 无权限管理凭证")
@@ -38,10 +42,10 @@ func ErrorCode(err error) string {
 	if err == nil {
 		return ""
 	}
-	// Extract code from error message (format: "XXX-XXX-XXX: message")
+	// Format: "CRD-XXX-NNN: message"（分类段长度可变，如 CRD-NF-001、CRD-CONF-003）
 	msg := err.Error()
-	if len(msg) >= 11 && msg[3] == '-' && msg[7] == '-' {
-		return msg[:11]
+	if before, _, ok := strings.Cut(msg, ": "); ok && strings.HasPrefix(before, "CRD-") {
+		return before
 	}
 	return "CRD-INT-001"
 }

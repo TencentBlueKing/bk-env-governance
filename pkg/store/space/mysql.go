@@ -198,7 +198,14 @@ func (s *mysqlStore) ListByOwner(ctx context.Context, owner string, opts *ListOp
 
 // DeleteBySpaceID soft-deletes a space by business ID (space-{uuid}).
 func (s *mysqlStore) DeleteBySpaceID(ctx context.Context, spaceID string) error {
-	return s.db.WithContext(ctx).Where("space_id = ?", spaceID).Delete(&model.Space{}).Error
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, record := range []any{&model.ConfigSetVersion{}, &model.ConfigSet{}, &model.Space{}} {
+			if err := tx.Where("space_id = ?", spaceID).Delete(record).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // UpdateStatusBySpaceID updates the status of a space by business ID.

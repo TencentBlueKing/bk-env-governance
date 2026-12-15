@@ -21,9 +21,8 @@
       <div
         v-for="item in items"
         :key="item.id"
-        class="flex items-center gap-2 h-10 pl-10 pr-4 cursor-grab text-xs text-content hover:bg-bg"
-        draggable="true"
-        @dragstart="handleDragStart(item, $event)"
+        class="category-item flex items-center gap-2 h-10 pl-10 pr-4 cursor-grab text-xs text-content hover:bg-bg"
+        @mousedown.left="handleDragStart(item, $event)"
       >
         <div class="item-icon size-5 inline-flex-center text-primary">
           <component :is="getIcon(item)" />

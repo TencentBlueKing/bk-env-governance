@@ -3,10 +3,224 @@
 
 openapi: 3.0.3
 info:
-    title: EnvironmentService API
-    description: EnvironmentService 环境服务
+    title: ""
     version: 0.0.1
 paths:
+    /api/v1/spaces/{spaceId}/bcs-projects:
+        get:
+            tags:
+                - EnvironmentService
+            description: 列出空间已关联的 BCS 容器项目（供创建环境时引用）
+            operationId: EnvironmentService_ListBcsProjects
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListBcsProjectsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/configsets:
+        get:
+            tags:
+                - ConfigSetService
+            description: 分页查询配置集列表（不含正文）
+            operationId: ConfigSetService_ListConfigSets
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListConfigSetsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - ConfigSetService
+            description: 创建配置集（写入第 1 版）
+            operationId: ConfigSetService_CreateConfigSet
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateConfigSetRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CreateConfigSetResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/configsets/{name}:
+        get:
+            tags:
+                - ConfigSetService
+            description: 查询配置集：元数据与当前文件快照
+            operationId: ConfigSetService_GetConfigSet
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: name
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GetConfigSetResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - ConfigSetService
+            description: 更新配置集：校验期望版本号；文件有变化时新增版本，只改展示名或描述时只更新主表
+            operationId: ConfigSetService_UpdateConfigSet
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: name
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateConfigSetRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateConfigSetResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - ConfigSetService
+            description: 删除配置集：存在引用时拒绝，无引用时硬删除
+            operationId: ConfigSetService_DeleteConfigSet
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: name
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/configsets/{name}/references:
+        get:
+            tags:
+                - ConfigSetService
+            description: 查询引用该配置集的组件（按环境 / 组件去重）
+            operationId: ConfigSetService_ListConfigSetReferences
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: name
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListConfigSetReferencesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/spaces/{spaceId}/environment-templates:
         get:
             tags:
@@ -371,6 +585,37 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/environments/apply:
+        post:
+            tags:
+                - EnvironmentService
+            description: 声明式应用环境期望状态
+            operationId: EnvironmentService_ApplyEnvironment
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ApplyEnvironmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ApplyEnvironmentResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/spaces/{spaceId}/environments/clone:
         post:
             tags:
@@ -427,37 +672,6 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/CreateEnvironmentResponse'
-                default:
-                    description: Default error response
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Status'
-    /api/v1/spaces/{spaceId}/environments/import-yaml:
-        post:
-            tags:
-                - EnvironmentService
-            description: 从 YAML manifest 在目标空间创建新环境
-            operationId: EnvironmentService_ImportEnvironment
-            parameters:
-                - name: spaceId
-                  in: path
-                  required: true
-                  schema:
-                    type: string
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/ImportEnvironmentRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/ImportEnvironmentResponse'
                 default:
                     description: Default error response
                     content:
@@ -786,6 +1000,10 @@ paths:
                   required: true
                   schema:
                     type: string
+                - name: manifestVersion
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -1096,6 +1314,39 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/spaces/{spaceId}/lifecycle-hook-templates:
+        get:
+            tags:
+                - EnvironmentService
+            description: 列出可用的生命周期 Hook 模板（含 JSON Schema，按组件类型与触发点过滤）
+            operationId: EnvironmentService_ListLifecycleHookTemplates
+            parameters:
+                - name: spaceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: componentType
+                  in: query
+                  schema:
+                    type: string
+                - name: hookEvent
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ListLifecycleHookTemplatesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
 components:
     schemas:
         ActiveTask:
@@ -1106,6 +1357,99 @@ components:
                 taskType:
                     type: string
             description: 环境关联的活跃任务
+        ApplyEnvironmentDiff:
+            type: object
+            properties:
+                create:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ApplyEnvironmentDiffItem'
+                update:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ApplyEnvironmentDiffItem'
+                delete:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ApplyEnvironmentDiffItem'
+                unchanged:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ApplyEnvironmentDiffItem'
+        ApplyEnvironmentDiffItem:
+            type: object
+            properties:
+                name:
+                    type: string
+                pending:
+                    type: boolean
+                changedBlocks:
+                    type: array
+                    items:
+                        type: string
+        ApplyEnvironmentRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                yamlContent:
+                    type: string
+                dryRun:
+                    type: boolean
+                deploy:
+                    type: boolean
+            description: 声明式应用环境请求
+        ApplyEnvironmentResponse:
+            type: object
+            properties:
+                environmentId:
+                    type: string
+                environmentName:
+                    type: string
+                dryRun:
+                    type: boolean
+                environmentMetadataWillUpdate:
+                    type: boolean
+                diff:
+                    $ref: '#/components/schemas/ApplyEnvironmentDiff'
+                summary:
+                    $ref: '#/components/schemas/ApplyEnvironmentSummary'
+                deleteTaskId:
+                    type: string
+                taskId:
+                    type: string
+            description: 声明式应用环境响应
+        ApplyEnvironmentSummary:
+            type: object
+            properties:
+                create:
+                    type: integer
+                    format: int32
+                update:
+                    type: integer
+                    format: int32
+                delete:
+                    type: integer
+                    format: int32
+                unchanged:
+                    type: integer
+                    format: int32
+                environmentMetadataWillUpdate:
+                    type: boolean
+        BcsProject:
+            type: object
+            properties:
+                projectCode:
+                    type: string
+                projectName:
+                    type: string
+            description: 空间已关联的 BCS 容器项目
+        BcsProjectRef:
+            type: object
+            properties:
+                projectCode:
+                    type: string
+            description: 环境对空间已挂 BCS 容器项目的引用
         CanvasComponentSpec:
             type: object
             properties:
@@ -1131,6 +1475,12 @@ components:
                     type: string
                 instanceType:
                     type: string
+                hooks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ComponentHookSpec'
+                customAttributes:
+                    type: object
             description: 画布组件规格（用于提交）
         CanvasDependency:
             type: object
@@ -1225,6 +1575,22 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/ConfigDiffItem'
+                baseOp:
+                    type: string
+                subPlan:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SubResourceOperation'
+                planError:
+                    type: string
+                componentType:
+                    type: string
+                pendingChangeType:
+                    type: string
+                configSetChanges:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigSetFileVersionChange'
             description: 组件变更预览
         ComponentDependency:
             type: object
@@ -1238,6 +1604,33 @@ components:
                 required:
                     type: boolean
             description: 组件依赖定义
+        ComponentHookSpec:
+            type: object
+            properties:
+                name:
+                    type: string
+                hookEvent:
+                    type: string
+                orderIndex:
+                    type: integer
+                    format: int32
+                templateRef:
+                    type: string
+                templateVersion:
+                    type: string
+                displayName:
+                    type: string
+                inputConfig:
+                    type: object
+                required:
+                    type: boolean
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+                retryCount:
+                    type: integer
+                    format: int32
+            description: 生命周期 Hook 配置（内嵌在组件配置中）
         ComponentPendingChange:
             type: object
             properties:
@@ -1277,6 +1670,135 @@ components:
                 changeType:
                     type: string
             description: 配置差异项
+        ConfigSet:
+            type: object
+            properties:
+                configSetId:
+                    type: string
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                latestVersion:
+                    type: integer
+                    format: int32
+                version:
+                    type: integer
+                    format: int32
+                files:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigSetFile'
+                fileCount:
+                    type: integer
+                    format: int32
+                totalBytes:
+                    type: integer
+                    format: int32
+                memo:
+                    type: string
+                referenceCount:
+                    type: integer
+                    format: int32
+                createdBy:
+                    type: string
+                updatedBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+                versionCreatedBy:
+                    type: string
+                versionCreatedAt:
+                    type: string
+                    format: date-time
+            description: 配置集
+        ConfigSetFile:
+            type: object
+            properties:
+                name:
+                    type: string
+                content:
+                    type: string
+                sha256:
+                    type: string
+                description:
+                    type: string
+                size:
+                    type: integer
+                    format: int32
+                group:
+                    type: string
+            description: 配置集文件
+        ConfigSetFileChange:
+            type: object
+            properties:
+                op:
+                    type: string
+                name:
+                    type: string
+                fromSha256:
+                    type: string
+                toSha256:
+                    type: string
+            description: 配置集文件变化
+        ConfigSetFileVersionChange:
+            type: object
+            properties:
+                configSet:
+                    type: string
+                file:
+                    type: string
+                fromVersion:
+                    type: integer
+                    format: int32
+                toVersion:
+                    type: integer
+                    format: int32
+            description: 发布预览中的配置集文件版本变化
+        ConfigSetReference:
+            type: object
+            properties:
+                environmentId:
+                    type: string
+                environmentName:
+                    type: string
+                componentId:
+                    type: string
+                componentName:
+                    type: string
+            description: 配置集引用方
+        CreateConfigSetRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                displayName:
+                    type: string
+                description:
+                    type: string
+                files:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigSetFile'
+                memo:
+                    type: string
+            description: 创建配置集请求
+        CreateConfigSetResponse:
+            type: object
+            properties:
+                configSet:
+                    $ref: '#/components/schemas/ConfigSet'
+            description: 创建配置集响应
         CreateEnvironmentFromTemplateRequest:
             type: object
             properties:
@@ -1308,6 +1830,14 @@ components:
                         type: string
                 autoDeploy:
                     type: boolean
+                dryRun:
+                    type: boolean
+                deploy:
+                    type: boolean
+                bcsProject:
+                    $ref: '#/components/schemas/BcsProjectRef'
+                numbering:
+                    $ref: '#/components/schemas/EnvironmentNumberingSpec'
             description: 基于模板创建环境请求
         CreateEnvironmentRequest:
             type: object
@@ -1326,6 +1856,10 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                bcsProject:
+                    $ref: '#/components/schemas/BcsProjectRef'
+                numbering:
+                    $ref: '#/components/schemas/EnvironmentNumberingSpec'
             description: 创建环境请求
         CreateEnvironmentResponse:
             type: object
@@ -1333,6 +1867,18 @@ components:
                 environment:
                     $ref: '#/components/schemas/Environment'
                 taskId:
+                    type: string
+                dryRun:
+                    type: boolean
+                renderedYaml:
+                    type: string
+                diff:
+                    $ref: '#/components/schemas/ApplyEnvironmentDiff'
+                summary:
+                    $ref: '#/components/schemas/ApplyEnvironmentSummary'
+                deployError:
+                    type: string
+                deleteTaskId:
                     type: string
             description: 创建环境响应
         DeployEnvironmentRequest:
@@ -1358,6 +1904,11 @@ components:
                     type: boolean
                 force:
                     type: boolean
+                orderedSteps:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OrderedDeployStep'
+                    description: 方式3：按给定顺序执行部署和组件自定义动作
             description: 部署环境请求
         DeployEnvironmentResponse:
             type: object
@@ -1401,12 +1952,29 @@ components:
                     type: boolean
                 keepData:
                     type: boolean
-            description: 销毁环境请求
+                dryRun:
+                    type: boolean
+            description: 销毁环境请求（完整拆除：先删环境内组件，成功后再删环境）
         DestroyEnvironmentResponse:
             type: object
             properties:
                 taskId:
                     type: string
+                deleted:
+                    type: boolean
+                dryRun:
+                    type: boolean
+                environmentId:
+                    type: string
+                environmentName:
+                    type: string
+                componentNames:
+                    type: array
+                    items:
+                        type: string
+                componentCount:
+                    type: integer
+                    format: int32
             description: 销毁环境响应
         DiscardConfigDraftRequest:
             type: object
@@ -1486,6 +2054,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/ActiveTask'
+                bcsProjectCode:
+                    type: string
+                numbering:
+                    $ref: '#/components/schemas/EnvironmentNumbering'
             description: 环境
         EnvironmentComponent:
             type: object
@@ -1577,6 +2149,30 @@ components:
                     type: integer
                     format: int32
             description: 环境元数据
+        EnvironmentNumbering:
+            type: object
+            properties:
+                status:
+                    type: string
+                requestedCount:
+                    type: integer
+                    format: int32
+                number:
+                    type: integer
+                    format: int32
+                numbers:
+                    type: array
+                    items:
+                        type: integer
+                        format: int32
+            description: 环境编号状态与分配结果
+        EnvironmentNumberingSpec:
+            type: object
+            properties:
+                count:
+                    type: integer
+                    format: int32
+            description: 环境编号申请声明，供创建环境时指定需要分配的连续编号数量
         EnvironmentStatistics:
             type: object
             properties:
@@ -1647,6 +2243,13 @@ components:
                 updatedAt:
                     type: string
                     format: date-time
+                manifestYaml:
+                    type: string
+                componentCount:
+                    type: integer
+                    format: int32
+                updatedBy:
+                    type: string
             description: 环境模板
         EnvironmentTopology:
             type: object
@@ -1672,6 +2275,12 @@ components:
                 yamlContent:
                     type: string
             description: 导出环境为 YAML 响应
+        GetConfigSetResponse:
+            type: object
+            properties:
+                configSet:
+                    $ref: '#/components/schemas/ConfigSet'
+            description: 查询配置集响应
         GetEnvironmentResponse:
             type: object
             properties:
@@ -1741,24 +2350,64 @@ components:
                     description: The type of the serialized message.
             additionalProperties: true
             description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
-        ImportEnvironmentRequest:
+        LifecycleHookTemplateItem:
             type: object
             properties:
-                spaceId:
-                    type: string
-                yamlContent:
-                    type: string
                 name:
                     type: string
                 displayName:
                     type: string
-            description: 从 YAML 导入创建环境请求
-        ImportEnvironmentResponse:
+                componentType:
+                    type: string
+                supportedEvents:
+                    type: array
+                    items:
+                        type: string
+                implementation:
+                    type: string
+                inputSchema:
+                    type: object
+                defaultBindings:
+                    type: object
+                allowUserEditFields:
+                    type: array
+                    items:
+                        type: string
+                version:
+                    type: string
+            description: 单个 Hook 模板定义（供前端渲染）
+        ListBcsProjectsResponse:
             type: object
             properties:
-                environment:
-                    $ref: '#/components/schemas/Environment'
-            description: 从 YAML 导入创建环境响应
+                projects:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BcsProject'
+            description: 列出空间已挂 BCS 容器项目响应
+        ListConfigSetReferencesResponse:
+            type: object
+            properties:
+                references:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigSetReference'
+            description: 查询配置集引用响应
+        ListConfigSetsResponse:
+            type: object
+            properties:
+                configSets:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigSet'
+                total:
+                    type: string
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 配置集列表响应
         ListEnvironmentComponentsResponse:
             type: object
             properties:
@@ -1787,6 +2436,14 @@ components:
                     type: integer
                     format: int32
             description: 查询环境列表响应
+        ListLifecycleHookTemplatesResponse:
+            type: object
+            properties:
+                templates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/LifecycleHookTemplateItem'
+            description: 列出生命周期 Hook 模板响应
         ListTemplatesResponse:
             type: object
             properties:
@@ -1804,6 +2461,29 @@ components:
                     type: integer
                     format: int32
             description: 查询模板列表响应
+        OrderedDeployOptions:
+            type: object
+            properties:
+                expectedAction:
+                    type: string
+                expectedSpecVersion:
+                    type: string
+            description: 有序步骤的组件部署选项
+        OrderedDeployStep:
+            type: object
+            properties:
+                componentId:
+                    type: string
+                operation:
+                    type: string
+                actionParams:
+                    type: object
+                deploy:
+                    $ref: '#/components/schemas/OrderedDeployOptions'
+                timeoutSeconds:
+                    type: integer
+                    format: int32
+            description: 有序部署步骤
         PreviewDeployRequest:
             type: object
             properties:
@@ -1831,6 +2511,8 @@ components:
                     type: array
                     items:
                         type: string
+                numbering:
+                    $ref: '#/components/schemas/EnvironmentNumbering'
             description: 预览部署响应
         RegisterTemplateRequest:
             type: object
@@ -1867,6 +2549,10 @@ components:
                         type: string
                 metadata:
                     $ref: '#/components/schemas/TemplateMetadata'
+                manifestYaml:
+                    type: string
+                enabled:
+                    type: boolean
             description: 注册模板请求
         RegisterTemplateResponse:
             type: object
@@ -1962,6 +2648,10 @@ components:
                     type: array
                     items:
                         type: string
+                extractVariables:
+                    type: boolean
+                dryRun:
+                    type: boolean
             description: 将环境保存为模板请求
         SaveEnvironmentAsTemplateResponse:
             type: object
@@ -2017,6 +2707,22 @@ components:
                 environment:
                     $ref: '#/components/schemas/Environment'
             description: 停止环境响应
+        SubResourceOperation:
+            type: object
+            properties:
+                op:
+                    type: string
+                subType:
+                    type: string
+                slotKey:
+                    type: string
+                parentType:
+                    type: string
+                parentKey:
+                    type: string
+                policyKey:
+                    type: string
+            description: 子资源逐项操作
         SyncEnvironmentStatusResponse:
             type: object
             properties:
@@ -2116,6 +2822,39 @@ components:
                     type: integer
                     format: int32
             description: 拓扑节点
+        UpdateConfigSetRequest:
+            type: object
+            properties:
+                spaceId:
+                    type: string
+                name:
+                    type: string
+                expectedVersion:
+                    type: integer
+                    format: int32
+                displayName:
+                    type: string
+                description:
+                    type: string
+                files:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigSetFile'
+                memo:
+                    type: string
+            description: 更新配置集请求
+        UpdateConfigSetResponse:
+            type: object
+            properties:
+                configSet:
+                    $ref: '#/components/schemas/ConfigSet'
+                versionCreated:
+                    type: boolean
+                changes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ConfigSetFileChange'
+            description: 更新配置集响应
         UpdateEnvironmentRequest:
             type: object
             properties:
@@ -2177,6 +2916,16 @@ components:
                         type: string
                 metadata:
                     $ref: '#/components/schemas/TemplateMetadata'
+                manifestYaml:
+                    type: string
+                version:
+                    type: string
+                name:
+                    type: string
+                enabled:
+                    type: boolean
+                replaceVariables:
+                    type: boolean
             description: 更新模板请求
         UpdateTemplateResponse:
             type: object
@@ -2185,4 +2934,9 @@ components:
                     $ref: '#/components/schemas/EnvironmentTemplate'
             description: 更新模板响应
 tags:
+    - name: ConfigSetService
+      description: |-
+        ConfigSetService 配置集服务：空间级、按版本记录的一组具名文本文件，
+         组件配置字符串字段通过 {{ configSetFile "<配置集名>/<文件名>" }} 整体引用文件正文。
     - name: EnvironmentService
+      description: EnvironmentService 环境服务

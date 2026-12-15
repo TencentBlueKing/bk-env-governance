@@ -71,7 +71,8 @@ service ComponentService {
 
   // ==================== 组件实例管理 ====================
 
-  // 创建组件实例
+  // 创建组件实例。
+  // 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
   rpc CreateInstance(CreateInstanceRequest) returns (CreateInstanceResponse) {
     option (google.api.http) = {
       post: "/api/v1/spaces/{spaceId}/environments/{environmentId}/components"
@@ -87,6 +88,14 @@ service ComponentService {
     };
   }
 
+  // 放弃组件草稿：草稿配置恢复为当前生效配置
+  rpc DiscardDraft(DiscardDraftRequest) returns (DiscardDraftResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/components/{componentId}/discard-draft"
+      body: "*"
+    };
+  }
+
   // 获取组件实例详情
   rpc GetInstance(GetInstanceRequest) returns (GetInstanceResponse) {
     option (google.api.http) = {
@@ -94,7 +103,8 @@ service ComponentService {
     };
   }
 
-  // 查询组件实例列表
+  // 查询组件实例列表。
+  // 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
   rpc ListInstances(ListInstancesRequest) returns (ListInstancesResponse) {
     option (google.api.http) = {
       get: "/api/v1/spaces/{spaceId}/environments/{environmentId}/components"
@@ -179,38 +189,107 @@ service ComponentService {
     };
   }
 
-  // ==================== 共享组件管理 ====================
+  // 创建沙箱实例 WebConsole 临时会话（仅服务端校验归属与权限并申请短效链接）
+  rpc CreateConsoleSession(CreateConsoleSessionRequest)
+      returns (CreateConsoleSessionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/components/{componentId}/console-sessions"
+      body: "*"
+    };
+  }
 
-  // 创建共享组件
+  // ==================== 空间级组件管理 ====================
+
+  // 创建空间级组件（支持共享）。
+  // 创建 space-scoped 组件时优先使用本接口，而非 CreateInstance。
+  rpc CreateSpaceScopedComponent(CreateSpaceScopedComponentRequest)
+      returns (CreateSpaceScopedComponentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/space-scoped-components"
+      body: "*"
+    };
+  }
+
+  // 获取空间级组件详情
+  rpc GetSpaceScopedComponent(GetSpaceScopedComponentRequest)
+      returns (GetSpaceScopedComponentResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/space-scoped-components/{componentId}"
+    };
+  }
+
+  // 更新空间级组件
+  rpc UpdateSpaceScopedComponent(UpdateSpaceScopedComponentRequest)
+      returns (UpdateSpaceScopedComponentResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/spaces/{spaceId}/space-scoped-components/{componentId}"
+      body: "*"
+    };
+  }
+
+  // 删除空间级组件
+  rpc DeleteSpaceScopedComponent(DeleteSpaceScopedComponentRequest)
+      returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/api/v1/spaces/{spaceId}/space-scoped-components/{componentId}"
+    };
+  }
+
+  // 查询空间级组件列表。
+  // 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+  rpc ListSpaceScopedComponents(ListSpaceScopedComponentsRequest)
+      returns (ListSpaceScopedComponentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/spaces/{spaceId}/space-scoped-components"
+    };
+  }
+
+  // 部署空间级组件：创建并启动单组件 Task，驱动组件产出真实状态与 OutputValues。
+  // 空间级组件没有归属环境，无法被 DeployEnvironment 编排，本接口是其专属部署入口。
+  rpc DeploySpaceScopedComponent(DeploySpaceScopedComponentRequest)
+      returns (DeploySpaceScopedComponentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/spaces/{spaceId}/space-scoped-components/{componentId}/deploy"
+      body: "*"
+    };
+  }
+
+  // ==================== 共享组件管理（已弃用） ====================
+
+  // Deprecated: 请迁移至 SpaceScoped* 系列接口
   rpc CreateSharedInstance(CreateSharedInstanceRequest)
       returns (CreateSharedInstanceResponse) {
+    option deprecated = true;
     option (google.api.http) = {
       post: "/api/v1/spaces/{spaceId}/shared-components"
       body: "*"
     };
   }
 
-  // 引用共享组件
+  // Deprecated: 请迁移至 SpaceScoped* 系列接口
   rpc ReferenceSharedInstance(ReferenceSharedInstanceRequest)
       returns (google.protobuf.Empty) {
+    option deprecated = true;
     option (google.api.http) = {
       post: "/api/v1/shared-components/{componentId}/references"
       body: "*"
     };
   }
 
-  // 取消引用共享组件
+  // Deprecated: 请迁移至 SpaceScoped* 系列接口
   rpc UnreferenceSharedInstance(UnreferenceSharedInstanceRequest)
       returns (google.protobuf.Empty) {
+    option deprecated = true;
     option (google.api.http) = {
       delete:
           "/api/v1/shared-components/{componentId}/references/{environmentId}"
     };
   }
 
-  // 查询共享组件列表
+  // Deprecated: 请迁移至 SpaceScoped* 系列接口
   rpc ListSharedInstances(ListSharedInstancesRequest)
       returns (ListSharedInstancesResponse) {
+    option deprecated = true;
     option (google.api.http) = {
       get: "/api/v1/spaces/{spaceId}/shared-components"
     };
@@ -259,6 +338,9 @@ service ComponentService {
       get: "/api/v1/spaces/{spaceId}/derivable-components"
     };
   }
+
+  // 供网关校验文件操作权限和实例归属。
+  rpc ResolveInstanceFileTarget(ResolveInstanceFileTargetRequest) returns (ResolveInstanceFileTargetResponse) {}
 }
 
 // ==================== 数据结构定义 ====================
@@ -289,6 +371,10 @@ message ComponentTemplate {
   repeated string componentTypeDependencies = 26;    // 组件类型依赖约束
   // 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
   map<string, InstanceTypeDefinition> instanceTypes = 28;
+  string layer = 29;                                    // 模板层级：resource/component/application（空表示未声明）
+  repeated SubResourceTypeDefinition subResourceTypes = 30;  // 子资源类型声明（未声明表示不支持子资源）
+  repeated PolicyContractDefinition policyContracts = 31;    // 策略契约声明（未声明表示不支持策略）
+  ApplicationDefinition application = 32;                    // 应用定义（仅 layer=application）
 }
 
 // 实例类型定义（新）
@@ -296,6 +382,43 @@ message InstanceTypeDefinition {
   string title = 1;
   string description = 2;
   InstanceLifecycle lifecycle = 3;
+  // 基础配置结构（创建与更新共用），字段支持 x-update / x-key / x-secret / x-ref 注解
+  google.protobuf.Struct specSchema = 4;
+}
+
+// 子资源类型定义：子资源归父组件管理，不作为环境 DAG 节点
+message SubResourceTypeDefinition {
+  string name = 1;                          // 子资源类型，如 listener/rule/target_group/rs/account
+  string title = 2;                         // 显示名称
+  repeated string parentTypes = 3;          // 允许的上级子资源类型（空表示直接挂在父组件下）
+  google.protobuf.Struct specSchema = 4;    // 子资源配置结构，字段注解同 InstanceTypeDefinition.specSchema
+}
+
+// 应用定义：layer=application 的模板声明部署载体、运行端点与有序发布步骤
+message ApplicationDefinition {
+  string flow = 1;                                  // 发布流程类型，如 helm / binary
+  repeated string carrierTypes = 2;                 // 允许作为部署载体（carrier.type）的组件类型
+  string endpointKind = 3;                          // 运行端点类型：services（微服务）/ instances（二进制）
+  repeated ReleaseStepDefinition releaseSteps = 4;  // 有序发布步骤（为空表示由生命周期操作一次完成）
+  bool dynamicReleaseSteps = 5;                     // 发布步骤由实例配置动态展开（与 releaseSteps 互斥）
+}
+
+// 发布步骤定义
+message ReleaseStepDefinition {
+  string name = 1;            // 步骤名，如 render / helm_release / helm_wait
+  string title = 2;           // 显示名称
+  int32 timeoutSeconds = 3;   // 步骤超时（秒，0 表示使用默认值）
+}
+
+// 策略契约定义：声明 policies 下一个策略列表的结构、唯一键与展开关系
+message PolicyContractDefinition {
+  string field = 1;                          // policies 下的列表字段名，如 listeners/rules/accounts
+  string title = 2;                          // 显示名称
+  google.protobuf.Struct itemSchema = 3;     // 列表条目结构
+  repeated string uniqueBy = 4;              // 唯一键字段，同一列表内组合值不可重复
+  string keyFormat = 5;                      // 条目 key 格式，如 account/{name}
+  repeated string subResourceTypes = 6;      // 该策略展开的子资源类型
+  google.protobuf.Struct outputSchema = 7;   // 条目输出字段结构（无输出可为空）
 }
 
 // 实例生命周期定义（新）
@@ -305,6 +428,7 @@ message InstanceLifecycle {
   ActionDefinitionV2 delete = 3;
   ActionDefinitionV2 get = 4;
   ActionDefinitionV2 healthCheck = 5;
+  repeated CustomAction customActions = 6;  // 自定义动作（如 Tcaplus 清档、重建），经 ExecuteAction 触发
 }
 
 // 操作定义V2（新，带 input/output schema）
@@ -343,15 +467,30 @@ message CustomAction {
   google.protobuf.Struct outputSchema = 4;  // 输出Schema
   bool requiresApproval = 5;                // 是否需要审批
   repeated string applicableStatus = 6;     // 适用的组件状态
+  int32 timeoutSeconds = 7;                 // 动作执行超时（秒），含异步轮询；0 表示使用默认值
 }
 
 // 组件实例
+// ComponentHookSpec 定义组件生命周期 Hook。
+message ComponentHookSpec {
+  string name = 1;                               // Hook 稳定名称
+  string hookEvent = 2;                          // beforeCreate / afterCreate / beforeUpdate / afterUpdate / beforeDelete / afterDelete
+  int32 orderIndex = 3;                          // 同触发点内顺序
+  string templateRef = 4;                        // Hook 模板引用
+  string templateVersion = 5;                    // Hook 模板版本
+  string displayName = 6;                        // 显示名称
+  google.protobuf.Struct inputConfig = 7;        // Hook 输入配置
+  bool required = 8;                              // 是否必需
+  int32 timeoutSeconds = 9;                      // 超时时间
+  int32 retryCount = 10;                         // 重试次数
+}
+
 message ComponentInstance {
   string id = 1;                // 实例ID
   string componentId = 2;      // 组件业务ID
   string spaceId = 3;          // 空间ID
   string environmentId = 4;    // 环境ID（空表示共享组件）
-  string componentRef = 5;     // 组件引用别名，用于环境内变量引用
+  string componentRef = 5;     // [已废弃] 实例级字段，变量引用请使用 name；响应恒为空
   string templateId = 6;       // 模板ID
   string templateVersion = 7;  // 模板版本
   string name = 8;              // 实例名称
@@ -385,6 +524,11 @@ message ComponentInstance {
   google.protobuf.Timestamp lastEditedAt = 33;        // 最后编辑时间
   string lastEditedBy = 34;                           // 最后编辑人
   string statusMessage = 35;                           // 状态描述（失败时记录错误原因，成功时清空）
+  repeated ComponentHookSpec hooks = 36;              // 有效草稿中的生命周期 Hook
+  int32 hookCount = 37;                                // 有效草稿 Hook 数量
+  google.protobuf.Struct customAttributes = 38;        // 自定义属性（与 input 正交的平台侧元数据；字段缺失=不改，空对象=清空，非空=全量替换）
+  google.protobuf.Struct policies = 39;                // 有效草稿中的策略（与 inputConfig 同级，按模板 policyContracts 声明）
+  int64 specVersion = 40;                              // 草稿乐观锁版本号，每次保存或放弃草稿加一
 }
 
 // 派生信息
@@ -430,6 +574,11 @@ message RegisterTemplateRequest {
   repeated string componentTypeDependencies = 15;  // 组件类型依赖约束（可选）
   // 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
   map<string, InstanceTypeDefinition> instanceTypes = 16;
+  string layer = 17;                                         // 模板层级（可选）：resource/component/application
+  repeated SubResourceTypeDefinition subResourceTypes = 18;  // 子资源类型声明（可选）
+  repeated PolicyContractDefinition policyContracts = 19;    // 策略契约声明（可选）
+  ApplicationDefinition application = 20;                    // 应用定义（仅 layer=application，可选）
+  string status = 21;                                        // 模板状态（published/deprecated）；空值默认 published
 }
 
 // 注册模板响应
@@ -450,6 +599,10 @@ message UpdateTemplateRequest {
   // 实例类型定义（新），key为instance_type名称（如managed/imported/derived）
   map<string, InstanceTypeDefinition> instanceTypes = 9;
   string category = 10;                      // 分类（可选，如 infrastructure/middleware/application）
+  string layer = 11;                                         // 模板层级（可选，空表示不修改）
+  repeated SubResourceTypeDefinition subResourceTypes = 12;  // 子资源类型声明（可选，空表示不修改）
+  repeated PolicyContractDefinition policyContracts = 13;    // 策略契约声明（可选，空表示不修改）
+  ApplicationDefinition application = 14;                    // 应用定义（可选，空表示不修改）
 }
 
 // 更新模板响应
@@ -509,17 +662,21 @@ message DeleteTemplateRequest {
 
 // ==================== 实例管理请求/响应 ====================
 
-// 创建实例请求
+// 创建实例请求。
+// 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
 message CreateInstanceRequest {
   string spaceId = 1;        // 空间ID（必填）
   string environmentId = 2;  // 环境ID（可选，不填表示创建共享组件）
   string templateId = 3;                         // 模板ID（必填）
   string name = 4;                                // 实例名称（必填）
-  string componentRef = 5;                       // 组件引用别名（可选，用于环境内变量引用）
+  string componentRef = 5;                       // [已废弃] 实例级字段，请使用 name；传入忽略
   string displayName = 6;                        // 显示名称（可选）
   string description = 7;                         // 描述（可选）
   google.protobuf.Struct inputConfig = 8;        // 输入配置（必填）
   repeated ComponentDependency dependencies = 9;  // 依赖列表（可选）
+  repeated ComponentHookSpec hooks = 10;          // 生命周期 Hook（可选）
+  google.protobuf.Struct customAttributes = 11;   // 自定义属性（与 input 正交的平台侧元数据；字段缺失=不改，空对象=清空，非空=全量替换）
+  google.protobuf.Struct policies = 12;           // 策略（可选，与 inputConfig 同级，按模板 policyContracts 声明）
 }
 
 // 创建实例响应
@@ -528,21 +685,47 @@ message CreateInstanceResponse {
   string taskId = 2;              // 关联的任务ID
 }
 
-// 更新实例请求
+// 更新实例请求。
+// 各字段的空值语义并不统一，勿从某一字段的行为推断其他字段：
+// displayName/description 空串=不改，无法置空（proto3 标量不区分省略与空串）；
+// inputConfig 缺失=不改，非缺失时按实例状态全量覆盖或按 Schema 合并，空对象不表示清空；
+// dependencies 省略与 [] 同形，均=不改，清空依赖须改用 EnvironmentService.SaveCanvas；
+// hooks 省略与 [] 同形，均=清空（与 dependencies 的取值相反）；
+// customAttributes 缺失=不改，空对象=清空，非空=全量替换；
+// policies 缺失=不改，空对象=清空全部策略，非空=全量替换；
+// specVersion 为 0 时不做乐观锁校验，非 0 时须与实例当前版本一致。
 message UpdateInstanceRequest {
   string componentId = 1;                        // 组件ID（必填）
-  string componentRef = 2;                       // 组件引用别名（可选，传入非空值则更新）
+  string componentRef = 2;                       // [已废弃] 实例级字段，请使用 name；传入忽略
   string displayName = 3;                        // 显示名称（可选）
   string description = 4;                         // 描述（可选）
   google.protobuf.Struct inputConfig = 5;        // 输入配置（可选）
   repeated ComponentDependency dependencies = 6;  // 依赖列表（可选）
-  bool autoGenerateComponentRef = 7;           // 是否自动生成 ComponentRef（可选，true 时忽略 component_ref 字段）
+  reserved 7;
+  reserved "autoGenerateComponentRef";
+  repeated ComponentHookSpec hooks = 8;          // 最终生命周期 Hook 集合
+  google.protobuf.Struct customAttributes = 9;   // 自定义属性（与 input 正交的平台侧元数据；字段缺失=不改，空对象=清空，非空=全量替换）
+  google.protobuf.Struct policies = 10;          // 策略（字段缺失=不改，空对象=清空，非空=全量替换）
+  int64 specVersion = 11;                        // 期望的草稿版本号（0 表示不校验）
+}
+
+// 放弃草稿请求
+message DiscardDraftRequest {
+  string componentId = 1;  // 组件ID（必填）
+  int64 specVersion = 2;   // 期望的草稿版本号（0 表示不校验）
+}
+
+// 放弃草稿响应
+message DiscardDraftResponse {
+  ComponentInstance instance = 1;  // 放弃草稿后的实例
 }
 
 // 更新实例响应
 message UpdateInstanceResponse {
   ComponentInstance instance = 1;  // 更新后的实例
   string taskId = 2;              // 关联的任务ID
+  reserved 3;
+  reserved "hookChanges";
 }
 
 // 获取实例请求
@@ -555,7 +738,8 @@ message GetInstanceResponse {
   ComponentInstance instance = 1;  // 实例信息
 }
 
-// 查询实例列表请求
+// 查询实例列表请求。
+// 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
 message ListInstancesRequest {
   string spaceId = 1;         // 空间ID（必填）
   string environmentId = 2;   // 环境ID（可选，不填表示查询所有）
@@ -566,7 +750,7 @@ message ListInstancesRequest {
   string status = 7;           // 状态过滤（可选）
   string healthStatus = 8;    // 健康状态过滤（可选）
   string instanceType = 9;    // 实例类型过滤（可选）
-  bool sharedOnly = 10;       // 仅查询共享组件（可选）
+  bool spaceScopedOnly = 10;  // 仅查询空间级组件（可选）；推荐改用 ListSpaceScopedComponents
   string keyword = 11;         // 关键词搜索（可选）
   int32 page = 12;             // 页码（默认1）
   int32 pageSize = 13;        // 每页数量（默认20）
@@ -597,6 +781,7 @@ message ImportInstanceRequest {
   string description = 6;                         // 描述（可选）
   google.protobuf.Struct externalInfo = 7;       // 额外的资源信息（必填）
   google.protobuf.Struct inputConfig = 8;        // 输入配置（可选）
+  google.protobuf.Struct customAttributes = 9;   // 自定义属性（与 input 正交的平台侧元数据；字段缺失=不改，空对象=清空，非空=全量替换）
 }
 
 // 导入实例响应
@@ -673,7 +858,8 @@ message GetOutputValuesResponse {
 message ExecuteActionRequest {
   string componentId = 1;                  // 组件ID（必填）
   string actionName = 2;                   // Action名称（必填）
-  google.protobuf.Struct inputParams = 3;  // 输入参数（必填）
+  google.protobuf.Struct inputParams = 3;  // 输入参数（按动作模板 inputSchema 校验；无 schema 时须为空）
+  string spaceId = 4;                      // 空间ID（必填），用于 component:operate 鉴权与组件归属校验
 }
 
 // 执行扩展操作响应
@@ -688,6 +874,7 @@ message ExecuteActionResponse {
 // 查询可用操作请求
 message ListAvailableActionsRequest {
   string componentId = 1;  // 组件ID（必填）
+  string spaceId = 2;      // 空间ID（可选，传入时按空间鉴权并校验组件归属）
 }
 
 // 查询可用操作响应
@@ -695,7 +882,100 @@ message ListAvailableActionsResponse {
   repeated CustomAction actions = 1;  // 可用操作列表
 }
 
-// ==================== 共享组件管理请求/响应 ====================
+// ==================== 空间级组件管理请求/响应 ====================
+
+// 创建空间级组件请求。
+// 创建 space-scoped 组件（支持共享）时优先使用本接口，而非 CreateInstance。
+message CreateSpaceScopedComponentRequest {
+  string spaceId = 1;                      // 空间ID（必填）
+  string templateId = 2;                   // 模板ID（必填）
+  string name = 3;                         // 实例名称（必填）
+  string displayName = 4;                  // 显示名称（可选）
+  string description = 5;                  // 描述（可选）
+  google.protobuf.Struct inputConfig = 6;  // 输入配置（必填）
+  repeated ComponentHookSpec hooks = 7;    // 生命周期 Hook（可选）
+  google.protobuf.Struct policies = 8;          // 策略（可选，按模板 policyContracts 声明；禁止引用环境内组件）
+  google.protobuf.Struct customAttributes = 9;  // 自定义属性（可选，语义同 CreateInstanceRequest.customAttributes）
+}
+
+// 创建空间级组件响应
+message CreateSpaceScopedComponentResponse {
+  ComponentInstance instance = 1;  // 创建的空间级组件
+  string taskId = 2;               // 关联的任务ID
+}
+
+// 获取空间级组件请求
+message GetSpaceScopedComponentRequest {
+  string spaceId = 1;      // 空间ID（必填）
+  string componentId = 2;  // 组件ID（必填）
+}
+
+// 获取空间级组件响应
+message GetSpaceScopedComponentResponse {
+  ComponentInstance instance = 1;  // 空间级组件信息
+}
+
+// 更新空间级组件请求
+message UpdateSpaceScopedComponentRequest {
+  string spaceId = 1;                      // 空间ID（必填）
+  string componentId = 2;                  // 组件ID（必填）
+  string displayName = 3;                  // 显示名称（可选）
+  string description = 4;                  // 描述（可选）
+  google.protobuf.Struct inputConfig = 5;  // 输入配置（可选）
+  repeated ComponentHookSpec hooks = 6;    // 最终生命周期 Hook 集合
+  google.protobuf.Struct policies = 7;          // 策略（字段缺失=不改，空对象=清空，非空=全量替换；禁止引用环境内组件）
+  google.protobuf.Struct customAttributes = 8;  // 自定义属性（字段缺失=不改，空对象=清空，非空=全量替换）
+  int64 specVersion = 9;                        // 期望的草稿版本号（0 表示不校验）
+}
+
+// 更新空间级组件响应
+message UpdateSpaceScopedComponentResponse {
+  ComponentInstance instance = 1;  // 更新后的空间级组件
+  string taskId = 2;               // 关联的任务ID
+  reserved 3;
+  reserved "hookChanges";
+}
+
+// 删除空间级组件请求
+message DeleteSpaceScopedComponentRequest {
+  string spaceId = 1;      // 空间ID（必填）
+  string componentId = 2;  // 组件ID（必填）
+  bool force = 3;          // 是否强制删除（默认false）
+  bool skipCleanup = 4;    // 是否跳过清理动作（保留外部资源）
+}
+
+// 查询空间级组件列表请求。
+// 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+message ListSpaceScopedComponentsRequest {
+  string spaceId = 1;        // 空间ID（必填）
+  string componentType = 2;  // 组件类型过滤（可选）
+  string keyword = 3;        // 关键词搜索（可选）
+  int32 page = 4;            // 页码（默认1）
+  int32 pageSize = 5;        // 每页数量（默认20）
+  string status = 6;         // 状态过滤（可选）：creating/running/updating/stopped/failed/deleting/degraded
+}
+
+// 部署空间级组件请求
+message DeploySpaceScopedComponentRequest {
+  string spaceId = 1;      // 空间ID（必填）
+  string componentId = 2;  // 组件ID（必填）
+}
+
+// 部署空间级组件响应
+message DeploySpaceScopedComponentResponse {
+  ComponentInstance instance = 1;  // 空间级组件信息
+  string taskId = 2;               // 关联的任务ID
+}
+
+// 查询空间级组件列表响应
+message ListSpaceScopedComponentsResponse {
+  repeated ComponentInstance instances = 1;  // 空间级组件列表
+  int32 total = 2;                           // 总数
+  int32 page = 3;                            // 当前页码
+  int32 pageSize = 4;                        // 每页数量
+}
+
+// ==================== 共享组件管理请求/响应（已废弃） ====================
 
 // 创建共享组件请求
 message CreateSharedInstanceRequest {
@@ -810,4 +1090,37 @@ message ListDerivableComponentsResponse {
   int32 total = 2;                           // 总数
   int32 page = 3;                            // 当前页码
   int32 pageSize = 4;                       // 每页数量
+}
+
+message ResolveInstanceFileTargetRequest {
+  string spaceId = 1;
+  string environmentId = 2;
+  string componentId = 3;
+  string instanceId = 4;
+  string operation = 5;
+}
+
+message ResolveInstanceFileTargetResponse {
+  string spaceId = 1;
+  string environmentId = 2;
+  string componentId = 3;
+  string instanceName = 4;
+}
+
+// ==================== 沙箱 WebConsole 会话请求/响应 ====================
+
+// 创建沙箱实例 WebConsole 临时会话请求
+message CreateConsoleSessionRequest {
+  string spaceId = 1;        // 空间ID（必填，路径参数）
+  string componentId = 2;    // 组件ID（必填，路径参数）
+  string environmentId = 3;  // 环境业务ID（可选，用于额外校验组件与环境归属一致性）
+  string instanceName = 4;   // 沙箱实例名称（单实例组件可省略，多实例必填）
+}
+
+// 创建沙箱实例 WebConsole 临时会话响应
+message CreateConsoleSessionResponse {
+  string consoleUrl = 1;       // 临时交互终端地址（短效，仅用于浏览器新标签页打开）
+  int64 expiresInSeconds = 2;  // 临时链接换票有效期（秒）
+  string instanceName = 3;     // 实际命中的实例名称
+  string instanceIp = 4;       // 实际命中的实例 IP
 }

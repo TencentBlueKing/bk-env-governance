@@ -10,6 +10,8 @@ var (
 	ErrNameRequired  = errors.New("ENV-VAL-002: 环境名称不能为空")
 	ErrSpaceRequired = errors.New("ENV-VAL-003: 空间ID不能为空")
 	ErrInvalidID     = errors.New("ENV-VAL-004: 环境ID格式非法")
+	// ErrReferenceSourceInvalid 环境引用实例（instanceType: reference）绑定的空间级组件无效
+	ErrReferenceSourceInvalid = errors.New("ENV-VAL-005: 环境引用实例绑定的空间级组件无效")
 
 	// Not found errors (ENV-NF-xxx)
 	ErrEnvironmentNotFound = errors.New("ENV-NF-001: 环境不存在")
@@ -32,6 +34,11 @@ var (
 	ErrCanvasInvalidDependency = errors.New("ENV-CVS-003: 画布依赖无效")
 	ErrCanvasTemplateNotFound  = errors.New("ENV-CVS-004: 组件模板不存在")
 	ErrCanvasSaveFailed        = errors.New("ENV-CVS-005: 画布保存失败")
+
+	// Dependency errors (ENV-DEP-xxx)
+	// ENV-DEP-001 预留给「环境循环依赖」（历史设计稿口径），当前实现循环依赖归到 ENV-CVS-002，故此处从 003 起分配以避免歧义。
+	ErrDependencyDataCorrupted = errors.New("ENV-DEP-002: 依赖数据损坏")
+	ErrSpaceDependencyNotReady = errors.New("ENV-DEP-003: 依赖的空间级组件未就绪")
 
 	// State constraint errors (ENV-STATE-xxx)
 	ErrCannotUpdateArchived   = errors.New("ENV-STATE-001: 已归档环境不能更新")

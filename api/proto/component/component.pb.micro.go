@@ -46,13 +46,17 @@ type ComponentService interface {
 	SetTemplateStatus(ctx context.Context, in *SetTemplateStatusRequest, opts ...client.CallOption) (*emptypb.Empty, error)
 	// 删除模板
 	DeleteTemplate(ctx context.Context, in *DeleteTemplateRequest, opts ...client.CallOption) (*emptypb.Empty, error)
-	// 创建组件实例
+	// 创建组件实例。
+	// 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
 	CreateInstance(ctx context.Context, in *CreateInstanceRequest, opts ...client.CallOption) (*CreateInstanceResponse, error)
 	// 更新组件实例
 	UpdateInstance(ctx context.Context, in *UpdateInstanceRequest, opts ...client.CallOption) (*UpdateInstanceResponse, error)
+	// 放弃组件草稿：草稿配置恢复为当前生效配置
+	DiscardDraft(ctx context.Context, in *DiscardDraftRequest, opts ...client.CallOption) (*DiscardDraftResponse, error)
 	// 获取组件实例详情
 	GetInstance(ctx context.Context, in *GetInstanceRequest, opts ...client.CallOption) (*GetInstanceResponse, error)
-	// 查询组件实例列表
+	// 查询组件实例列表。
+	// 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
 	ListInstances(ctx context.Context, in *ListInstancesRequest, opts ...client.CallOption) (*ListInstancesResponse, error)
 	// 删除组件实例
 	DeleteInstance(ctx context.Context, in *DeleteInstanceRequest, opts ...client.CallOption) (*emptypb.Empty, error)
@@ -72,13 +76,30 @@ type ComponentService interface {
 	ExecuteAction(ctx context.Context, in *ExecuteActionRequest, opts ...client.CallOption) (*ExecuteActionResponse, error)
 	// 查询支持的扩展操作
 	ListAvailableActions(ctx context.Context, in *ListAvailableActionsRequest, opts ...client.CallOption) (*ListAvailableActionsResponse, error)
-	// 创建共享组件
+	// 创建沙箱实例 WebConsole 临时会话（仅服务端校验归属与权限并申请短效链接）
+	CreateConsoleSession(ctx context.Context, in *CreateConsoleSessionRequest, opts ...client.CallOption) (*CreateConsoleSessionResponse, error)
+	// 创建空间级组件（支持共享）。
+	// 创建 space-scoped 组件时优先使用本接口，而非 CreateInstance。
+	CreateSpaceScopedComponent(ctx context.Context, in *CreateSpaceScopedComponentRequest, opts ...client.CallOption) (*CreateSpaceScopedComponentResponse, error)
+	// 获取空间级组件详情
+	GetSpaceScopedComponent(ctx context.Context, in *GetSpaceScopedComponentRequest, opts ...client.CallOption) (*GetSpaceScopedComponentResponse, error)
+	// 更新空间级组件
+	UpdateSpaceScopedComponent(ctx context.Context, in *UpdateSpaceScopedComponentRequest, opts ...client.CallOption) (*UpdateSpaceScopedComponentResponse, error)
+	// 删除空间级组件
+	DeleteSpaceScopedComponent(ctx context.Context, in *DeleteSpaceScopedComponentRequest, opts ...client.CallOption) (*emptypb.Empty, error)
+	// 查询空间级组件列表。
+	// 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+	ListSpaceScopedComponents(ctx context.Context, in *ListSpaceScopedComponentsRequest, opts ...client.CallOption) (*ListSpaceScopedComponentsResponse, error)
+	// 部署空间级组件：创建并启动单组件 Task，驱动组件产出真实状态与 OutputValues。
+	// 空间级组件没有归属环境，无法被 DeployEnvironment 编排，本接口是其专属部署入口。
+	DeploySpaceScopedComponent(ctx context.Context, in *DeploySpaceScopedComponentRequest, opts ...client.CallOption) (*DeploySpaceScopedComponentResponse, error)
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	CreateSharedInstance(ctx context.Context, in *CreateSharedInstanceRequest, opts ...client.CallOption) (*CreateSharedInstanceResponse, error)
-	// 引用共享组件
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ReferenceSharedInstance(ctx context.Context, in *ReferenceSharedInstanceRequest, opts ...client.CallOption) (*emptypb.Empty, error)
-	// 取消引用共享组件
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	UnreferenceSharedInstance(ctx context.Context, in *UnreferenceSharedInstanceRequest, opts ...client.CallOption) (*emptypb.Empty, error)
-	// 查询共享组件列表
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ListSharedInstances(ctx context.Context, in *ListSharedInstancesRequest, opts ...client.CallOption) (*ListSharedInstancesResponse, error)
 	// 创建派生实例
 	CreateDerivedInstance(ctx context.Context, in *CreateDerivedInstanceRequest, opts ...client.CallOption) (*CreateDerivedInstanceResponse, error)
@@ -90,6 +111,8 @@ type ComponentService interface {
 	ListDerivedInstances(ctx context.Context, in *ListDerivedInstancesRequest, opts ...client.CallOption) (*ListDerivedInstancesResponse, error)
 	// 查询可派生的共享组件
 	ListDerivableComponents(ctx context.Context, in *ListDerivableComponentsRequest, opts ...client.CallOption) (*ListDerivableComponentsResponse, error)
+	// 供网关校验文件操作权限和实例归属。
+	ResolveInstanceFileTarget(ctx context.Context, in *ResolveInstanceFileTargetRequest, opts ...client.CallOption) (*ResolveInstanceFileTargetResponse, error)
 }
 
 type componentService struct {
@@ -187,6 +210,16 @@ func (c *componentService) CreateInstance(ctx context.Context, in *CreateInstanc
 func (c *componentService) UpdateInstance(ctx context.Context, in *UpdateInstanceRequest, opts ...client.CallOption) (*UpdateInstanceResponse, error) {
 	req := c.c.NewRequest(c.name, "ComponentService.UpdateInstance", in)
 	out := new(UpdateInstanceResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentService) DiscardDraft(ctx context.Context, in *DiscardDraftRequest, opts ...client.CallOption) (*DiscardDraftResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.DiscardDraft", in)
+	out := new(DiscardDraftResponse)
 	err := c.c.Call(ctx, req, out, opts...)
 	if err != nil {
 		return nil, err
@@ -304,6 +337,76 @@ func (c *componentService) ListAvailableActions(ctx context.Context, in *ListAva
 	return out, nil
 }
 
+func (c *componentService) CreateConsoleSession(ctx context.Context, in *CreateConsoleSessionRequest, opts ...client.CallOption) (*CreateConsoleSessionResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.CreateConsoleSession", in)
+	out := new(CreateConsoleSessionResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentService) CreateSpaceScopedComponent(ctx context.Context, in *CreateSpaceScopedComponentRequest, opts ...client.CallOption) (*CreateSpaceScopedComponentResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.CreateSpaceScopedComponent", in)
+	out := new(CreateSpaceScopedComponentResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentService) GetSpaceScopedComponent(ctx context.Context, in *GetSpaceScopedComponentRequest, opts ...client.CallOption) (*GetSpaceScopedComponentResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.GetSpaceScopedComponent", in)
+	out := new(GetSpaceScopedComponentResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentService) UpdateSpaceScopedComponent(ctx context.Context, in *UpdateSpaceScopedComponentRequest, opts ...client.CallOption) (*UpdateSpaceScopedComponentResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.UpdateSpaceScopedComponent", in)
+	out := new(UpdateSpaceScopedComponentResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentService) DeleteSpaceScopedComponent(ctx context.Context, in *DeleteSpaceScopedComponentRequest, opts ...client.CallOption) (*emptypb.Empty, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.DeleteSpaceScopedComponent", in)
+	out := new(emptypb.Empty)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentService) ListSpaceScopedComponents(ctx context.Context, in *ListSpaceScopedComponentsRequest, opts ...client.CallOption) (*ListSpaceScopedComponentsResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.ListSpaceScopedComponents", in)
+	out := new(ListSpaceScopedComponentsResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *componentService) DeploySpaceScopedComponent(ctx context.Context, in *DeploySpaceScopedComponentRequest, opts ...client.CallOption) (*DeploySpaceScopedComponentResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.DeploySpaceScopedComponent", in)
+	out := new(DeploySpaceScopedComponentResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *componentService) CreateSharedInstance(ctx context.Context, in *CreateSharedInstanceRequest, opts ...client.CallOption) (*CreateSharedInstanceResponse, error) {
 	req := c.c.NewRequest(c.name, "ComponentService.CreateSharedInstance", in)
 	out := new(CreateSharedInstanceResponse)
@@ -394,6 +497,16 @@ func (c *componentService) ListDerivableComponents(ctx context.Context, in *List
 	return out, nil
 }
 
+func (c *componentService) ResolveInstanceFileTarget(ctx context.Context, in *ResolveInstanceFileTargetRequest, opts ...client.CallOption) (*ResolveInstanceFileTargetResponse, error) {
+	req := c.c.NewRequest(c.name, "ComponentService.ResolveInstanceFileTarget", in)
+	out := new(ResolveInstanceFileTargetResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Server API for ComponentService service
 
 type ComponentServiceHandler interface {
@@ -411,13 +524,17 @@ type ComponentServiceHandler interface {
 	SetTemplateStatus(context.Context, *SetTemplateStatusRequest, *emptypb.Empty) error
 	// 删除模板
 	DeleteTemplate(context.Context, *DeleteTemplateRequest, *emptypb.Empty) error
-	// 创建组件实例
+	// 创建组件实例。
+	// 主要用于在指定环境下创建组件；创建 space-scoped 组件（支持共享）请优先使用 CreateSpaceScopedComponent。
 	CreateInstance(context.Context, *CreateInstanceRequest, *CreateInstanceResponse) error
 	// 更新组件实例
 	UpdateInstance(context.Context, *UpdateInstanceRequest, *UpdateInstanceResponse) error
+	// 放弃组件草稿：草稿配置恢复为当前生效配置
+	DiscardDraft(context.Context, *DiscardDraftRequest, *DiscardDraftResponse) error
 	// 获取组件实例详情
 	GetInstance(context.Context, *GetInstanceRequest, *GetInstanceResponse) error
-	// 查询组件实例列表
+	// 查询组件实例列表。
+	// 主要用于查询指定环境下的组件列表；查询 space-scoped 组件请优先使用 ListSpaceScopedComponents。
 	ListInstances(context.Context, *ListInstancesRequest, *ListInstancesResponse) error
 	// 删除组件实例
 	DeleteInstance(context.Context, *DeleteInstanceRequest, *emptypb.Empty) error
@@ -437,13 +554,30 @@ type ComponentServiceHandler interface {
 	ExecuteAction(context.Context, *ExecuteActionRequest, *ExecuteActionResponse) error
 	// 查询支持的扩展操作
 	ListAvailableActions(context.Context, *ListAvailableActionsRequest, *ListAvailableActionsResponse) error
-	// 创建共享组件
+	// 创建沙箱实例 WebConsole 临时会话（仅服务端校验归属与权限并申请短效链接）
+	CreateConsoleSession(context.Context, *CreateConsoleSessionRequest, *CreateConsoleSessionResponse) error
+	// 创建空间级组件（支持共享）。
+	// 创建 space-scoped 组件时优先使用本接口，而非 CreateInstance。
+	CreateSpaceScopedComponent(context.Context, *CreateSpaceScopedComponentRequest, *CreateSpaceScopedComponentResponse) error
+	// 获取空间级组件详情
+	GetSpaceScopedComponent(context.Context, *GetSpaceScopedComponentRequest, *GetSpaceScopedComponentResponse) error
+	// 更新空间级组件
+	UpdateSpaceScopedComponent(context.Context, *UpdateSpaceScopedComponentRequest, *UpdateSpaceScopedComponentResponse) error
+	// 删除空间级组件
+	DeleteSpaceScopedComponent(context.Context, *DeleteSpaceScopedComponentRequest, *emptypb.Empty) error
+	// 查询空间级组件列表。
+	// 查询 space-scoped 组件时优先使用本接口，而非 ListInstances。
+	ListSpaceScopedComponents(context.Context, *ListSpaceScopedComponentsRequest, *ListSpaceScopedComponentsResponse) error
+	// 部署空间级组件：创建并启动单组件 Task，驱动组件产出真实状态与 OutputValues。
+	// 空间级组件没有归属环境，无法被 DeployEnvironment 编排，本接口是其专属部署入口。
+	DeploySpaceScopedComponent(context.Context, *DeploySpaceScopedComponentRequest, *DeploySpaceScopedComponentResponse) error
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	CreateSharedInstance(context.Context, *CreateSharedInstanceRequest, *CreateSharedInstanceResponse) error
-	// 引用共享组件
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ReferenceSharedInstance(context.Context, *ReferenceSharedInstanceRequest, *emptypb.Empty) error
-	// 取消引用共享组件
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	UnreferenceSharedInstance(context.Context, *UnreferenceSharedInstanceRequest, *emptypb.Empty) error
-	// 查询共享组件列表
+	// Deprecated: 请迁移至 SpaceScoped* 系列接口
 	ListSharedInstances(context.Context, *ListSharedInstancesRequest, *ListSharedInstancesResponse) error
 	// 创建派生实例
 	CreateDerivedInstance(context.Context, *CreateDerivedInstanceRequest, *CreateDerivedInstanceResponse) error
@@ -455,6 +589,8 @@ type ComponentServiceHandler interface {
 	ListDerivedInstances(context.Context, *ListDerivedInstancesRequest, *ListDerivedInstancesResponse) error
 	// 查询可派生的共享组件
 	ListDerivableComponents(context.Context, *ListDerivableComponentsRequest, *ListDerivableComponentsResponse) error
+	// 供网关校验文件操作权限和实例归属。
+	ResolveInstanceFileTarget(context.Context, *ResolveInstanceFileTargetRequest, *ResolveInstanceFileTargetResponse) error
 }
 
 func RegisterComponentServiceHandler(s server.Server, hdlr ComponentServiceHandler, opts ...server.HandlerOption) error {
@@ -468,6 +604,7 @@ func RegisterComponentServiceHandler(s server.Server, hdlr ComponentServiceHandl
 		DeleteTemplate(ctx context.Context, in *DeleteTemplateRequest, out *emptypb.Empty) error
 		CreateInstance(ctx context.Context, in *CreateInstanceRequest, out *CreateInstanceResponse) error
 		UpdateInstance(ctx context.Context, in *UpdateInstanceRequest, out *UpdateInstanceResponse) error
+		DiscardDraft(ctx context.Context, in *DiscardDraftRequest, out *DiscardDraftResponse) error
 		GetInstance(ctx context.Context, in *GetInstanceRequest, out *GetInstanceResponse) error
 		ListInstances(ctx context.Context, in *ListInstancesRequest, out *ListInstancesResponse) error
 		DeleteInstance(ctx context.Context, in *DeleteInstanceRequest, out *emptypb.Empty) error
@@ -479,6 +616,13 @@ func RegisterComponentServiceHandler(s server.Server, hdlr ComponentServiceHandl
 		GetOutputValues(ctx context.Context, in *GetOutputValuesRequest, out *GetOutputValuesResponse) error
 		ExecuteAction(ctx context.Context, in *ExecuteActionRequest, out *ExecuteActionResponse) error
 		ListAvailableActions(ctx context.Context, in *ListAvailableActionsRequest, out *ListAvailableActionsResponse) error
+		CreateConsoleSession(ctx context.Context, in *CreateConsoleSessionRequest, out *CreateConsoleSessionResponse) error
+		CreateSpaceScopedComponent(ctx context.Context, in *CreateSpaceScopedComponentRequest, out *CreateSpaceScopedComponentResponse) error
+		GetSpaceScopedComponent(ctx context.Context, in *GetSpaceScopedComponentRequest, out *GetSpaceScopedComponentResponse) error
+		UpdateSpaceScopedComponent(ctx context.Context, in *UpdateSpaceScopedComponentRequest, out *UpdateSpaceScopedComponentResponse) error
+		DeleteSpaceScopedComponent(ctx context.Context, in *DeleteSpaceScopedComponentRequest, out *emptypb.Empty) error
+		ListSpaceScopedComponents(ctx context.Context, in *ListSpaceScopedComponentsRequest, out *ListSpaceScopedComponentsResponse) error
+		DeploySpaceScopedComponent(ctx context.Context, in *DeploySpaceScopedComponentRequest, out *DeploySpaceScopedComponentResponse) error
 		CreateSharedInstance(ctx context.Context, in *CreateSharedInstanceRequest, out *CreateSharedInstanceResponse) error
 		ReferenceSharedInstance(ctx context.Context, in *ReferenceSharedInstanceRequest, out *emptypb.Empty) error
 		UnreferenceSharedInstance(ctx context.Context, in *UnreferenceSharedInstanceRequest, out *emptypb.Empty) error
@@ -488,6 +632,7 @@ func RegisterComponentServiceHandler(s server.Server, hdlr ComponentServiceHandl
 		DeleteDerivedInstance(ctx context.Context, in *DeleteDerivedInstanceRequest, out *emptypb.Empty) error
 		ListDerivedInstances(ctx context.Context, in *ListDerivedInstancesRequest, out *ListDerivedInstancesResponse) error
 		ListDerivableComponents(ctx context.Context, in *ListDerivableComponentsRequest, out *ListDerivableComponentsResponse) error
+		ResolveInstanceFileTarget(ctx context.Context, in *ResolveInstanceFileTargetRequest, out *ResolveInstanceFileTargetResponse) error
 	}
 	type ComponentService struct {
 		componentService
@@ -536,6 +681,10 @@ func (h *componentServiceHandler) UpdateInstance(ctx context.Context, in *Update
 	return h.ComponentServiceHandler.UpdateInstance(ctx, in, out)
 }
 
+func (h *componentServiceHandler) DiscardDraft(ctx context.Context, in *DiscardDraftRequest, out *DiscardDraftResponse) error {
+	return h.ComponentServiceHandler.DiscardDraft(ctx, in, out)
+}
+
 func (h *componentServiceHandler) GetInstance(ctx context.Context, in *GetInstanceRequest, out *GetInstanceResponse) error {
 	return h.ComponentServiceHandler.GetInstance(ctx, in, out)
 }
@@ -580,6 +729,34 @@ func (h *componentServiceHandler) ListAvailableActions(ctx context.Context, in *
 	return h.ComponentServiceHandler.ListAvailableActions(ctx, in, out)
 }
 
+func (h *componentServiceHandler) CreateConsoleSession(ctx context.Context, in *CreateConsoleSessionRequest, out *CreateConsoleSessionResponse) error {
+	return h.ComponentServiceHandler.CreateConsoleSession(ctx, in, out)
+}
+
+func (h *componentServiceHandler) CreateSpaceScopedComponent(ctx context.Context, in *CreateSpaceScopedComponentRequest, out *CreateSpaceScopedComponentResponse) error {
+	return h.ComponentServiceHandler.CreateSpaceScopedComponent(ctx, in, out)
+}
+
+func (h *componentServiceHandler) GetSpaceScopedComponent(ctx context.Context, in *GetSpaceScopedComponentRequest, out *GetSpaceScopedComponentResponse) error {
+	return h.ComponentServiceHandler.GetSpaceScopedComponent(ctx, in, out)
+}
+
+func (h *componentServiceHandler) UpdateSpaceScopedComponent(ctx context.Context, in *UpdateSpaceScopedComponentRequest, out *UpdateSpaceScopedComponentResponse) error {
+	return h.ComponentServiceHandler.UpdateSpaceScopedComponent(ctx, in, out)
+}
+
+func (h *componentServiceHandler) DeleteSpaceScopedComponent(ctx context.Context, in *DeleteSpaceScopedComponentRequest, out *emptypb.Empty) error {
+	return h.ComponentServiceHandler.DeleteSpaceScopedComponent(ctx, in, out)
+}
+
+func (h *componentServiceHandler) ListSpaceScopedComponents(ctx context.Context, in *ListSpaceScopedComponentsRequest, out *ListSpaceScopedComponentsResponse) error {
+	return h.ComponentServiceHandler.ListSpaceScopedComponents(ctx, in, out)
+}
+
+func (h *componentServiceHandler) DeploySpaceScopedComponent(ctx context.Context, in *DeploySpaceScopedComponentRequest, out *DeploySpaceScopedComponentResponse) error {
+	return h.ComponentServiceHandler.DeploySpaceScopedComponent(ctx, in, out)
+}
+
 func (h *componentServiceHandler) CreateSharedInstance(ctx context.Context, in *CreateSharedInstanceRequest, out *CreateSharedInstanceResponse) error {
 	return h.ComponentServiceHandler.CreateSharedInstance(ctx, in, out)
 }
@@ -614,4 +791,8 @@ func (h *componentServiceHandler) ListDerivedInstances(ctx context.Context, in *
 
 func (h *componentServiceHandler) ListDerivableComponents(ctx context.Context, in *ListDerivableComponentsRequest, out *ListDerivableComponentsResponse) error {
 	return h.ComponentServiceHandler.ListDerivableComponents(ctx, in, out)
+}
+
+func (h *componentServiceHandler) ResolveInstanceFileTarget(ctx context.Context, in *ResolveInstanceFileTargetRequest, out *ResolveInstanceFileTargetResponse) error {
+	return h.ComponentServiceHandler.ResolveInstanceFileTarget(ctx, in, out)
 }

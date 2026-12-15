@@ -150,6 +150,7 @@ make k8s-status
 
 ## Support
 
+- [wiki](https://github.com/Tencent/bk-env-governance/wiki)
 - [白皮书](https://bk.tencent.com/docs/)
 - [蓝鲸论坛](https://bk.tencent.com/s-mart/community)
 - [蓝鲸 DevOps 在线视频教程](https://bk.tencent.com/s-mart/video/)

@@ -49,7 +49,7 @@ database:
   host: mysql
   port: 3306
   username: root
-  password: ""
+  password: bk_env_governance
   database: bk_env_governance
   charset: utf8mb4
   max_idle_conns: 10

@@ -51,6 +51,18 @@ type SpaceService interface {
 	GetSpaceStatistics(ctx context.Context, in *GetSpaceStatisticsRequest, opts ...client.CallOption) (*GetSpaceStatisticsResponse, error)
 	// 校验空间配额
 	CheckSpaceQuota(ctx context.Context, in *CheckSpaceQuotaRequest, opts ...client.CallOption) (*CheckSpaceQuotaResponse, error)
+	// 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目（创建空间 / 补绑用，不依赖 spaceId）
+	ListAuthorizedBcsProjects(ctx context.Context, in *ListAuthorizedBcsProjectsRequest, opts ...client.CallOption) (*ListAuthorizedBcsProjectsResponse, error)
+	// 搜索当前用户有权限的蓝鲸 CC 业务（创建空间选业务用，不依赖 spaceId）
+	SearchBkccBusinesses(ctx context.Context, in *SearchBkccBusinessesRequest, opts ...client.CallOption) (*SearchBkccBusinessesResponse, error)
+	// 查询空间环境编号配置、号段列表与容量汇总（空间成员可读）
+	GetSpaceNumbering(ctx context.Context, in *GetSpaceNumberingRequest, opts ...client.CallOption) (*GetSpaceNumberingResponse, error)
+	// 更新空间环境编号开关、单环境上限与外部系统范围说明（仅平台管理员）
+	UpdateSpaceNumbering(ctx context.Context, in *UpdateSpaceNumberingRequest, opts ...client.CallOption) (*UpdateSpaceNumberingResponse, error)
+	// 在空间下追加新的专用环境号段（仅平台管理员）
+	CreateSpaceNumberRange(ctx context.Context, in *CreateSpaceNumberRangeRequest, opts ...client.CallOption) (*CreateSpaceNumberRangeResponse, error)
+	// 暂停或恢复空间下的指定号段（仅平台管理员）
+	UpdateSpaceNumberRange(ctx context.Context, in *UpdateSpaceNumberRangeRequest, opts ...client.CallOption) (*UpdateSpaceNumberRangeResponse, error)
 }
 
 type spaceService struct {
@@ -165,6 +177,66 @@ func (c *spaceService) CheckSpaceQuota(ctx context.Context, in *CheckSpaceQuotaR
 	return out, nil
 }
 
+func (c *spaceService) ListAuthorizedBcsProjects(ctx context.Context, in *ListAuthorizedBcsProjectsRequest, opts ...client.CallOption) (*ListAuthorizedBcsProjectsResponse, error) {
+	req := c.c.NewRequest(c.name, "SpaceService.ListAuthorizedBcsProjects", in)
+	out := new(ListAuthorizedBcsProjectsResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceService) SearchBkccBusinesses(ctx context.Context, in *SearchBkccBusinessesRequest, opts ...client.CallOption) (*SearchBkccBusinessesResponse, error) {
+	req := c.c.NewRequest(c.name, "SpaceService.SearchBkccBusinesses", in)
+	out := new(SearchBkccBusinessesResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceService) GetSpaceNumbering(ctx context.Context, in *GetSpaceNumberingRequest, opts ...client.CallOption) (*GetSpaceNumberingResponse, error) {
+	req := c.c.NewRequest(c.name, "SpaceService.GetSpaceNumbering", in)
+	out := new(GetSpaceNumberingResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceService) UpdateSpaceNumbering(ctx context.Context, in *UpdateSpaceNumberingRequest, opts ...client.CallOption) (*UpdateSpaceNumberingResponse, error) {
+	req := c.c.NewRequest(c.name, "SpaceService.UpdateSpaceNumbering", in)
+	out := new(UpdateSpaceNumberingResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceService) CreateSpaceNumberRange(ctx context.Context, in *CreateSpaceNumberRangeRequest, opts ...client.CallOption) (*CreateSpaceNumberRangeResponse, error) {
+	req := c.c.NewRequest(c.name, "SpaceService.CreateSpaceNumberRange", in)
+	out := new(CreateSpaceNumberRangeResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *spaceService) UpdateSpaceNumberRange(ctx context.Context, in *UpdateSpaceNumberRangeRequest, opts ...client.CallOption) (*UpdateSpaceNumberRangeResponse, error) {
+	req := c.c.NewRequest(c.name, "SpaceService.UpdateSpaceNumberRange", in)
+	out := new(UpdateSpaceNumberRangeResponse)
+	err := c.c.Call(ctx, req, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Server API for SpaceService service
 
 type SpaceServiceHandler interface {
@@ -188,6 +260,18 @@ type SpaceServiceHandler interface {
 	GetSpaceStatistics(context.Context, *GetSpaceStatisticsRequest, *GetSpaceStatisticsResponse) error
 	// 校验空间配额
 	CheckSpaceQuota(context.Context, *CheckSpaceQuotaRequest, *CheckSpaceQuotaResponse) error
+	// 列出当前用户在指定 CC 业务下有权限的 BCS 容器项目（创建空间 / 补绑用，不依赖 spaceId）
+	ListAuthorizedBcsProjects(context.Context, *ListAuthorizedBcsProjectsRequest, *ListAuthorizedBcsProjectsResponse) error
+	// 搜索当前用户有权限的蓝鲸 CC 业务（创建空间选业务用，不依赖 spaceId）
+	SearchBkccBusinesses(context.Context, *SearchBkccBusinessesRequest, *SearchBkccBusinessesResponse) error
+	// 查询空间环境编号配置、号段列表与容量汇总（空间成员可读）
+	GetSpaceNumbering(context.Context, *GetSpaceNumberingRequest, *GetSpaceNumberingResponse) error
+	// 更新空间环境编号开关、单环境上限与外部系统范围说明（仅平台管理员）
+	UpdateSpaceNumbering(context.Context, *UpdateSpaceNumberingRequest, *UpdateSpaceNumberingResponse) error
+	// 在空间下追加新的专用环境号段（仅平台管理员）
+	CreateSpaceNumberRange(context.Context, *CreateSpaceNumberRangeRequest, *CreateSpaceNumberRangeResponse) error
+	// 暂停或恢复空间下的指定号段（仅平台管理员）
+	UpdateSpaceNumberRange(context.Context, *UpdateSpaceNumberRangeRequest, *UpdateSpaceNumberRangeResponse) error
 }
 
 func RegisterSpaceServiceHandler(s server.Server, hdlr SpaceServiceHandler, opts ...server.HandlerOption) error {
@@ -202,6 +286,12 @@ func RegisterSpaceServiceHandler(s server.Server, hdlr SpaceServiceHandler, opts
 		UpdateSpaceQuota(ctx context.Context, in *UpdateSpaceQuotaRequest, out *UpdateSpaceQuotaResponse) error
 		GetSpaceStatistics(ctx context.Context, in *GetSpaceStatisticsRequest, out *GetSpaceStatisticsResponse) error
 		CheckSpaceQuota(ctx context.Context, in *CheckSpaceQuotaRequest, out *CheckSpaceQuotaResponse) error
+		ListAuthorizedBcsProjects(ctx context.Context, in *ListAuthorizedBcsProjectsRequest, out *ListAuthorizedBcsProjectsResponse) error
+		SearchBkccBusinesses(ctx context.Context, in *SearchBkccBusinessesRequest, out *SearchBkccBusinessesResponse) error
+		GetSpaceNumbering(ctx context.Context, in *GetSpaceNumberingRequest, out *GetSpaceNumberingResponse) error
+		UpdateSpaceNumbering(ctx context.Context, in *UpdateSpaceNumberingRequest, out *UpdateSpaceNumberingResponse) error
+		CreateSpaceNumberRange(ctx context.Context, in *CreateSpaceNumberRangeRequest, out *CreateSpaceNumberRangeResponse) error
+		UpdateSpaceNumberRange(ctx context.Context, in *UpdateSpaceNumberRangeRequest, out *UpdateSpaceNumberRangeResponse) error
 	}
 	type SpaceService struct {
 		spaceService
@@ -252,4 +342,28 @@ func (h *spaceServiceHandler) GetSpaceStatistics(ctx context.Context, in *GetSpa
 
 func (h *spaceServiceHandler) CheckSpaceQuota(ctx context.Context, in *CheckSpaceQuotaRequest, out *CheckSpaceQuotaResponse) error {
 	return h.SpaceServiceHandler.CheckSpaceQuota(ctx, in, out)
+}
+
+func (h *spaceServiceHandler) ListAuthorizedBcsProjects(ctx context.Context, in *ListAuthorizedBcsProjectsRequest, out *ListAuthorizedBcsProjectsResponse) error {
+	return h.SpaceServiceHandler.ListAuthorizedBcsProjects(ctx, in, out)
+}
+
+func (h *spaceServiceHandler) SearchBkccBusinesses(ctx context.Context, in *SearchBkccBusinessesRequest, out *SearchBkccBusinessesResponse) error {
+	return h.SpaceServiceHandler.SearchBkccBusinesses(ctx, in, out)
+}
+
+func (h *spaceServiceHandler) GetSpaceNumbering(ctx context.Context, in *GetSpaceNumberingRequest, out *GetSpaceNumberingResponse) error {
+	return h.SpaceServiceHandler.GetSpaceNumbering(ctx, in, out)
+}
+
+func (h *spaceServiceHandler) UpdateSpaceNumbering(ctx context.Context, in *UpdateSpaceNumberingRequest, out *UpdateSpaceNumberingResponse) error {
+	return h.SpaceServiceHandler.UpdateSpaceNumbering(ctx, in, out)
+}
+
+func (h *spaceServiceHandler) CreateSpaceNumberRange(ctx context.Context, in *CreateSpaceNumberRangeRequest, out *CreateSpaceNumberRangeResponse) error {
+	return h.SpaceServiceHandler.CreateSpaceNumberRange(ctx, in, out)
+}
+
+func (h *spaceServiceHandler) UpdateSpaceNumberRange(ctx context.Context, in *UpdateSpaceNumberRangeRequest, out *UpdateSpaceNumberRangeResponse) error {
+	return h.SpaceServiceHandler.UpdateSpaceNumberRange(ctx, in, out)
 }

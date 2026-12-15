@@ -30,6 +30,13 @@ type mockComponentInstanceStoreWithDraft struct {
 	updatedInstance *model.ComponentInstance
 }
 
+func (m *mockComponentInstanceStoreWithDraft) RestoreDeleted(
+	context.Context,
+	*model.ComponentInstance,
+) error {
+	return nil
+}
+
 func newMockComponentInstanceStoreWithDraft() *mockComponentInstanceStoreWithDraft {
 	return &mockComponentInstanceStoreWithDraft{
 		instances:      make(map[string]*model.ComponentInstance),
@@ -96,12 +103,28 @@ func (m *mockComponentInstanceStoreWithDraft) ListByEnvironment(
 	}
 	return result, int64(len(result)), nil
 }
-func (m *mockComponentInstanceStoreWithDraft) ListSharedBySpace(
+func (m *mockComponentInstanceStoreWithDraft) ListSpaceScoped(
 	ctx context.Context,
 	spaceID string,
 	opts *componentStore.ListOptions,
 ) ([]*model.ComponentInstance, int64, error) {
 	return nil, 0, nil
+}
+func (m *mockComponentInstanceStoreWithDraft) ListByComponentIDs(
+	ctx context.Context,
+	componentIDs []string,
+) ([]*model.ComponentInstance, error) {
+	idSet := make(map[string]bool, len(componentIDs))
+	for _, id := range componentIDs {
+		idSet[id] = true
+	}
+	var result []*model.ComponentInstance
+	for _, inst := range m.instances {
+		if idSet[inst.ComponentID] {
+			result = append(result, inst)
+		}
+	}
+	return result, nil
 }
 func (m *mockComponentInstanceStoreWithDraft) UpdateStatus(ctx context.Context, id uint64, status string) error {
 	return nil
@@ -141,13 +164,16 @@ func (m *mockComponentInstanceStoreWithDraft) UpdateDependencies(
 ) error {
 	return nil
 }
-func (m *mockComponentInstanceStoreWithDraft) AddSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *mockComponentInstanceStoreWithDraft) AddSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	return nil
 }
-func (m *mockComponentInstanceStoreWithDraft) RemoveSharedRef(ctx context.Context, id uint64, envID string) error {
+func (m *mockComponentInstanceStoreWithDraft) RemoveSharedRef(ctx context.Context, id uint64, envID uint64) error {
 	return nil
 }
 func (m *mockComponentInstanceStoreWithDraft) Exists(ctx context.Context, componentID string) (bool, error) {
+	return false, nil
+}
+func (m *mockComponentInstanceStoreWithDraft) ExistsSpaceScopedName(ctx context.Context, spaceID, name string) (bool, error) {
 	return false, nil
 }
 func (m *mockComponentInstanceStoreWithDraft) CountBySpace(ctx context.Context, spaceID string) (int64, error) {
@@ -1201,6 +1227,125 @@ func TestDeployEnvironment_CreatesDAGTask(t *testing.T) {
 	}
 }
 
+func TestDeployEnvironment_InjectsBcsProjectCodeIntoTaskVars(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID:  "env-456",
+		SpaceID:        "space-123",
+		Name:           "test-env",
+		Status:         model.StatusUndeployed,
+		BcsProjectCode: "alpha",
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStoreWithDraft()
+	now := time.Now()
+	componentInstanceStore.instances["cmp-1"] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 1},
+		ComponentID:       "cmp-1",
+		EnvironmentID:     &envID,
+		Name:              "mysql-main",
+		InputConfig:       model.JSON(`{"port": 3306}`),
+		DesiredConfig:     model.JSON(`{"port": 3307}`),
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeConfigUpdate,
+		LastEditedAt:      &now,
+		LastEditedBy:      "user1",
+	}
+
+	taskClient := newMockTaskClient()
+	svc := createTestServiceWithTaskClient(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		newMockComponentTemplateStore(),
+		taskClient,
+	)
+
+	_, err := svc.DeployEnvironment(context.Background(), &pb.DeployEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(taskClient.createCalls) != 1 {
+		t.Fatalf("expected 1 CreateTask call, got %d", len(taskClient.createCalls))
+	}
+
+	got, ok := taskClient.createCalls[0].GetVariables().GetFields()["bcs_project_code"]
+	if !ok {
+		t.Fatal("expected CreateTask vars to contain bcs_project_code")
+	}
+	if got.GetStringValue() != "alpha" {
+		t.Errorf("expected bcs_project_code=alpha, got %s", got.GetStringValue())
+	}
+}
+
+func TestDeployEnvironment_OmitsBcsProjectCodeWhenEmpty(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID: "env-456",
+		SpaceID:       "space-123",
+		Name:          "test-env",
+		Status:        model.StatusUndeployed,
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStoreWithDraft()
+	now := time.Now()
+	componentInstanceStore.instances["cmp-1"] = &model.ComponentInstance{
+		BaseModel:         model.BaseModel{ID: 1},
+		ComponentID:       "cmp-1",
+		EnvironmentID:     &envID,
+		Name:              "mysql-main",
+		InputConfig:       model.JSON(`{"port": 3306}`),
+		DesiredConfig:     model.JSON(`{"port": 3307}`),
+		HasPendingChanges: true,
+		PendingChangeType: model.PendingChangeTypeConfigUpdate,
+		LastEditedAt:      &now,
+		LastEditedBy:      "user1",
+	}
+
+	taskClient := newMockTaskClient()
+	svc := createTestServiceWithTaskClient(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		newMockComponentTemplateStore(),
+		taskClient,
+	)
+
+	_, err := svc.DeployEnvironment(context.Background(), &pb.DeployEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(taskClient.createCalls) != 1 {
+		t.Fatalf("expected 1 CreateTask call, got %d", len(taskClient.createCalls))
+	}
+
+	if _, ok := taskClient.createCalls[0].GetVariables().GetFields()["bcs_project_code"]; ok {
+		t.Error("expected CreateTask vars not to contain bcs_project_code when env.BcsProjectCode is empty")
+	}
+}
+
 func TestDeployEnvironment_CreatesDeleteAndDAGTasks(t *testing.T) {
 	spaceStore := newMockSpaceStore()
 	spaceStore.spaces["space-123"] = &model.Space{
@@ -1276,23 +1421,25 @@ func TestDeployEnvironment_CreatesDeleteAndDAGTasks(t *testing.T) {
 	deleteReq := findCreateTaskRequestByResourceID(taskClient.createCalls, "cmp-delete")
 	if deleteReq == nil {
 		t.Fatal("expected delete task request for cmp-delete")
-	}
-	if len(deleteReq.Steps) != 1 {
-		t.Errorf("expected 1 step in delete task, got %d", len(deleteReq.Steps))
-	}
-	if deleteReq.Steps[0].ResourceId != "cmp-delete" {
-		t.Errorf("expected delete step resource_id=cmp-delete, got %s", deleteReq.Steps[0].ResourceId)
+	} else {
+		if len(deleteReq.Steps) != 1 {
+			t.Errorf("expected 1 step in delete task, got %d", len(deleteReq.Steps))
+		}
+		if deleteReq.Steps[0].ResourceId != "cmp-delete" {
+			t.Errorf("expected delete step resource_id=cmp-delete, got %s", deleteReq.Steps[0].ResourceId)
+		}
 	}
 
 	dagReq := findCreateTaskRequestByResourceID(taskClient.createCalls, "cmp-unchanged")
 	if dagReq == nil {
 		t.Fatal("expected DAG task request for cmp-unchanged")
-	}
-	if len(dagReq.Steps) != 1 {
-		t.Errorf("expected 1 step in DAG task, got %d", len(dagReq.Steps))
-	}
-	if dagReq.Steps[0].ResourceId != "cmp-unchanged" {
-		t.Errorf("expected DAG step resource_id=cmp-unchanged, got %s", dagReq.Steps[0].ResourceId)
+	} else {
+		if len(dagReq.Steps) != 1 {
+			t.Errorf("expected 1 step in DAG task, got %d", len(dagReq.Steps))
+		}
+		if dagReq.Steps[0].ResourceId != "cmp-unchanged" {
+			t.Errorf("expected DAG step resource_id=cmp-unchanged, got %s", dagReq.Steps[0].ResourceId)
+		}
 	}
 
 	// Verify delete task was started
@@ -1409,12 +1556,13 @@ func TestDeployEnvironment_DeleteTaskIncludesRenderDependencies(t *testing.T) {
 	deleteReq := findCreateTaskRequestByResourceID(taskClient.createCalls, "cmp-deployment")
 	if deleteReq == nil {
 		t.Fatal("expected delete task request for cmp-deployment")
-	}
-	if len(deleteReq.Steps) != 3 {
-		t.Fatalf(
-			"expected delete task to include delete target plus render dependencies, got %d step(s)",
-			len(deleteReq.Steps),
-		)
+	} else {
+		if len(deleteReq.Steps) != 3 {
+			t.Fatalf(
+				"expected delete task to include delete target plus render dependencies, got %d step(s)",
+				len(deleteReq.Steps),
+			)
+		}
 	}
 
 	stepIDs := make(map[string]bool, len(deleteReq.Steps))
@@ -1882,9 +2030,75 @@ func TestRestartEnvironment_UpdatesEnvironmentBeforeStartingDeleteTask(t *testin
 	deleteReq := findCreateTaskRequestWithVariable(taskClient.createCalls, "next_sync_task_id")
 	if deleteReq == nil {
 		t.Fatalf("expected rebuild delete task to include next_sync_task_id")
+	} else {
+		if deleteReq.GetVariables().GetFields()["next_sync_task_id"].GetStringValue() != "task-1" {
+			t.Fatalf("expected rebuild delete task to reference next sync task id task-1")
+		}
 	}
-	if deleteReq.GetVariables().GetFields()["next_sync_task_id"].GetStringValue() != "task-1" {
-		t.Fatalf("expected rebuild delete task to reference next sync task id task-1")
+}
+
+func TestRestartEnvironment_InjectsBcsProjectCodeIntoSyncTaskVars(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID:  "env-456",
+		SpaceID:        "space-123",
+		Name:           "test-env",
+		Status:         model.StatusRunning,
+		BcsProjectCode: "alpha",
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStoreWithDraft()
+	componentInstanceStore.instances["cmp-running"] = &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 1},
+		ComponentID:   "cmp-running",
+		EnvironmentID: &envID,
+		Name:          "mysql-main",
+		Status:        model.StatusRunning,
+		InputConfig:   model.JSON(`{"port":3306}`),
+	}
+
+	taskClient := newMockTaskClient()
+	svc := createTestServiceWithTaskClient(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		newMockComponentTemplateStore(),
+		taskClient,
+	)
+
+	_, err := svc.RestartEnvironment(context.Background(), &pb.RestartEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var syncReq *taskpb.CreateTaskRequest
+	for _, call := range taskClient.createCalls {
+		if _, hasNext := call.GetVariables().GetFields()["next_sync_task_id"]; !hasNext {
+			syncReq = call
+			break
+		}
+	}
+	if syncReq == nil {
+		t.Fatal("expected a sync CreateTask without next_sync_task_id")
+	}
+
+	got, ok := syncReq.GetVariables().GetFields()["bcs_project_code"]
+	if !ok {
+		t.Fatal("expected sync task vars to contain bcs_project_code")
+	}
+	if got.GetStringValue() != "alpha" {
+		t.Errorf("expected bcs_project_code=alpha, got %s", got.GetStringValue())
 	}
 }
 
@@ -1948,6 +2162,65 @@ func TestStopEnvironment_UpdatesEnvironmentBeforeStartingDeleteTask(t *testing.T
 	}
 	if record.activeTasks[0].TaskID != record.taskID {
 		t.Fatalf("expected active delete task ID %s, got %s", record.taskID, record.activeTasks[0].TaskID)
+	}
+}
+
+func TestStopEnvironment_InjectsBcsProjectCode(t *testing.T) {
+	spaceStore := newMockSpaceStore()
+	spaceStore.spaces["space-123"] = &model.Space{
+		SpaceID: "space-123",
+		Name:    "test-space",
+	}
+
+	envID := uint64(1)
+	envStoreInstance := newMockEnvStore()
+	envStoreInstance.envs["env-456"] = &model.Environment{
+		EnvironmentID:  "env-456",
+		SpaceID:        "space-123",
+		Name:           "test-env",
+		Status:         model.StatusRunning,
+		BcsProjectCode: "alpha",
+	}
+	envStoreInstance.envs["env-456"].ID = envID
+
+	componentInstanceStore := newMockComponentInstanceStoreWithDraft()
+	componentInstanceStore.instances["cmp-running"] = &model.ComponentInstance{
+		BaseModel:     model.BaseModel{ID: 1},
+		ComponentID:   "cmp-running",
+		EnvironmentID: &envID,
+		Name:          "redis-cache",
+		Status:        model.StatusRunning,
+		InputConfig:   model.JSON(`{"port":6379}`),
+	}
+
+	taskClient := newMockTaskClient()
+	svc := createTestServiceWithTaskClient(
+		spaceStore,
+		envStoreInstance,
+		componentInstanceStore,
+		newMockComponentTemplateStore(),
+		taskClient,
+	)
+
+	_, err := svc.StopEnvironment(context.Background(), &pb.StopEnvironmentRequest{
+		SpaceId:       "space-123",
+		EnvironmentId: "env-456",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(taskClient.createCalls) == 0 {
+		t.Fatal("expected at least 1 CreateTask call")
+	}
+	for i, call := range taskClient.createCalls {
+		got, ok := call.GetVariables().GetFields()["bcs_project_code"]
+		if !ok {
+			t.Errorf("createCalls[%d] missing bcs_project_code", i)
+			continue
+		}
+		if got.GetStringValue() != "alpha" {
+			t.Errorf("createCalls[%d] bcs_project_code=%s, want alpha", i, got.GetStringValue())
+		}
 	}
 }
 

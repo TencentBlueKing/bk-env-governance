@@ -24,7 +24,7 @@
  * IN THE SOFTWARE.
  */
 
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 
 import { DEFAULT_EDGE_CONNECTOR, DEFAULT_EDGE_ROUTER, hasServerId } from './helpers';
 import { autoLayout } from '@/utils/dag/autoLayout';
@@ -52,9 +52,19 @@ import type { Graph } from '@antv/x6';
  */
 const RESIZE_DEBOUNCE_MS = 200;
 
-export function useDagGraph(ctx: DagEditorContext) {
+export function useDagGraph(
+  ctx: DagEditorContext,
+  options: {
+    /** 返回 true 表示已处理该节点事件，跳过默认的选中 / 打开配置 */
+    interceptNodeEvent?: (type: 'click' | 'dblclick', nodeId: string) => boolean;
+    onFirstVisible?: () => void;
+  } = {},
+) {
   let resizeTimer: null | ReturnType<typeof setTimeout> = null;
   let hadVisibleSize = false;
+  onBeforeUnmount(() => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+  });
 
   const zoomPercent = computed(() => Math.round(ctx.viewport.value.zoom * 100));
 
@@ -215,6 +225,7 @@ export function useDagGraph(ctx: DagEditorContext) {
     canvasRef.bindEvents({
       isReadOnly: () => ctx.isReadOnly.value,
       onNodeClick: (nodeId: string) => {
+        if (options.interceptNodeEvent?.('click', nodeId)) return;
         if (
           !ctx.isReadOnly.value &&
           ctx.editorMode.value === 'connect' &&
@@ -257,6 +268,7 @@ export function useDagGraph(ctx: DagEditorContext) {
         ctx.emit('contextmenu:show', { type: 'edge', targetId: edgeId, x, y });
       },
       onNodeDblclick: (nodeId: string) => {
+        if (options.interceptNodeEvent?.('dblclick', nodeId)) return;
         ctx.emit('node:dblclick', nodeId);
       },
       onEdgeDblclick: (edgeId: string) => {
@@ -275,7 +287,8 @@ export function useDagGraph(ctx: DagEditorContext) {
           const nowVisible = w > 0 && h > 0;
           if (nowVisible && !hadVisibleSize) {
             hadVisibleSize = true;
-            canvasRef.zoomToFit({ padding: 40, maxScale: 1.5 });
+            if (options.onFirstVisible) options.onFirstVisible();
+            else canvasRef.zoomToFit({ padding: 40, maxScale: 1.5 });
           }
           const vp = canvasRef.syncViewport();
           ctx.viewport.value = vp;

@@ -9,13 +9,16 @@ package callback
 
 import (
 	"context"
+	"errors"
 
 	"go.uber.org/zap"
 
 	"github.com/Tencent/bk-env-governance/internal/task/callback/componentinstance"
 	"github.com/Tencent/bk-env-governance/internal/task/service"
+	"github.com/Tencent/bk-env-governance/pkg/redact"
 	componentstore "github.com/Tencent/bk-env-governance/pkg/store/component"
 	"github.com/Tencent/bk-env-governance/pkg/store/environment"
+	"github.com/Tencent/bk-env-governance/pkg/store/model"
 )
 
 // TaskTypeComponentInstance is the task_type value for component_instance workflows.
@@ -59,7 +62,7 @@ func NewWorkflowEndDispatcher(
 				zap.String("task_id", taskID),
 				zap.String("task_type", taskType),
 				zap.String("status", status),
-				zap.String("reason", reason),
+				zap.String("reason", redact.SafeErrorMessage(errors.New(reason))),
 			)
 		}
 
@@ -87,6 +90,8 @@ func NewWorkflowEndDispatcher(
 				componentInstanceStore,
 				taskStarter,
 			)
+		case model.TaskTypeSpaceScopedDestroy:
+			componentinstance.OnSpaceScopedDestroyEnd(context.Background(), taskID, status, vars, componentInstanceStore)
 		default:
 			if logger != nil && taskType != "" {
 				logger.Debug("workflow end: no callback registered for task_type",

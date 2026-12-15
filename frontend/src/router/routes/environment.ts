@@ -30,7 +30,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 const t = i18n.global.t;
 
-const ENV_DETAIL_TAB_PATTERN = 'components|topology|config|health|healing|collaborators|logs';
+const ENV_DETAIL_TAB_PATTERN = 'components|topology|logs|settings';
 
 export const environmentRoutes: RouteRecordRaw[] = [
   {

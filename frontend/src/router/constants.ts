@@ -63,11 +63,12 @@ export const routePaths = {
     name: ROUTE_NAMES.TASK_DETAIL,
     params: { spaceId, envId, taskId },
   }),
-  componentMarket: (spaceId: string) => ({ name: ROUTE_NAMES.MARKET, params: { spaceId } }),
+  componentMarket: (spaceId = '') => ({ name: ROUTE_NAMES.MARKET, query: { spaceId: spaceId || undefined } }),
   componentMarketDetail: (spaceId: string, componentId: string) => ({
     name: ROUTE_NAMES.MARKET_DETAIL,
-    params: { spaceId, componentId },
+    params: { componentId },
+    query: { spaceId: spaceId || undefined },
   }),
-  audit: (spaceId: string) => ({ name: ROUTE_NAMES.AUDIT, params: { spaceId } }),
+  audit: (spaceId = '') => ({ name: ROUTE_NAMES.AUDIT, query: { spaceId: spaceId || undefined } }),
   envAudit: (spaceId: string, envId: string) => ({ name: ROUTE_NAMES.ENV_AUDIT, params: { spaceId, envId } }),
 };

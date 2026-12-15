@@ -9,6 +9,12 @@ import (
 	pluginpb "github.com/Tencent/bk-env-governance/api/proto/plugin"
 )
 
+// OutputKeyConfigWriteback 是插件输出中的保留字段名，值为对象，携带插件在执行期把
+// 用户输入规范化后的配置项（补默认值、合并系统注入项等）。任务层执行成功后会把它合并
+// 回实例配置，使展示值、下次 diff 的基线与真正提交给外部平台的值保持一致；该字段属于
+// 配置而非输出，合并后即从输出中移除，不落 output_values。
+const OutputKeyConfigWriteback = "_config_writeback"
+
 // Client defines the interface for interacting with plugin services.
 // This interface abstracts the plugin service operations needed by the task service.
 type Client interface {

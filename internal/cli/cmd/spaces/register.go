@@ -21,4 +21,5 @@ func Register(verbs *cmdutil.VerbCommands, rootCmd *cobra.Command) {
 	rootCmd.AddCommand(spaceCmd)
 	spaceCmd.AddCommand(newEnableCmd())
 	spaceCmd.AddCommand(newDisableCmd())
+	spaceCmd.AddCommand(newNumberingCmd())
 }

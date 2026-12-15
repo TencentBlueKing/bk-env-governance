@@ -200,7 +200,10 @@ func TestHandler_RollbackTask_ErrorPropagates(t *testing.T) {
 }
 
 func TestHandler_CreateTask_WithVariables(t *testing.T) {
-	h := NewHandler(WithComponentStore(testHandlerComponentStore(t)))
+	store := testHandlerComponentStore(t)
+	envs, env := taskTestEnvironment(t, "space-test", "env-1")
+	store.instances["comp-handler-001"].EnvironmentID = &env.ID
+	h := NewHandler(WithComponentStore(store), WithEnvironmentStore(envs))
 	vars, err := structpb.NewStruct(map[string]interface{}{"environment_id": "env-1"})
 	require.NoError(t, err)
 	rsp := &pb.CreateTaskResponse{}
